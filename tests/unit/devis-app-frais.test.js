@@ -2,6 +2,9 @@ import assert from "node:assert/strict";
 import { majorationsDeLApp, mapQuote } from "../../lib/quote-mapping.js";
 import { computeSurchargeBreakdown } from "../../lib/quote-calculations.js";
 import { libelleConfiance, tauxHoraireProfil, tauxParDefaut } from "../../lib/bibliotheque-pro.js";
+import { readFileSync } from "node:fs";
+
+const CAS = JSON.parse(readFileSync(new URL("../fixtures/majorations-cas.json", import.meta.url), "utf8"));
 
 // Retours du build 64, sprint 3 : cohérence des devis entre l'app et le site.
 describe("Devis de l'app : frais, taux et libellés", () => {
@@ -19,16 +22,32 @@ describe("Devis de l'app : frais, taux et libellés", () => {
     assert.equal(calcul.totalHt, 239.85, "le total du site est celui affiché par l'app");
   });
 
-  // Décision D-5 (28 nov.) : le calcul du site fait référence. L'app enregistre
-  // la base de chaque frais ; la décennale porte sur le cumul.
-  it("un devis neuf de l'app : décennale sur le cumul, même total que le site", () => {
-    const recap = { coordPct: 10, aleasPct: 5, decennalePct: 8, coordBase: "total_lots", aleasBase: "total_lots", decennaleBase: "chiffrage_cumule" };
-    const frais = majorationsDeLApp(recap);
-    assert.deepEqual(frais.map((f) => f.calculationBase), ["total_lots", "total_lots", "chiffrage_cumule"]);
-    const calcul = computeSurchargeBreakdown(195, frais);
-    // 195 + 19,50 + 9,75 = 224,25 ; 8 % de 224,25 = 17,94.
-    assert.deepEqual(calcul.lines.map((l) => l.amount), [19.5, 9.75, 17.94]);
-    assert.equal(calcul.totalHt, 242.19, "même total que l'app (mobile/test/devis_frais_test.dart)");
+  // Décisions D-5 et D-7 (28 nov.) : l'app applique les règles du site et
+  // enregistre la liste complète de ses frais (metadata.recap.surcharges).
+  // Les mêmes cas sont rejoués par l'app (mobile/test/devis_frais_test.dart) :
+  // les deux doivent donner les mêmes montants.
+  for (const cas of CAS) {
+    it(`même calcul que l'app : ${cas.nom}`, () => {
+      const frais = majorationsDeLApp({ surcharges: cas.majorations });
+      const calcul = computeSurchargeBreakdown(cas.itemsHt, frais);
+      assert.deepEqual(calcul.lines.map((l) => l.amount), cas.montants);
+      assert.equal(calcul.totalHt, cas.totalHt);
+    });
+  }
+
+  it("relit la liste de l'app sans perdre forfaits, prise en compte ni base", () => {
+    const frais = majorationsDeLApp({
+      coordPct: 10,
+      surcharges: [
+        { id: "sc-dep", label: "Déplacement", kind: "fixe", montant: 40, percent: 0, mode: "internal" },
+        { id: "x", label: "Assurance décennale", percent: 8, mode: "bizarre", cumulative: true },
+        { id: "y", label: "  " }
+      ]
+    });
+    assert.deepEqual(frais, [
+      { id: "sc-dep", label: "Déplacement", percent: 0, mode: "internal", calculationBase: "total_lots", kind: "fixe", montant: 40 },
+      { id: "x", label: "Assurance décennale", percent: 8, mode: "excluded", calculationBase: "chiffrage_cumule" }
+    ]);
   });
 
   it("un devis de l'app enregistré avant garde son calcul", () => {

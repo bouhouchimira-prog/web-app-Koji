@@ -903,16 +903,22 @@ class _ProDevisGuideViewState extends State<ProDevisGuideView> {
       );
 
   /// Un frais du devis : son nom et son taux, son montant, et de quoi le
-  /// retirer ou le remettre (retours du build 64).
+  /// retirer ou l'ajouter (retours du build 64, règles du site).
   Widget _fraisLigne(ProDa da, FraisDevis f) => Padding(
         padding: const EdgeInsets.symmetric(vertical: 3),
         child: Row(
           children: [
             Expanded(
-              child: Text(f.titre,
-                  style: da
-                      .text(13.5, color: f.actif ? da.ink : da.grey)
-                      .copyWith(decoration: f.actif ? null : TextDecoration.lineThrough)),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(f.titre,
+                      style: da
+                          .text(13.5, color: f.actif ? da.ink : da.grey)
+                          .copyWith(decoration: f.actif ? null : TextDecoration.lineThrough)),
+                  if (f.actif && f.cache) Text('compté, pas montré au client', style: da.text(12, color: da.grey)),
+                ],
+              ),
             ),
             if (widget.onFrais != null)
               TextButton(
@@ -923,12 +929,12 @@ class _ProDevisGuideViewState extends State<ProDevisGuideView> {
                   minimumSize: const Size(0, 34),
                   tapTargetSize: MaterialTapTargetSize.shrinkWrap,
                 ),
-                child: Text(f.actif ? 'Retirer' : 'Remettre',
+                child: Text(f.actif ? 'Retirer' : 'Ajouter',
                     style: da.text(13, weight: FontWeight.w600).copyWith(decoration: TextDecoration.underline)),
               ),
             SizedBox(
               width: 86,
-              child: Text(f.actif ? '+ ${euros(f.montant)}' : 'retiré',
+              child: Text(f.actif ? '+ ${euros(f.montant)}' : 'non compté',
                   textAlign: TextAlign.right,
                   style: da.text(13.5, weight: FontWeight.w600, color: f.actif ? da.ink : da.grey)),
             ),

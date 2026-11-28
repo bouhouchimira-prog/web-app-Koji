@@ -122,43 +122,42 @@ class _QuoteDetailScreenState extends ConsumerState<QuoteDetailScreen> {
   final List<String> _roomOrder = [];
 
   // ─── Récapitulatif (professional "LOT" devis) ──────────────────────────────
-  // Each room is rendered as a LOT. Per-devis global percentages applied on the
-  // sum of the lot totals, then a selectable TVA rate. Persisted in metadata.
-  double _coordPct = 10; // Coordination de chantier
-  double _aleasPct = 5; // Provision aléas de chantier
-  double _decennalePct = 8; // Assurance décennale
+  // Each room is rendered as a LOT. Les frais du devis (« majorations »)
+  // suivent les règles du site (décisions D-5 et D-7, frais_calcul.dart) :
+  // pourcentage, forfait ou intervention minimum ; compté et montré, compté
+  // et caché, ou non compté ; sur les lignes ou sur le cumul. Un devis neuf
+  // prend ceux réglés par l'entreprise dans « Mes prix », sinon les frais
+  // habituels, proposés mais non comptés. Persisted in metadata.recap.
+  List<Majoration> _majorations = majorationsProposees;
 
-  // Taux d'un devis neuf, remis quand l'artisan revient sur un retrait : ceux
-  // de l'app, ou ceux réglés par l'entreprise dans « Mes prix » sur le site.
-  ({double coord, double aleas, double decennale}) _fraisParDefaut =
-      (coord: 10, aleas: 5, decennale: 8);
+  // Prise en compte rendue par « Ajouter » dans le devis guidé : celle de
+  // « Mes prix » (compté et caché, par exemple), sinon montré au client.
+  Map<String, String> _modeAjout = const {};
 
-  // Base de chaque frais, comme sur le site (décision D-5) : la décennale
-  // porte sur le cumul (lignes + coordination + aléas) sauf réglage contraire
-  // dans « Mes prix ». Un devis enregistré avant garde son calcul.
-  BasesFrais _basesFrais = basesParDefaut;
-
-  /// Les trois frais, montrés dans le résumé du devis guidé avec leur taux.
-  /// Un frais à 0 % par défaut et non ajouté n'a rien à montrer.
-  List<FraisDevis> get _frais => [
-        FraisDevis(id: 'coord', label: 'Coordination de chantier', pct: _coordPct, montant: _coordAmount, pctParDefaut: _fraisParDefaut.coord),
-        FraisDevis(id: 'aleas', label: 'Provision aléas de chantier', pct: _aleasPct, montant: _aleasAmount, pctParDefaut: _fraisParDefaut.aleas),
-        FraisDevis(id: 'decennale', label: 'Assurance décennale', pct: _decennalePct, montant: _decennaleAmount, pctParDefaut: _fraisParDefaut.decennale),
-      ].where((f) => f.actif || f.pctParDefaut > 0).toList();
-
-  /// L'artisan retire un frais du devis, ou le remet à son taux par défaut.
-  void _basculerFrais(String id, bool actif) {
-    setState(() {
-      switch (id) {
-        case 'coord':
-          _coordPct = actif ? _fraisParDefaut.coord : 0;
-        case 'aleas':
-          _aleasPct = actif ? _fraisParDefaut.aleas : 0;
-        case 'decennale':
-          _decennalePct = actif ? _fraisParDefaut.decennale : 0;
-      }
-    });
+  void _majorationsDepart(List<Majoration> liste) {
+    _majorations = liste;
+    _modeAjout = {for (final m in liste) if (m.comptee) m.id: m.mode};
   }
+
+  /// Les frais, montrés dans le résumé du devis guidé avec leur montant.
+  List<FraisDevis> get _frais => [
+        for (final l in _calculFrais.lignes)
+          FraisDevis(
+            id: l.majoration.id,
+            titre: libelleMajoration(l.majoration).replaceAll(' %', ' %'),
+            montant: l.montant,
+            actif: l.majoration.comptee,
+            cache: l.majoration.mode == 'internal',
+          ),
+      ];
+
+  void _changerMajoration(String id, Majoration Function(Majoration) change) {
+    setState(() => _majorations = [for (final m in _majorations) m.id == id ? change(m) : m]);
+  }
+
+  /// L'artisan retire un frais du devis (non compté), ou l'ajoute.
+  void _basculerFrais(String id, bool actif) =>
+      _changerMajoration(id, (m) => m.copyWith(mode: actif ? (_modeAjout[id] ?? 'client') : 'excluded'));
   num _tvaRate = 10; // 10 % rénovation (Art. 279-0 bis CGI), 5,5 %, 20 % ou 0 (autoliquidation)
   // TVA automatique (maquette PRO-03.5) : réponses aux trois questions.
   Map<String, String> _tvaChoix = {'client': '', 'local': '', 'travaux': '', 'commande': ''};
@@ -615,12 +614,14 @@ class _QuoteDetailScreenState extends ConsumerState<QuoteDetailScreen> {
         client: {'nom': _clientName, 'email': _clientEmail, 'chantier': _siteAddress},
         sousTotal: _subtotalLots,
         majorations: [
-          for (final (libelle, pct, montant) in [
-            ('Coordination de chantier', _coordPct, _coordAmount),
-            ('Provision aléas de chantier', _aleasPct, _aleasAmount),
-            ('Assurance décennale', _decennalePct, _decennaleAmount),
-          ])
-            if (pct > 0) {'label': libelle, 'pourcentage': pct, 'montant': (montant * 100).round() / 100},
+          for (final l in _calculFrais.lignes)
+            if (l.majoration.comptee)
+              {
+                'label': l.majoration.label,
+                if (!l.majoration.auMontant) 'pourcentage': l.majoration.percent,
+                'montant': l.montant,
+                if (l.majoration.mode == 'internal') 'cache': true,
+              },
         ],
         totalHt: _grandTotalGeneralHT,
         totalTtc: _grandTotalTTC,
@@ -1055,11 +1056,8 @@ class _QuoteDetailScreenState extends ConsumerState<QuoteDetailScreen> {
 
     // Récapitulatif config (global % + TVA + per-lot labels) from metadata.
     final recap = safe(d['recap']);
-    _coordPct = (recap['coordPct'] as num?)?.toDouble() ?? _coordPct;
-    _aleasPct = (recap['aleasPct'] as num?)?.toDouble() ?? _aleasPct;
-    _decennalePct =
-        (recap['decennalePct'] as num?)?.toDouble() ?? _decennalePct;
-    if (recap.isNotEmpty) _basesFrais = basesDuRecap(recap) ?? basesAnciennes;
+    final majorations = majorationsDuRecap(recap);
+    if (majorations != null) _majorationsDepart(majorations);
     _tvaRate = (recap['tvaRate'] as num?) ?? _tvaRate;
     final tva = safe(recap['tva']);
     _tvaChoix = {for (final k in ['client', 'local', 'travaux', 'commande']) k: '${tva[k] ?? ''}'};
@@ -1167,13 +1165,9 @@ class _QuoteDetailScreenState extends ConsumerState<QuoteDetailScreen> {
         // Devis neuf : les frais sont ceux réglés par l'entreprise dans
         // « Mes prix », comme dans l'éditeur du site. Un devis déjà
         // enregistré garde les siens.
-        final duCompte = fraisDuCompte(biz['defaultSurcharges']);
+        final duCompte = majorationsDuCompte(biz['defaultSurcharges']);
         if (duCompte != null && _idDevis == null && !widget.data.containsKey('id')) {
-          _fraisParDefaut = duCompte;
-          _coordPct = duCompte.coord;
-          _aleasPct = duCompte.aleas;
-          _decennalePct = duCompte.decennale;
-          _basesFrais = basesDuCompte(biz['defaultSurcharges']) ?? basesParDefaut;
+          _majorationsDepart(duCompte);
         }
         final daily = (biz['dailyRate'] as num?)?.toDouble() ?? 0.0;
         final hpd = (biz['hoursPerDay'] as num?)?.toDouble() ?? 8.0;
@@ -1209,13 +1203,9 @@ class _QuoteDetailScreenState extends ConsumerState<QuoteDetailScreen> {
   /// Sum of all lot totals (before global %).
   double get _subtotalLots => _grandTotalMO + _grandTotalFournitures;
 
-  // Les trois frais, calculés comme sur le site (frais_calcul.dart).
-  ({double sousTotal, double coord, double aleas, double decennale, double totalHt}) get _calculFrais =>
-      calculerFrais(_subtotalLots,
-          coordPct: _coordPct, aleasPct: _aleasPct, decennalePct: _decennalePct, bases: _basesFrais);
-  double get _coordAmount => _calculFrais.coord;
-  double get _aleasAmount => _calculFrais.aleas;
-  double get _decennaleAmount => _calculFrais.decennale;
+  // Les frais, calculés comme sur le site (frais_calcul.dart).
+  ({List<LigneMajoration> lignes, double total, double totalHt}) get _calculFrais =>
+      calculerMajorations(_subtotalLots, _majorations);
 
   /// TOTAL GÉNÉRAL H.T. = lots + the three provisions.
   double get _grandTotalGeneralHT => _calculFrais.totalHt;
@@ -1489,12 +1479,8 @@ class _QuoteDetailScreenState extends ConsumerState<QuoteDetailScreen> {
         'moHT': _grandTotalMO,
         'fournituresHT': _grandTotalFournitures,
         'subtotalLots': _subtotalLots,
-        'coordPct': _coordPct,
-        'coordAmount': _coordAmount,
-        'aleasPct': _aleasPct,
-        'aleasAmount': _aleasAmount,
-        'decennalePct': _decennalePct,
-        'decennaleAmount': _decennaleAmount,
+        // Frais montrés au client (les frais cachés comptent dans 'ht').
+        'majorations': majorationsPourPdf(_calculFrais.lignes),
         // 'ht' is the TOTAL GÉNÉRAL HT (lots + provisions) — the figure shown on
         // the devis and stored in quotes.total_ht.
         'ht': _grandTotalGeneralHT,
@@ -1506,10 +1492,10 @@ class _QuoteDetailScreenState extends ConsumerState<QuoteDetailScreen> {
       'mentionTva': _suiviWeb?['mentionTva'] == true,
       // Récapitulatif config + per-lot labels, persisted in quote metadata.
       'recap': {
-        'coordPct': _coordPct,
-        'aleasPct': _aleasPct,
-        'decennalePct': _decennalePct,
-        ...basesPourRecap(_basesFrais),
+        // Tous les frais, au format du site (relus par le site et le PDF du
+        // client) ; les trois pourcentages pour les versions d'avant.
+        'surcharges': [for (final m in _majorations) m.enJson()],
+        ...anciensPourcentages(_majorations),
         'tvaRate': _tvaRate,
         'acompte': _acompte,
         'reglement': _solde,
@@ -3821,13 +3807,16 @@ class _QuoteDetailScreenState extends ConsumerState<QuoteDetailScreen> {
               _lotTotalHT(e.value),
               const Color(0xFF334155))),
           const Divider(height: 1, indent: 16, endIndent: 16),
-          // Global provisions — editable percentages.
-          _percentRow('Coordination de chantier', _coordPct, _coordAmount,
-              (v) => setState(() => _coordPct = v)),
-          _percentRow('Provision aléas de chantier', _aleasPct, _aleasAmount,
-              (v) => setState(() => _aleasPct = v)),
-          _percentRow('Assurance décennale', _decennalePct, _decennaleAmount,
-              (v) => setState(() => _decennalePct = v)),
+          // Frais du devis, comme les « Frais additionnels » du site.
+          for (final l in _calculFrais.lignes) _majorationRow(l),
+          Align(
+            alignment: Alignment.centerLeft,
+            child: TextButton.icon(
+              onPressed: _ajouterMajoration,
+              icon: const Icon(Icons.add, size: 18),
+              label: const Text('Ajouter un frais'),
+            ),
+          ),
           const Divider(height: 1, indent: 16, endIndent: 16),
           _totalRow('TOTAL GÉNÉRAL H.T.', _grandTotalGeneralHT,
               const Color(0xFF0F172A),
@@ -3905,57 +3894,90 @@ class _QuoteDetailScreenState extends ConsumerState<QuoteDetailScreen> {
     );
   }
 
-  // An editable global-percentage row ("Coordination de chantier (10%)  …€").
-  Widget _percentRow(
-      String label, double pct, double amount, ValueChanged<double> onPct) {
+  void _ajouterMajoration() => setState(() => _majorations = [
+        ..._majorations,
+        Majoration(id: 'sc-${DateTime.now().microsecondsSinceEpoch}', label: 'Frais', mode: 'client'),
+      ]);
+
+  static String _fmtNombre(double v) =>
+      v == v.roundToDouble() ? v.toInt().toString() : v.toString().replaceAll('.', ',');
+
+  // Un frais modifiable, comme une ligne des « Frais additionnels » du site :
+  // nom, taux ou montant, prise en compte, base de calcul, suppression.
+  Widget _majorationRow(LigneMajoration l) {
+    final m = l.majoration;
+    const gris = Color(0xFF334155);
+    Widget choix(String mode, String libelle) => ChoiceChip(
+          label: Text(libelle, style: const TextStyle(fontSize: 12)),
+          selected: m.mode == mode,
+          visualDensity: VisualDensity.compact,
+          onSelected: (_) => _changerMajoration(m.id, (x) => x.copyWith(mode: mode)),
+        );
     return Padding(
-      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
-      child: Row(
-        mainAxisAlignment: MainAxisAlignment.spaceBetween,
+      key: ValueKey('majoration-${m.id}'),
+      padding: const EdgeInsets.fromLTRB(16, 6, 4, 6),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Expanded(
-            child: Row(children: [
-              Flexible(
-                child: Text(label,
-                    style: const TextStyle(
-                        fontSize: 13,
-                        fontWeight: FontWeight.w500,
-                        color: Color(0xFF334155))),
+          Row(children: [
+            Expanded(
+              child: TextFormField(
+                initialValue: m.label,
+                decoration: const InputDecoration(isDense: true, contentPadding: EdgeInsets.symmetric(vertical: 6)),
+                style: TextStyle(fontSize: 13, fontWeight: FontWeight.w500, color: m.comptee ? gris : const Color(0xFF94A3B8)),
+                onChanged: (v) => _changerMajoration(m.id, (x) => x.copyWith(label: v)),
               ),
-              const SizedBox(width: 6),
-              SizedBox(
-                width: 46,
-                child: TextFormField(
-                  initialValue: _fmtPct(pct),
-                  keyboardType:
-                      const TextInputType.numberWithOptions(decimal: true),
-                  textAlign: TextAlign.center,
-                  decoration: const InputDecoration(
-                    isDense: true,
-                    suffixText: '%',
-                    contentPadding:
-                        EdgeInsets.symmetric(horizontal: 4, vertical: 6),
-                  ),
-                  style: const TextStyle(fontSize: 12),
-                  onChanged: (v) =>
-                      onPct(double.tryParse(v.replaceAll(',', '.')) ?? 0),
+            ),
+            const SizedBox(width: 6),
+            SizedBox(
+              width: 58,
+              child: TextFormField(
+                initialValue: _fmtNombre(m.auMontant ? m.montant : m.percent),
+                keyboardType: const TextInputType.numberWithOptions(decimal: true),
+                textAlign: TextAlign.center,
+                decoration: InputDecoration(
+                  isDense: true,
+                  suffixText: m.auMontant ? '€' : '%',
+                  contentPadding: const EdgeInsets.symmetric(horizontal: 4, vertical: 6),
                 ),
+                style: const TextStyle(fontSize: 12),
+                onChanged: (v) {
+                  final n = double.tryParse(v.replaceAll(',', '.')) ?? 0;
+                  _changerMajoration(m.id, (x) => m.auMontant ? x.copyWith(montant: n) : x.copyWith(percent: n));
+                },
               ),
-            ]),
-          ),
-          const SizedBox(width: 8),
-          Text('${amount.toStringAsFixed(2)} €',
-              style: const TextStyle(
-                  fontSize: 13,
-                  fontWeight: FontWeight.bold,
-                  color: Color(0xFF334155))),
+            ),
+            const SizedBox(width: 8),
+            Text('${l.montant.toStringAsFixed(2)} €',
+                style: TextStyle(
+                    fontSize: 13,
+                    fontWeight: FontWeight.bold,
+                    color: m.comptee ? gris : const Color(0xFF94A3B8),
+                    decoration: m.comptee ? null : TextDecoration.lineThrough)),
+            IconButton(
+              tooltip: 'Supprimer ${m.label}',
+              visualDensity: VisualDensity.compact,
+              icon: const Icon(Icons.close, size: 18),
+              onPressed: () => setState(() => _majorations = _majorations.where((x) => x.id != m.id).toList()),
+            ),
+          ]),
+          const SizedBox(height: 4),
+          Wrap(spacing: 6, runSpacing: 4, children: [
+            choix('excluded', 'Non compté'),
+            choix('internal', 'Compté, caché'),
+            choix('client', 'Montré au client'),
+            if (!m.auMontant)
+              FilterChip(
+                label: const Text('Sur le cumul', style: TextStyle(fontSize: 12)),
+                selected: m.surLeCumul,
+                visualDensity: VisualDensity.compact,
+                onSelected: (v) => _changerMajoration(m.id, (x) => x.copyWith(base: v ? baseCumul : baseLignes)),
+              ),
+          ]),
         ],
       ),
     );
   }
-
-  static String _fmtPct(double v) =>
-      v == v.roundToDouble() ? v.toInt().toString() : v.toString();
 
   Widget _totalRow(String label, double value, Color color,
       {bool bold = false, bool bigger = false}) {

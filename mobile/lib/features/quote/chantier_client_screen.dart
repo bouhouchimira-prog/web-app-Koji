@@ -157,20 +157,9 @@ class _ChantierClientScreenState extends ConsumerState<ChantierClientScreen>
     final recap = (metadata['recap'] is Map)
         ? Map<String, dynamic>.from(metadata['recap'] as Map)
         : <String, dynamic>{};
-    double pct(String k, double dflt) => (recap[k] as num?)?.toDouble() ?? dflt;
     final subtotalLots = lotTotals.values.fold<double>(0, (s, v) => s + v);
-    final coordPct = pct('coordPct', 10);
-    final aleasPct = pct('aleasPct', 5);
-    final decennalePct = pct('decennalePct', 8);
-    // Même calcul que l'éditeur et le site (frais_calcul.dart).
-    final frais = calculerFrais(subtotalLots,
-        coordPct: coordPct,
-        aleasPct: aleasPct,
-        decennalePct: decennalePct,
-        bases: basesDuRecap(recap) ?? basesAnciennes);
-    final coordAmount = frais.coord;
-    final aleasAmount = frais.aleas;
-    final decennaleAmount = frais.decennale;
+    // Mêmes frais et même calcul que l'éditeur et le site (frais_calcul.dart).
+    final frais = calculerMajorations(subtotalLots, majorationsDuRecap(recap) ?? const []);
     final generalHT = frais.totalHt;
     final tvaRate = (recap['tvaRate'] as num?)?.toInt() ??
         (raw['tva_rate'] as num?)?.toInt() ??
@@ -184,12 +173,7 @@ class _ChantierClientScreenState extends ConsumerState<ChantierClientScreen>
       'lotTotals': lotTotals,
       'totals': {
         'subtotalLots': subtotalLots,
-        'coordPct': coordPct,
-        'coordAmount': coordAmount,
-        'aleasPct': aleasPct,
-        'aleasAmount': aleasAmount,
-        'decennalePct': decennalePct,
-        'decennaleAmount': decennaleAmount,
+        'majorations': majorationsPourPdf(frais.lignes),
         'ht': generalHT,
         'tvaRate': tvaRate,
         'tva': tva,
