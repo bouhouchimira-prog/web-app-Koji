@@ -1,5 +1,6 @@
 import 'package:printing/printing.dart';
 
+import 'package:koji/features/quote/model/frais_calcul.dart';
 import 'package:koji/features/quote/repository/quote_task_repository.dart';
 import 'package:koji/features/quote/services/devis_pdf_service.dart';
 
@@ -72,10 +73,17 @@ Future<Map<String, dynamic>> loadClientDevisData(
   final coordPct = pct('coordPct', 10);
   final aleasPct = pct('aleasPct', 5);
   final decennalePct = pct('decennalePct', 8);
-  final coordAmount = subtotalLots * coordPct / 100;
-  final aleasAmount = subtotalLots * aleasPct / 100;
-  final decennaleAmount = subtotalLots * decennalePct / 100;
-  final generalHT = subtotalLots + coordAmount + aleasAmount + decennaleAmount;
+  // Même calcul que l'éditeur et le site ; un devis enregistré avant le
+  // 28 nov. 2026 (sans base dans recap) garde ses frais sur les lignes seules.
+  final frais = calculerFrais(subtotalLots,
+      coordPct: coordPct,
+      aleasPct: aleasPct,
+      decennalePct: decennalePct,
+      bases: basesDuRecap(recap) ?? basesAnciennes);
+  final coordAmount = frais.coord;
+  final aleasAmount = frais.aleas;
+  final decennaleAmount = frais.decennale;
+  final generalHT = frais.totalHt;
   final tvaRate = (recap['tvaRate'] as num?)?.toInt() ??
       ((quote['totals'] is Map
               ? (quote['totals'] as Map)['tvaRate'] as num?

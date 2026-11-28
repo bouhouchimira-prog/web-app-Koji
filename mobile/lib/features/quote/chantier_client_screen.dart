@@ -7,6 +7,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:printing/printing.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
+import 'package:koji/features/quote/model/frais_calcul.dart';
 import 'package:koji/features/quote/repositories/chantier_client_repository.dart';
 import 'package:koji/features/quote/repositories/quote_message_repository.dart';
 import 'package:koji/features/quote/services/devis_pdf_service.dart';
@@ -161,11 +162,16 @@ class _ChantierClientScreenState extends ConsumerState<ChantierClientScreen>
     final coordPct = pct('coordPct', 10);
     final aleasPct = pct('aleasPct', 5);
     final decennalePct = pct('decennalePct', 8);
-    final coordAmount = subtotalLots * coordPct / 100;
-    final aleasAmount = subtotalLots * aleasPct / 100;
-    final decennaleAmount = subtotalLots * decennalePct / 100;
-    final generalHT =
-        subtotalLots + coordAmount + aleasAmount + decennaleAmount;
+    // Même calcul que l'éditeur et le site (frais_calcul.dart).
+    final frais = calculerFrais(subtotalLots,
+        coordPct: coordPct,
+        aleasPct: aleasPct,
+        decennalePct: decennalePct,
+        bases: basesDuRecap(recap) ?? basesAnciennes);
+    final coordAmount = frais.coord;
+    final aleasAmount = frais.aleas;
+    final decennaleAmount = frais.decennale;
+    final generalHT = frais.totalHt;
     final tvaRate = (recap['tvaRate'] as num?)?.toInt() ??
         (raw['tva_rate'] as num?)?.toInt() ??
         20;

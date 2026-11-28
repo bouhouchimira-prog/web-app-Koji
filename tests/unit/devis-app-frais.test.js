@@ -19,6 +19,24 @@ describe("Devis de l'app : frais, taux et libellés", () => {
     assert.equal(calcul.totalHt, 239.85, "le total du site est celui affiché par l'app");
   });
 
+  // Décision D-5 (28 nov.) : le calcul du site fait référence. L'app enregistre
+  // la base de chaque frais ; la décennale porte sur le cumul.
+  it("un devis neuf de l'app : décennale sur le cumul, même total que le site", () => {
+    const recap = { coordPct: 10, aleasPct: 5, decennalePct: 8, coordBase: "total_lots", aleasBase: "total_lots", decennaleBase: "chiffrage_cumule" };
+    const frais = majorationsDeLApp(recap);
+    assert.deepEqual(frais.map((f) => f.calculationBase), ["total_lots", "total_lots", "chiffrage_cumule"]);
+    const calcul = computeSurchargeBreakdown(195, frais);
+    // 195 + 19,50 + 9,75 = 224,25 ; 8 % de 224,25 = 17,94.
+    assert.deepEqual(calcul.lines.map((l) => l.amount), [19.5, 9.75, 17.94]);
+    assert.equal(calcul.totalHt, 242.19, "même total que l'app (mobile/test/devis_frais_test.dart)");
+  });
+
+  it("un devis de l'app enregistré avant garde son calcul", () => {
+    const frais = majorationsDeLApp({ coordPct: 10, aleasPct: 5, decennalePct: 8 });
+    assert.ok(frais.every((f) => f.calculationBase === "total_lots"));
+    assert.equal(computeSurchargeBreakdown(195, frais).totalHt, 239.85);
+  });
+
   it("laisse de côté un frais retiré par l'artisan, et un devis sans frais", () => {
     assert.deepEqual(majorationsDeLApp({ coordPct: 0, aleasPct: 5, decennalePct: 0 }).map((f) => f.id), ["sc-alea"]);
     assert.deepEqual(majorationsDeLApp({}), []);

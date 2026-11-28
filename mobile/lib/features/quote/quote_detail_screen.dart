@@ -19,6 +19,7 @@ import 'package:koji/features/quote/providers/quote_creation_provider.dart';
 import 'package:koji/features/quote/repository/ouvrage_library_repository.dart';
 import 'package:koji/features/quote/model/library_ouvrage.dart';
 import 'package:koji/features/quote/model/devis_line.dart';
+import 'package:koji/features/quote/model/frais_calcul.dart';
 import 'package:koji/apps/entreprise/devis/devis_guide.dart';
 import 'package:koji/apps/entreprise/devis/pro_devis_guide_view.dart';
 import 'package:koji/apps/entreprise/devis/devis_envoi.dart';
@@ -131,6 +132,11 @@ class _QuoteDetailScreenState extends ConsumerState<QuoteDetailScreen> {
   // de l'app, ou ceux réglés par l'entreprise dans « Mes prix » sur le site.
   ({double coord, double aleas, double decennale}) _fraisParDefaut =
       (coord: 10, aleas: 5, decennale: 8);
+
+  // Base de chaque frais, comme sur le site (décision D-5) : la décennale
+  // porte sur le cumul (lignes + coordination + aléas) sauf réglage contraire
+  // dans « Mes prix ». Un devis enregistré avant garde son calcul.
+  BasesFrais _basesFrais = basesParDefaut;
 
   /// Les trois frais, montrés dans le résumé du devis guidé avec leur taux.
   /// Un frais à 0 % par défaut et non ajouté n'a rien à montrer.
@@ -1053,6 +1059,7 @@ class _QuoteDetailScreenState extends ConsumerState<QuoteDetailScreen> {
     _aleasPct = (recap['aleasPct'] as num?)?.toDouble() ?? _aleasPct;
     _decennalePct =
         (recap['decennalePct'] as num?)?.toDouble() ?? _decennalePct;
+    if (recap.isNotEmpty) _basesFrais = basesDuRecap(recap) ?? basesAnciennes;
     _tvaRate = (recap['tvaRate'] as num?) ?? _tvaRate;
     final tva = safe(recap['tva']);
     _tvaChoix = {for (final k in ['client', 'local', 'travaux', 'commande']) k: '${tva[k] ?? ''}'};
@@ -1166,6 +1173,7 @@ class _QuoteDetailScreenState extends ConsumerState<QuoteDetailScreen> {
           _coordPct = duCompte.coord;
           _aleasPct = duCompte.aleas;
           _decennalePct = duCompte.decennale;
+          _basesFrais = basesDuCompte(biz['defaultSurcharges']) ?? basesParDefaut;
         }
         final daily = (biz['dailyRate'] as num?)?.toDouble() ?? 0.0;
         final hpd = (biz['hoursPerDay'] as num?)?.toDouble() ?? 8.0;
@@ -1201,14 +1209,16 @@ class _QuoteDetailScreenState extends ConsumerState<QuoteDetailScreen> {
   /// Sum of all lot totals (before global %).
   double get _subtotalLots => _grandTotalMO + _grandTotalFournitures;
 
-  // Global provisions, computed on the lot subtotal (editable percentages).
-  double get _coordAmount => _subtotalLots * _coordPct / 100;
-  double get _aleasAmount => _subtotalLots * _aleasPct / 100;
-  double get _decennaleAmount => _subtotalLots * _decennalePct / 100;
+  // Les trois frais, calculés comme sur le site (frais_calcul.dart).
+  ({double sousTotal, double coord, double aleas, double decennale, double totalHt}) get _calculFrais =>
+      calculerFrais(_subtotalLots,
+          coordPct: _coordPct, aleasPct: _aleasPct, decennalePct: _decennalePct, bases: _basesFrais);
+  double get _coordAmount => _calculFrais.coord;
+  double get _aleasAmount => _calculFrais.aleas;
+  double get _decennaleAmount => _calculFrais.decennale;
 
   /// TOTAL GÉNÉRAL H.T. = lots + the three provisions.
-  double get _grandTotalGeneralHT =>
-      _subtotalLots + _coordAmount + _aleasAmount + _decennaleAmount;
+  double get _grandTotalGeneralHT => _calculFrais.totalHt;
 
   double get _tvaAmount => _grandTotalGeneralHT * _tvaRate / 100;
   double get _grandTotalTTC => _grandTotalGeneralHT + _tvaAmount;
@@ -1499,6 +1509,7 @@ class _QuoteDetailScreenState extends ConsumerState<QuoteDetailScreen> {
         'coordPct': _coordPct,
         'aleasPct': _aleasPct,
         'decennalePct': _decennalePct,
+        ...basesPourRecap(_basesFrais),
         'tvaRate': _tvaRate,
         'acompte': _acompte,
         'reglement': _solde,

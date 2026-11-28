@@ -8,6 +8,7 @@ import 'package:koji/apps/entreprise/devis/devis_guide.dart';
 import 'package:koji/apps/entreprise/devis/pro_devis_guide_view.dart';
 import 'package:koji/features/bibliotheque/bibliotheque_logic.dart';
 import 'package:koji/features/quote/model/devis_line.dart';
+import 'package:koji/features/quote/model/frais_calcul.dart';
 import 'package:koji/features/quote/services/devis_pdf_service.dart';
 
 // Retours du build 64, sprint 3 : cohérence des devis. Les frais visibles et
@@ -63,6 +64,47 @@ void main() {
     ])!;
     expect((g.coord, g.aleas, g.decennale), (0, 0, 7.5));
     expect(fraisDuCompte(const [])!.coord, 0);
+  });
+
+  // Décision D-5 (28 nov.) : l'app calcule comme le site
+  // (computeSurchargeBreakdown, tests/unit/devis-app-frais.test.js).
+  test('frais calculés comme le site : décennale sur le cumul', () {
+    final neuf = calculerFrais(195, coordPct: 10, aleasPct: 5, decennalePct: 8);
+    expect((neuf.coord, neuf.aleas, neuf.decennale, neuf.totalHt), (19.5, 9.75, 17.94, 242.19));
+
+    // Devis enregistré avant : tout sur les lignes, son total ne bouge pas.
+    final ancien = calculerFrais(195, coordPct: 10, aleasPct: 5, decennalePct: 8, bases: basesAnciennes);
+    expect((ancien.decennale, ancien.totalHt), (15.6, 239.85));
+
+    // Un frais retiré ne compte pas dans le cumul.
+    final sansAleas = calculerFrais(195, coordPct: 10, aleasPct: 0, decennalePct: 8);
+    expect((sansAleas.aleas, sansAleas.decennale, sansAleas.totalHt), (0, 17.16, 231.66));
+
+    // Arrondi au centime à chaque frais, comme le site.
+    final arrondi = calculerFrais(123.456, coordPct: 10, aleasPct: 5, decennalePct: 8);
+    expect((arrondi.sousTotal, arrondi.coord, arrondi.aleas, arrondi.decennale, arrondi.totalHt),
+        (123.46, 12.35, 6.17, 11.36, 153.34));
+  });
+
+  test('bases des frais : enregistrées dans le devis, réglées dans « Mes prix »', () {
+    expect(basesDuRecap({'coordPct': 10}), isNull, reason: 'devis enregistré avant le 28 nov.');
+    expect(basesDuRecap(null), isNull);
+    final recap = {'decennalePct': 8, ...basesPourRecap(basesParDefaut)};
+    expect(recap['decennaleBase'], 'chiffrage_cumule');
+    expect(recap['coordBase'], 'total_lots');
+    expect(basesDuRecap(recap), basesParDefaut);
+    expect(basesDuRecap(basesPourRecap(basesAnciennes)), basesAnciennes);
+
+    expect(basesDuCompte(null), isNull);
+    expect(
+      basesDuCompte([
+        {'id': 'sc-alea', 'label': 'Provision aléas de chantier', 'percent': 5, 'calculationBase': 'total_lots'},
+        {'id': 'sc-assur', 'label': 'Assurance décennale', 'percent': 8, 'calculationBase': 'chiffrage_cumule'},
+      ]),
+      (coord: false, aleas: false, decennale: true),
+    );
+    // Décennale réglée sans base sur le site : calculée sur les lignes, comme le site.
+    expect(basesDuCompte([{'label': 'Assurance décennale', 'percent': 8}])!.decennale, isFalse);
   });
 
   test('libellés des frais et montants à la française', () {
