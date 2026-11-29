@@ -2,10 +2,11 @@ import 'package:flutter/material.dart';
 import 'package:koji/core/message_erreur.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
-import 'package:koji/core/theme.dart';
 import 'package:koji/features/quote/model/library_ouvrage.dart';
 import 'package:koji/features/quote/ouvrage_library_form_screen.dart';
 import 'package:koji/features/quote/repository/ouvrage_library_repository.dart';
+import 'package:koji/apps/entreprise/pro_home/pro_da.dart';
+import 'package:koji/apps/entreprise/devis/devis_guide.dart';
 
 class OuvrageLibraryScreen extends ConsumerStatefulWidget {
   /// When true, tapping an ouvrage pops with the selected [LibraryOuvrage] so
@@ -70,7 +71,7 @@ class _OuvrageLibraryScreenState extends ConsumerState<OuvrageLibraryScreen> {
           TextButton(
             onPressed: () => Navigator.pop(ctx, true),
             child: const Text('Supprimer',
-                style: TextStyle(color: Color(0xFFDC2626))),
+                style: TextStyle(color: ProC.alerte)),
           ),
         ],
       ),
@@ -94,23 +95,12 @@ class _OuvrageLibraryScreenState extends ConsumerState<OuvrageLibraryScreen> {
     final asyncList = ref.watch(ouvrageLibraryProvider);
 
     return Scaffold(
-      backgroundColor: const Color(0xFFF8F9FA),
-      appBar: AppBar(
-        backgroundColor: const Color(0xFFF8F9FA),
-        elevation: 0,
-        leading: IconButton(
-          icon: const Icon(Icons.arrow_back, color: AppTheme.darkNavy),
-          onPressed: () => context.pop(),
-        ),
-        title: Text(
-          widget.pickMode
-              ? 'Choisir un ouvrage'
-              : 'Bibliothèque d\'ouvrages',
-          style: AppTheme.headingStyle(context).copyWith(fontSize: 18),
-        ),
+      backgroundColor: ProC.page,
+      appBar: ProEnTete(
+        titre: widget.pickMode ? 'Choisir un ouvrage' : 'Bibliothèque d\'ouvrages',
         actions: [
           IconButton(
-            icon: const Icon(Icons.add_circle, color: AppTheme.darkNavy),
+            icon: const Icon(Icons.add_circle, color: ProC.encre),
             onPressed: () => _openForm(),
           ),
         ],
@@ -123,11 +113,11 @@ class _OuvrageLibraryScreenState extends ConsumerState<OuvrageLibraryScreen> {
               controller: _searchCtrl,
               decoration: InputDecoration(
                 hintText: 'Rechercher par code, désignation ou famille',
-                prefixIcon: const Icon(Icons.search, color: Colors.grey),
+                prefixIcon: const Icon(Icons.search, color: ProC.gris),
                 suffixIcon: _query.isNotEmpty
                     ? IconButton(
                         icon: const Icon(Icons.clear,
-                            size: 18, color: Colors.grey),
+                            size: 18, color: ProC.gris),
                         onPressed: () => _searchCtrl.clear(),
                       )
                     : null,
@@ -135,7 +125,7 @@ class _OuvrageLibraryScreenState extends ConsumerState<OuvrageLibraryScreen> {
                 fillColor: Colors.white,
                 contentPadding: const EdgeInsets.all(12),
                 border: OutlineInputBorder(
-                  borderRadius: BorderRadius.circular(12),
+                  borderRadius: BorderRadius.circular(2),
                   borderSide: BorderSide.none,
                 ),
               ),
@@ -187,10 +177,11 @@ class _OuvrageLibraryScreenState extends ConsumerState<OuvrageLibraryScreen> {
           ? null
           : FloatingActionButton.extended(
               onPressed: () => _openForm(),
-              backgroundColor: AppTheme.darkNavy,
-              icon: const Icon(Icons.add, color: Colors.white),
+              backgroundColor: ProC.jaune,
+              foregroundColor: ProC.encre,
+              icon: const Icon(Icons.add, color: ProC.encre),
               label: const Text('Nouvel ouvrage',
-                  style: TextStyle(color: Colors.white)),
+                  style: TextStyle(color: ProC.encre)),
             ),
     );
   }
@@ -203,20 +194,20 @@ class _OuvrageLibraryScreenState extends ConsumerState<OuvrageLibraryScreen> {
           mainAxisSize: MainAxisSize.min,
           children: [
             Icon(Icons.menu_book_outlined,
-                size: 56, color: Colors.grey[400]),
+                size: 56, color: ProC.gris),
             const SizedBox(height: 12),
             Text(
               isReallyEmpty
                   ? 'Aucun ouvrage dans la bibliothèque'
                   : 'Aucun résultat',
-              style: const TextStyle(fontSize: 15, color: Color(0xFF6B7280)),
+              style: const TextStyle(fontSize: 15, color: ProC.gris),
               textAlign: TextAlign.center,
             ),
             const SizedBox(height: 6),
             if (isReallyEmpty)
               const Text(
                 'Créez votre premier ouvrage avec le bouton +',
-                style: TextStyle(fontSize: 13, color: Color(0xFF9CA3AF)),
+                style: TextStyle(fontSize: 13, color: ProC.gris),
                 textAlign: TextAlign.center,
               ),
           ],
@@ -253,17 +244,17 @@ class _OuvrageLibraryScreenState extends ConsumerState<OuvrageLibraryScreen> {
             labelStyle: TextStyle(
               fontSize: 12,
               fontWeight: FontWeight.w600,
-              color: selected ? Colors.white : AppTheme.darkNavy,
+              color: selected ? Colors.white : ProC.encre,
             ),
             backgroundColor: Colors.white,
-            selectedColor: AppTheme.darkNavy,
+            selectedColor: ProC.encre,
             side: BorderSide(
               color: selected
-                  ? AppTheme.darkNavy
-                  : const Color(0xFFE5E7EB),
+                  ? ProC.encre
+                  : ProC.trait,
             ),
             shape: RoundedRectangleBorder(
-              borderRadius: BorderRadius.circular(20),
+              borderRadius: BorderRadius.circular(2),
             ),
             visualDensity: VisualDensity.compact,
             materialTapTargetSize: MaterialTapTargetSize.shrinkWrap,
@@ -284,7 +275,7 @@ class _OuvrageLibraryScreenState extends ConsumerState<OuvrageLibraryScreen> {
             style: const TextStyle(
               fontSize: 12,
               fontWeight: FontWeight.w700,
-              color: Color(0xFF6B7280),
+              color: ProC.gris,
               letterSpacing: 0.5,
             ),
           ),
@@ -316,19 +307,19 @@ class _OuvrageLibraryScreenState extends ConsumerState<OuvrageLibraryScreen> {
                   padding: const EdgeInsets.symmetric(
                       vertical: 8, horizontal: 12),
                   decoration: BoxDecoration(
-                    color: const Color(0xFFF0F9FF),
-                    borderRadius: BorderRadius.circular(8),
-                    border: Border.all(color: const Color(0xFFBAE6FD)),
+                    color: ProC.doux,
+                    borderRadius: BorderRadius.circular(2),
+                    border: Border.all(color: ProC.trait),
                   ),
                   child: const Row(
                     mainAxisAlignment: MainAxisAlignment.center,
                     children: [
-                      Icon(Icons.add, size: 14, color: Color(0xFF0369A1)),
+                      Icon(Icons.add, size: 14, color: ProC.encre),
                       SizedBox(width: 4),
                       Text('Ajouter un sous-ouvrage',
                           style: TextStyle(
                               fontSize: 12,
-                              color: Color(0xFF0369A1),
+                              color: ProC.encre,
                               fontWeight: FontWeight.w600)),
                     ],
                   ),
@@ -346,17 +337,11 @@ class _OuvrageLibraryScreenState extends ConsumerState<OuvrageLibraryScreen> {
       margin: const EdgeInsets.only(bottom: 10),
       decoration: BoxDecoration(
         color: Colors.white,
-        borderRadius: BorderRadius.circular(12),
-        boxShadow: [
-          BoxShadow(
-            color: Colors.black.withValues(alpha: 0.03),
-            blurRadius: 8,
-            offset: const Offset(0, 2),
-          ),
-        ],
+        borderRadius: BorderRadius.circular(2),
+        
       ),
       child: InkWell(
-        borderRadius: BorderRadius.circular(12),
+        borderRadius: BorderRadius.circular(2),
         onTap: () {
           if (widget.pickMode) {
             context.pop(o);
@@ -375,7 +360,7 @@ class _OuvrageLibraryScreenState extends ConsumerState<OuvrageLibraryScreen> {
                     padding: const EdgeInsets.symmetric(
                         horizontal: 8, vertical: 3),
                     decoration: BoxDecoration(
-                      color: const Color(0xFFFFEDD5),
+                      color: ProC.doux,
                       borderRadius: BorderRadius.circular(4),
                     ),
                     child: Text(
@@ -383,7 +368,7 @@ class _OuvrageLibraryScreenState extends ConsumerState<OuvrageLibraryScreen> {
                       style: const TextStyle(
                         fontSize: 11,
                         fontWeight: FontWeight.w700,
-                        color: Color(0xFFC2410C),
+                        color: ProC.encre,
                       ),
                     ),
                   ),
@@ -393,7 +378,7 @@ class _OuvrageLibraryScreenState extends ConsumerState<OuvrageLibraryScreen> {
                       o.unite!,
                       style: const TextStyle(
                         fontSize: 12,
-                        color: Color(0xFF6B7280),
+                        color: ProC.gris,
                         fontWeight: FontWeight.w600,
                       ),
                     ),
@@ -401,7 +386,7 @@ class _OuvrageLibraryScreenState extends ConsumerState<OuvrageLibraryScreen> {
                   // Edit / delete available in both browse and pick mode.
                   PopupMenuButton<String>(
                     icon: const Icon(Icons.more_vert,
-                        size: 18, color: Color(0xFF6B7280)),
+                        size: 18, color: ProC.gris),
                     onSelected: (v) {
                       if (v == 'edit') _openForm(existing: o);
                       if (v == 'delete') _confirmDelete(o);
@@ -412,7 +397,7 @@ class _OuvrageLibraryScreenState extends ConsumerState<OuvrageLibraryScreen> {
                       PopupMenuItem(
                           value: 'delete',
                           child: Text('Supprimer',
-                              style: TextStyle(color: Color(0xFFDC2626)))),
+                              style: TextStyle(color: ProC.alerte))),
                     ],
                   ),
                 ],
@@ -423,7 +408,7 @@ class _OuvrageLibraryScreenState extends ConsumerState<OuvrageLibraryScreen> {
                 style: const TextStyle(
                   fontSize: 14,
                   fontWeight: FontWeight.w600,
-                  color: AppTheme.darkNavy,
+                  color: ProC.encre,
                 ),
               ),
               const SizedBox(height: 10),
@@ -434,7 +419,7 @@ class _OuvrageLibraryScreenState extends ConsumerState<OuvrageLibraryScreen> {
                   _metric('Temps', '${_fmt(o.tempsHU)} h/${o.unite ?? "u"}'),
                   _metric('Taux', '${_fmt(o.tauxHoraire)} €'),
                   _metric('MO/u',
-                      '${o.coutMoU.toStringAsFixed(2)} €'),
+                      '${montant(o.coutMoU)} €'),
                   if (o.coefficient != 1.0)
                     _metric('Coeff', '×${_fmt(o.coefficient)}'),
                   if (o.reduction != 0)
@@ -447,15 +432,15 @@ class _OuvrageLibraryScreenState extends ConsumerState<OuvrageLibraryScreen> {
                   padding: const EdgeInsets.symmetric(
                       horizontal: 10, vertical: 6),
                   decoration: BoxDecoration(
-                    color: const Color(0xFFECFDF5),
-                    borderRadius: BorderRadius.circular(6),
+                    color: ProC.doux,
+                    borderRadius: BorderRadius.circular(2),
                   ),
                   child: Text(
-                    'Prix final/u : ${o.finalUnitPrice.toStringAsFixed(2)} €',
+                    'Prix final/u : ${montant(o.finalUnitPrice)} €',
                     style: const TextStyle(
                       fontSize: 12,
                       fontWeight: FontWeight.w700,
-                      color: Color(0xFF047857),
+                      color: ProC.encre,
                     ),
                   ),
                 ),
@@ -466,7 +451,7 @@ class _OuvrageLibraryScreenState extends ConsumerState<OuvrageLibraryScreen> {
                   o.commentaire!,
                   style: const TextStyle(
                     fontSize: 12,
-                    color: Color(0xFF6B7280),
+                    color: ProC.gris,
                     fontStyle: FontStyle.italic,
                   ),
                 ),
@@ -485,14 +470,14 @@ class _OuvrageLibraryScreenState extends ConsumerState<OuvrageLibraryScreen> {
         Text(
           '$label: ',
           style: const TextStyle(
-              fontSize: 12, color: Color(0xFF9CA3AF)),
+              fontSize: 12, color: ProC.gris),
         ),
         Text(
           value,
           style: const TextStyle(
               fontSize: 12,
               fontWeight: FontWeight.w700,
-              color: AppTheme.darkNavy),
+              color: ProC.encre),
         ),
       ],
     );

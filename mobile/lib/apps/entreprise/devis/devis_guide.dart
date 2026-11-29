@@ -4,6 +4,7 @@ import 'package:flutter/foundation.dart';
 import 'package:koji/core/message_erreur.dart';
 
 import 'package:koji/features/quote/model/devis_line.dart';
+import 'package:koji/features/quote/model/frais_calcul.dart';
 
 // Devis guidé (maquette PRO-03.1, 13 nov) : port de lib/devis-guide.js
 // (mêmes exemples dans test/devis_guide_test.dart et
@@ -193,68 +194,34 @@ String premierMessage(Map<String, dynamic> instantane) {
 
 // ─── Les frais du devis ─────────────────────────────────────────────────────
 
-/// Un des trois frais ajoutés au total des lots : coordination de chantier,
-/// provision pour aléas, assurance décennale (retours du build 64 : ils
-/// gonflaient le total sans apparaître dans le devis guidé).
+/// Un frais du devis, tel que le résumé du devis guidé le montre (retours
+/// du build 64 : les frais gonflaient le total sans apparaître). Les frais
+/// suivent les règles du site : voir features/quote/model/frais_calcul.dart.
 class FraisDevis {
   const FraisDevis({
     required this.id,
-    required this.label,
-    required this.pct,
+    required this.titre,
     required this.montant,
-    required this.pctParDefaut,
+    required this.actif,
+    this.cache = false,
   });
 
-  /// « coord », « aleas » ou « decennale ».
   final String id;
-  final String label;
-  final double pct;
+
+  /// « Coordination de chantier 10 % », « Déplacement ». L'espace avant
+  /// « % » est insécable : le signe ne part pas seul à la ligne.
+  final String titre;
   final double montant;
 
-  /// Le taux remis si l'artisan revient sur son retrait.
-  final double pctParDefaut;
+  /// Compté dans le total. Sinon « non compté », et un lien pour l'ajouter.
+  final bool actif;
 
-  bool get actif => pct > 0;
-
-  /// « Coordination de chantier 10 % ». L'espace avant « % » est insécable :
-  /// le signe ne part pas seul à la ligne sur un petit écran.
-  String get titre =>
-      '$label ${pourcent(actif ? pct : pctParDefaut).replaceAll(' ', ' ')}';
+  /// Compté mais pas montré au client sur le devis.
+  final bool cache;
 }
 
 /// « 10 % », « 5,5 % ».
-String pourcent(double p) {
-  final r = (p * 100).round() / 100;
-  final s = r == r.truncateToDouble() ? r.toInt().toString() : r.toString().replaceAll('.', ',');
-  return '$s %';
-}
-
-/// Taux par défaut d'un devis neuf : ceux réglés par l'entreprise dans
-/// « Mes prix » (business.defaultSurcharges, comme l'éditeur du site), sinon
-/// null (l'app garde alors ses taux habituels). Seuls les frais facturés au
-/// client comptent ; un frais absent de la liste vaut 0.
-({double coord, double aleas, double decennale})? fraisDuCompte(dynamic majorations) {
-  if (majorations is! List) return null;
-  double taux(String id, String motCle) {
-    for (final m in majorations) {
-      if (m is! Map) continue;
-      final memeId = '${m['id'] ?? ''}' == id;
-      final memeNom = '${m['label'] ?? ''}'.toLowerCase().contains(motCle);
-      if (!memeId && !memeNom) continue;
-      final facture = m['mode'] == 'client' || m['mode'] == 'internal';
-      final enPourcent = m['kind'] != 'fixe' && m['kind'] != 'minimum';
-      final p = (m['percent'] as num?)?.toDouble() ?? 0;
-      return facture && enPourcent && p > 0 ? p : 0;
-    }
-    return 0;
-  }
-
-  return (
-    coord: taux('sc-coord', 'coordination'),
-    aleas: taux('sc-alea', 'aléas'),
-    decennale: taux('sc-assur', 'décennale'),
-  );
-}
+String pourcent(double p) => pourcentFr(p);
 
 // ─── Le devis vu par Koji, et ses actions ──────────────────────────────────
 

@@ -12,6 +12,7 @@ import 'package:koji/design/koji_tokens.dart';
 import 'package:koji/design/koji_widgets.dart';
 import 'package:koji/features/bibliotheque/bibliotheque_logic.dart';
 import 'package:koji/features/bibliotheque/bibliotheque_repository.dart';
+import 'package:koji/features/bibliotheque/mes_prix_frais.dart';
 import 'package:koji/features/demarrage/demarrage_logic.dart' show activiteDe, metiersDemarrage, MetierDemarrage;
 import 'package:koji/features/factures/factures_widgets.dart' show FactureKv, errorText, showFacturesMessage;
 
@@ -537,6 +538,8 @@ class _MesPrixVueState extends ConsumerState<MesPrixVue> {
           for (final m in metiersDemarrage.where((m) => m.familles.isNotEmpty)) _ligne(context, m, num2(_actuels[m.metier]), '${valides[m.metier] ?? ''}', num2(defauts[m.metier])),
         ]),
       ),
+      const SizedBox(height: 12),
+      const MesPrixFrais(),
       const SizedBox(height: 12),
       KojiCard(
         onTap: () => context.push(tauxFacturesRoute),

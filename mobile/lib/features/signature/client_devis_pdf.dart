@@ -1,5 +1,6 @@
 import 'package:printing/printing.dart';
 
+import 'package:koji/features/quote/model/frais_calcul.dart';
 import 'package:koji/features/quote/repository/quote_task_repository.dart';
 import 'package:koji/features/quote/services/devis_pdf_service.dart';
 
@@ -67,15 +68,10 @@ Future<Map<String, dynamic>> loadClientDevisData(
   final recap = (quote['recap'] is Map)
       ? Map<String, dynamic>.from(quote['recap'] as Map)
       : <String, dynamic>{};
-  double pct(String k, double dflt) => (recap[k] as num?)?.toDouble() ?? dflt;
   final subtotalLots = lotTotals.values.fold<double>(0, (s, v) => s + v);
-  final coordPct = pct('coordPct', 10);
-  final aleasPct = pct('aleasPct', 5);
-  final decennalePct = pct('decennalePct', 8);
-  final coordAmount = subtotalLots * coordPct / 100;
-  final aleasAmount = subtotalLots * aleasPct / 100;
-  final decennaleAmount = subtotalLots * decennalePct / 100;
-  final generalHT = subtotalLots + coordAmount + aleasAmount + decennaleAmount;
+  // Mêmes frais et même calcul que l'éditeur et le site (frais_calcul.dart).
+  final frais = calculerMajorations(subtotalLots, majorationsDuRecap(recap) ?? const []);
+  final generalHT = frais.totalHt;
   final tvaRate = (recap['tvaRate'] as num?)?.toInt() ??
       ((quote['totals'] is Map
               ? (quote['totals'] as Map)['tvaRate'] as num?
@@ -90,12 +86,7 @@ Future<Map<String, dynamic>> loadClientDevisData(
     'lotTotals': lotTotals,
     'totals': {
       'subtotalLots': subtotalLots,
-      'coordPct': coordPct,
-      'coordAmount': coordAmount,
-      'aleasPct': aleasPct,
-      'aleasAmount': aleasAmount,
-      'decennalePct': decennalePct,
-      'decennaleAmount': decennaleAmount,
+      'majorations': majorationsPourPdf(frais.lignes),
       'ht': generalHT,
       'tvaRate': tvaRate,
       'tva': tva,

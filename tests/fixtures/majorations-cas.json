@@ -1,0 +1,66 @@
+[
+  {
+    "nom": "frais habituels, décennale sur le cumul",
+    "itemsHt": 195,
+    "majorations": [
+      { "id": "sc-coord", "label": "Coordination de chantier", "percent": 10, "mode": "client", "calculationBase": "total_lots" },
+      { "id": "sc-alea", "label": "Provision aléas de chantier", "percent": 5, "mode": "client", "calculationBase": "total_lots" },
+      { "id": "sc-assur", "label": "Assurance décennale", "percent": 8, "mode": "client", "calculationBase": "chiffrage_cumule" }
+    ],
+    "montants": [19.5, 9.75, 17.94],
+    "totalHt": 242.19
+  },
+  {
+    "nom": "tout sur les lignes (devis de l'app d'avant le 28 nov.)",
+    "itemsHt": 195,
+    "majorations": [
+      { "id": "sc-coord", "label": "Coordination de chantier", "percent": 10, "mode": "client" },
+      { "id": "sc-alea", "label": "Provision aléas de chantier", "percent": 5, "mode": "client" },
+      { "id": "sc-assur", "label": "Assurance décennale", "percent": 8, "mode": "client" }
+    ],
+    "montants": [19.5, 9.75, 15.6],
+    "totalHt": 239.85
+  },
+  {
+    "nom": "compté et caché, non compté",
+    "itemsHt": 195,
+    "majorations": [
+      { "id": "sc-coord", "label": "Coordination de chantier", "percent": 10, "mode": "internal" },
+      { "id": "sc-alea", "label": "Provision aléas de chantier", "percent": 5, "mode": "excluded" },
+      { "id": "sc-assur", "label": "Assurance décennale", "percent": 8, "mode": "client", "calculationBase": "chiffrage_cumule" }
+    ],
+    "montants": [19.5, 9.75, 17.16],
+    "totalHt": 231.66
+  },
+  {
+    "nom": "déplacement, intervention minimum, puis décennale sur le cumul",
+    "itemsHt": 100,
+    "majorations": [
+      { "id": "sc-dep", "label": "Déplacement", "kind": "fixe", "montant": 40, "percent": 0, "mode": "client" },
+      { "id": "sc-min", "label": "Intervention minimum", "kind": "minimum", "montant": 150, "percent": 0, "mode": "client" },
+      { "id": "sc-assur", "label": "Assurance décennale", "percent": 8, "mode": "client", "calculationBase": "chiffrage_cumule" }
+    ],
+    "montants": [40, 50, 15.2],
+    "totalHt": 205.2
+  },
+  {
+    "nom": "intervention minimum déjà atteinte",
+    "itemsHt": 300,
+    "majorations": [
+      { "id": "sc-min", "label": "Intervention minimum", "kind": "minimum", "montant": 150, "percent": 0, "mode": "client" }
+    ],
+    "montants": [0],
+    "totalHt": 300
+  },
+  {
+    "nom": "arrondi au centime à chaque frais",
+    "itemsHt": 123.46,
+    "majorations": [
+      { "id": "sc-coord", "label": "Coordination de chantier", "percent": 10, "mode": "client" },
+      { "id": "sc-alea", "label": "Provision aléas de chantier", "percent": 5.5, "mode": "client", "calculationBase": "chiffrage_cumule" },
+      { "id": "sc-assur", "label": "Assurance décennale", "percent": 8, "mode": "client", "cumulative": true }
+    ],
+    "montants": [12.35, 7.47, 11.46],
+    "totalHt": 154.74
+  }
+]

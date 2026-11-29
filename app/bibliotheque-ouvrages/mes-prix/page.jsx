@@ -20,12 +20,18 @@ const METIERS = METIERS_DEMARRAGE.filter((m) => m.familles.length);
 const defautMetier = (m) => familles.find((f) => m.familles.includes(f.code))?.hourlyRateDefault || 0;
 const Coche = () => <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 12l5 5L20 6" /></svg>;
 
-// Majorations proposées par la maquette, gardées dans defaultSurcharges avec
-// les autres majorations du compte.
+// Majorations proposées, gardées dans defaultSurcharges avec les autres
+// majorations du compte. Décision D-7 (28 nov. 2026) : chaque entreprise
+// règle ses frais et leur pourcentage ici ; aucun n'est coché par défaut.
+// L'ordre est celui du calcul : la décennale en dernier, pour porter sur
+// toute l'affaire quand elle est « sur le cumul ». Même liste dans l'app
+// (mobile/lib/features/quote/model/frais_calcul.dart, majorationsMesPrix).
 const MAJ = {
+  coord: { id: "sc-coord", label: "Coordination de chantier", percent: 10 },
   alea: { id: "sc-alea", label: "Provision aléas de chantier", percent: 5 },
+  dep: { id: "sc-dep", label: "Déplacement", kind: "fixe", montant: 40 },
   min: { id: "sc-min", label: "Intervention minimum", kind: "minimum", montant: 150 },
-  dep: { id: "sc-dep", label: "Déplacement", kind: "fixe", montant: 40 }
+  assur: { id: "sc-assur", label: "Assurance décennale", percent: 8, cumul: true }
 };
 
 function LigneTaux({ m, taux, valideLe, nbOuvrages, factures, onSave }) {
@@ -75,7 +81,7 @@ export default function MesPrixPage() {
       setNbFournitures(four?.articles?.length ?? null);
       setForm({
         surcharges,
-        maj: Object.fromEntries(Object.keys(MAJ).map((k) => [k, { ...MAJ[k], ...(trouve(k) || {}), on: Boolean(trouve(k)) && trouve(k).mode !== "excluded" }])),
+        maj: Object.fromEntries(Object.keys(MAJ).map((k) => [k, { ...MAJ[k], ...(trouve(k) || {}), on: Boolean(trouve(k)) && trouve(k).mode !== "excluded", cumul: trouve(k) ? trouve(k).calculationBase === "chiffrage_cumule" || trouve(k).cumulative === true : Boolean(MAJ[k].cumul) }])),
         afficher: surcharges.length ? surcharges.some((s) => s.mode === "client") : true,
         modeFournitures: four?.reglage?.modeDefaut || "public",
         pourcent: four?.reglage?.coef ? String(Math.round((four.reglage.coef - 1) * 100)) : "15",
@@ -133,7 +139,7 @@ export default function MesPrixPage() {
         id: MAJ[k].id,
         label: x.label,
         mode: mode(x.on),
-        calculationBase: "total_lots",
+        calculationBase: !MAJ[k].kind && x.cumul ? "chiffrage_cumule" : "total_lots",
         ...(MAJ[k].kind ? { kind: MAJ[k].kind, montant: Math.max(0, Number(x.montant) || 0), percent: 0 } : { percent: Math.max(0, Number(x.percent) || 0) })
       }));
       const r = await apiSend("/api/auth/profile", {
@@ -201,15 +207,21 @@ export default function MesPrixPage() {
             <section className="card">
               <div className="card-h"><h2>Majorations</h2><span className="sm2">ajoutées par Koji si cochées</span></div>
               {[
+                ["coord", "Coordination de chantier · ", "percent", "% du total HT"],
                 ["alea", `${form.maj.alea.label.replace("Provision aléas de chantier", "Aléas")} · `, "percent", "% du total HT"],
+                ["dep", "Déplacement · forfait par chantier · ", "montant", "€ HT"],
                 ["min", "Intervention minimum · ", "montant", "€ HT"],
-                ["dep", "Déplacement · forfait par chantier · ", "montant", "€ HT"]
+                ["assur", "Assurance décennale · ", "percent", form.maj.assur.cumul ? "% du cumul HT" : "% du total HT"]
               ].map(([k, label, champ, suffixe]) => (
                 <div className="fx-row" key={k}>
                   <button type="button" className={`ck${form.maj[k].on ? " on" : ""}`} aria-pressed={form.maj[k].on} onClick={() => setMaj(k, { on: !form.maj[k].on })}><Coche />{label.replace(/ · $/, "")}</button>
-                  <span><input type="number" min="0" step="1" value={form.maj[k][champ]} onChange={(e) => setMaj(k, { [champ]: e.target.value })} aria-label={label.replace(/ · $/, "")} style={{ width: 70, height: 30, margin: "0 6px", padding: "0 6px", border: "1px solid var(--btn)", borderRadius: 2, font: "inherit", textAlign: "right" }} />{suffixe}</span>
+                  <span><input type="number" min="0" step={champ === "percent" ? "0.5" : "1"} value={form.maj[k][champ]} onChange={(e) => setMaj(k, { [champ]: e.target.value })} aria-label={label.replace(/ · $/, "")} style={{ width: 70, height: 30, margin: "0 6px", padding: "0 6px", border: "1px solid var(--btn)", borderRadius: 2, font: "inherit", textAlign: "right" }} />{suffixe}</span>
                 </div>
               ))}
+              <div className="fx-row">
+                <button type="button" className={`ck${form.maj.assur.cumul ? " on" : ""}`} aria-pressed={form.maj.assur.cumul} onClick={() => setMaj("assur", { cumul: !form.maj.assur.cumul })}><Coche />Décennale sur le cumul</button>
+                <span className="sm2">lignes et frais précédents compris</span>
+              </div>
               {form.surcharges.filter((s) => !Object.values(MAJ).some((x) => x.id === s.id)).map((s) => (
                 <div className="fx-row" key={s.id}>
                   <button type="button" className={`ck${s.mode !== "excluded" ? " on" : ""}`} aria-pressed={s.mode !== "excluded"} onClick={() => setForm((f) => ({ ...f, surcharges: f.surcharges.map((x) => (x.id === s.id ? { ...x, mode: x.mode === "excluded" ? "client" : "excluded" } : x)) }))}><Coche />{s.label} · {s.percent} %{s.calculationBase === "chiffrage_cumule" ? " sur le cumul" : ""}</button>

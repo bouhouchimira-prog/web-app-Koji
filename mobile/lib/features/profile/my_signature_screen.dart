@@ -7,6 +7,7 @@ import 'package:go_router/go_router.dart';
 import 'package:koji/core/supabase_config.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 import 'package:koji/features/signature/signature_screen.dart'; // To reuse painters
+import 'package:koji/apps/entreprise/pro_home/pro_da.dart';
 
 class MySignatureScreen extends ConsumerStatefulWidget {
   const MySignatureScreen({super.key});
@@ -131,20 +132,10 @@ class _MySignatureScreenState extends ConsumerState<MySignatureScreen> {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      backgroundColor: const Color(0xFFF8FAFC),
-      appBar: AppBar(
-        title: const Text('Ma Signature',
-            style: TextStyle(
-                fontWeight: FontWeight.bold,
-                color: Color(0xFF0F2648))),
-        centerTitle: true,
-        backgroundColor: Colors.transparent,
-        elevation: 0,
-        leading: IconButton(
-          icon: const Icon(Icons.arrow_back_ios_new,
-              color: Color(0xFF0F2648), size: 20),
-          onPressed: () => context.pop(),
-        ),
+      backgroundColor: ProC.page,
+      appBar: ProEnTete(
+        titre: 'Ma signature',
+        sousTitre: 'Signature ajoutée à vos devis et factures',
       ),
       body: _isLoading 
         ? const Center(child: CircularProgressIndicator())
@@ -158,14 +149,14 @@ class _MySignatureScreenState extends ConsumerState<MySignatureScreen> {
               style: TextStyle(
                   fontSize: 18,
                   fontWeight: FontWeight.bold,
-                  color: Color(0xFF1E3A8A)),
+                  color: ProC.encre),
             ),
             const SizedBox(height: 16),
             const Text(
               "Cette signature sera automatiquement apposée sur vos devis générés et les documents envoyés à vos clients.",
               style: TextStyle(
                   fontSize: 14,
-                  color: Color(0xFF64748B),
+                  color: ProC.gris,
                   height: 1.5),
             ),
             const SizedBox(height: 32),
@@ -175,10 +166,10 @@ class _MySignatureScreenState extends ConsumerState<MySignatureScreen> {
                 const Text("Dessinez votre signature",
                     style: TextStyle(
                         fontWeight: FontWeight.bold,
-                        color: Color(0xFF0F2648))),
+                        color: ProC.encre)),
                 IconButton(
                   icon: const Icon(Icons.delete_outline,
-                      color: Color(0xFF1D74FF)),
+                      color: ProC.encre),
                   onPressed: _clearSignature,
                   tooltip: "Effacer",
                 )
@@ -191,24 +182,19 @@ class _MySignatureScreenState extends ConsumerState<MySignatureScreen> {
               width: double.infinity,
               decoration: BoxDecoration(
                   color: Theme.of(context).colorScheme.surface,
-                  borderRadius: BorderRadius.circular(20),
+                  borderRadius: BorderRadius.circular(2),
                   border: Border.all(
-                      color: const Color(0xFFE2E8F0),
+                      color: ProC.trait,
                       style: BorderStyle.none),
-                  boxShadow: [
-                    BoxShadow(
-                        color: Theme.of(context).colorScheme.onSurface.withAlpha((0.02 * 255).round()),
-                        blurRadius: 10,
-                        offset: const Offset(0, 4)),
-                  ]),
+                  ),
               child: ClipRRect(
-                borderRadius: BorderRadius.circular(20),
+                borderRadius: BorderRadius.circular(2),
                 child: Stack(
                   children: [
                     Positioned.fill(
                       child: CustomPaint(
                         painter: DashedRectPainter(
-                            color: const Color(0xFFCBD5E1),
+                            color: ProC.trait,
                             strokeWidth: 2,
                             gap: 5),
                       ),
@@ -225,7 +211,7 @@ class _MySignatureScreenState extends ConsumerState<MySignatureScreen> {
                       const Center(
                           child: Text("Zone de signature tactile",
                               style: TextStyle(
-                                  color: Color(0xFFCBD5E1),
+                                  color: ProC.trait,
                                   fontSize: 14))),
                     GestureDetector(
                       onPanUpdate: (details) {
@@ -255,11 +241,11 @@ class _MySignatureScreenState extends ConsumerState<MySignatureScreen> {
               child: ElevatedButton(
                 onPressed: _isSaving ? null : _saveSignature,
                 style: ElevatedButton.styleFrom(
-                  backgroundColor: const Color(0xFF0F2648),
-                  foregroundColor: Colors.white,
+                  backgroundColor: ProC.jaune,
+                  foregroundColor: ProC.encre,
                   padding: const EdgeInsets.symmetric(vertical: 20),
                   shape: RoundedRectangleBorder(
-                      borderRadius: BorderRadius.circular(12)),
+                      borderRadius: BorderRadius.circular(2)),
                   elevation: 0,
                 ),
                 child: Row(
@@ -270,7 +256,7 @@ class _MySignatureScreenState extends ConsumerState<MySignatureScreen> {
                         width: 20,
                         height: 20,
                         child: CircularProgressIndicator(
-                          color: Theme.of(context).colorScheme.surface,
+                          color: ProC.encre,
                           strokeWidth: 2,
                         ),
                       )

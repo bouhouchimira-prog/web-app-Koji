@@ -5,6 +5,7 @@ import 'package:url_launcher/url_launcher.dart';
 
 import 'package:koji/features/quote/repositories/chantier_repository.dart';
 import 'package:koji/features/quote/widgets/task_notes_thread.dart';
+import 'package:koji/apps/entreprise/pro_home/pro_da.dart';
 
 /// "Suivi ouvriers" — the entreprise's read-only view of what the workers logged
 /// on a chantier: per ouvrage, the assigned worker(s), their pointages, the
@@ -22,8 +23,8 @@ class ChantierWorkerActivityScreen extends ConsumerStatefulWidget {
 
 class _ChantierWorkerActivityScreenState
     extends ConsumerState<ChantierWorkerActivityScreen> {
-  static const _navy = Color(0xFF0F172A);
-  static const _red = Color(0xFFDC2626);
+  static const _navy = ProC.encre;
+  static const _red = ProC.alerte;
 
   final _repo = ChantierRepository();
 
@@ -69,21 +70,10 @@ class _ChantierWorkerActivityScreenState
   Widget build(BuildContext context) {
     final ref0 = widget.data['reference'] as String? ?? 'Chantier';
     return Scaffold(
-      backgroundColor: const Color(0xFFF8FAFC),
-      appBar: AppBar(
-        backgroundColor: Colors.white,
-        elevation: 0,
-        foregroundColor: _navy,
-        title: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            const Text('Suivi ouvriers',
-                style: TextStyle(fontWeight: FontWeight.bold, fontSize: 18)),
-            Text(ref0,
-                style:
-                    const TextStyle(fontSize: 12, color: Color(0xFF6B7280))),
-          ],
-        ),
+      backgroundColor: ProC.page,
+      appBar: ProEnTete(
+        titre: 'Compagnons',
+        sousTitre: ref0,
       ),
       body: _loading
           ? const Center(child: CircularProgressIndicator(color: _navy))
@@ -121,11 +111,8 @@ class _ChantierWorkerActivityScreenState
       clipBehavior: Clip.antiAlias,
       decoration: BoxDecoration(
         color: Colors.white,
-        borderRadius: BorderRadius.circular(16),
-        boxShadow: const [
-          BoxShadow(
-              color: Color(0x0F000000), blurRadius: 12, offset: Offset(0, 4)),
-        ],
+        borderRadius: BorderRadius.circular(2),
+        
       ),
       child: Theme(
         data: Theme.of(context).copyWith(dividerColor: Colors.transparent),
@@ -144,13 +131,13 @@ class _ChantierWorkerActivityScreenState
                 if (workers.isNotEmpty)
                   Text(workers.join(', '),
                       style: const TextStyle(
-                          fontSize: 12, color: Color(0xFF64748B))),
+                          fontSize: 12, color: ProC.gris)),
                 Text(
                   'Prévu : ${_fmtMinutes(planned)} · Pointé : ${_fmtSeconds(worked)}',
                   style: TextStyle(
                       fontSize: 11.5,
                       fontWeight: overrun ? FontWeight.w700 : FontWeight.w400,
-                      color: overrun ? _red : const Color(0xFF94A3B8)),
+                      color: overrun ? _red : ProC.gris),
                 ),
               ],
             ),
@@ -180,7 +167,7 @@ class _ChantierWorkerActivityScreenState
                     return GestureDetector(
                       onTap: () => _openUrl(url),
                       child: ClipRRect(
-                        borderRadius: BorderRadius.circular(8),
+                        borderRadius: BorderRadius.circular(2),
                         child: Image.network(url,
                             width: 80,
                             height: 80,
@@ -188,9 +175,9 @@ class _ChantierWorkerActivityScreenState
                             errorBuilder: (_, __, ___) => Container(
                                 width: 80,
                                 height: 80,
-                                color: const Color(0xFFF1F5F9),
+                                color: ProC.doux,
                                 child: const Icon(Icons.broken_image_outlined,
-                                    color: Color(0xFFCBD5E1)))),
+                                    color: ProC.trait))),
                       ),
                     );
                   },
@@ -209,17 +196,17 @@ class _ChantierWorkerActivityScreenState
                     child: Row(
                       children: [
                         const Icon(Icons.insert_drive_file_outlined,
-                            size: 16, color: Color(0xFF64748B)),
+                            size: 16, color: ProC.gris),
                         const SizedBox(width: 8),
                         Expanded(
                           child: Text(d['file_name'] as String? ?? 'Document',
                               maxLines: 1,
                               overflow: TextOverflow.ellipsis,
                               style: const TextStyle(
-                                  fontSize: 13, color: Color(0xFF2563EB))),
+                                  fontSize: 13, color: ProC.encre)),
                         ),
                         const Icon(Icons.open_in_new,
-                            size: 14, color: Color(0xFF94A3B8)),
+                            size: 14, color: ProC.gris),
                       ],
                     ),
                   ),
@@ -255,7 +242,7 @@ class _ChantierWorkerActivityScreenState
                               Text(msg,
                                   style: const TextStyle(
                                       fontSize: 12.5,
-                                      color: Color(0xFF475569))),
+                                      color: ProC.gris)),
                           ],
                         ),
                       ),
@@ -271,7 +258,7 @@ class _ChantierWorkerActivityScreenState
               const Padding(
                 padding: EdgeInsets.symmetric(vertical: 8),
                 child: Text('Aucune activité enregistrée pour cet ouvrage.',
-                    style: TextStyle(fontSize: 13, color: Color(0xFF94A3B8))),
+                    style: TextStyle(fontSize: 13, color: ProC.gris)),
               ),
             if ((o['id'] as String?) != null) ...[
               const Divider(height: 24),
@@ -287,18 +274,18 @@ class _ChantierWorkerActivityScreenState
 
   Widget _statusChip(String status, bool overrun) {
     if (overrun) {
-      return _chip('Dépassé', const Color(0xFFFEE2E2), const Color(0xFFB91C1C));
+      return _chip('Dépassé', ProC.alerteFond, ProC.alerte);
     }
     final done = status.toLowerCase().contains('termin');
     if (done) {
-      return _chip('Terminé', const Color(0xFFDCFCE7), const Color(0xFF166534));
+      return _chip('Terminé', ProC.doux, ProC.encre);
     }
     final running = status.toLowerCase().contains('cours');
     if (running) {
-      return _chip('En cours', const Color(0xFFDBEAFE), const Color(0xFF1D4ED8));
+      return _chip('En cours', ProC.doux, ProC.encre);
     }
-    return _chip(status.isEmpty ? 'À faire' : status, const Color(0xFFF1F5F9),
-        const Color(0xFF64748B));
+    return _chip(status.isEmpty ? 'À faire' : status, ProC.doux,
+        ProC.gris);
   }
 
   Widget _chip(String label, Color bg, Color fg) => Container(
@@ -317,7 +304,7 @@ class _ChantierWorkerActivityScreenState
                 fontSize: 10,
                 fontWeight: FontWeight.w700,
                 letterSpacing: 0.3,
-                color: Color(0xFF94A3B8))),
+                color: ProC.gris)),
       );
 
   Widget _line(String label, String trailing) => Padding(
@@ -326,11 +313,11 @@ class _ChantierWorkerActivityScreenState
           children: [
             Text(label,
                 style:
-                    const TextStyle(fontSize: 12.5, color: Color(0xFF475569))),
+                    const TextStyle(fontSize: 12.5, color: ProC.gris)),
             const Spacer(),
             Text(trailing,
                 style:
-                    const TextStyle(fontSize: 12, color: Color(0xFF94A3B8))),
+                    const TextStyle(fontSize: 12, color: ProC.gris)),
           ],
         ),
       );
@@ -338,21 +325,21 @@ class _ChantierWorkerActivityScreenState
   Widget _emptyView() => ListView(
         children: const [
           SizedBox(height: 120),
-          Icon(Icons.engineering_outlined, size: 56, color: Color(0xFFCBD5E1)),
+          Icon(Icons.engineering_outlined, size: 56, color: ProC.trait),
           SizedBox(height: 16),
           Center(
             child: Text('Aucune activité ouvrier',
                 style: TextStyle(
                     fontSize: 15,
                     fontWeight: FontWeight.bold,
-                    color: Color(0xFF64748B))),
+                    color: ProC.gris)),
           ),
           SizedBox(height: 6),
           Center(
             child: Text(
                 'Le pointage, les photos et les signalements des ouvriers apparaîtront ici.',
                 textAlign: TextAlign.center,
-                style: TextStyle(fontSize: 13, color: Color(0xFF94A3B8))),
+                style: TextStyle(fontSize: 13, color: ProC.gris)),
           ),
         ],
       );
@@ -367,7 +354,7 @@ class _ChantierWorkerActivityScreenState
               const SizedBox(height: 12),
               Text(_error ?? 'Erreur',
                   textAlign: TextAlign.center,
-                  style: const TextStyle(color: Color(0xFF64748B))),
+                  style: const TextStyle(color: ProC.gris)),
               const SizedBox(height: 16),
               ElevatedButton(onPressed: _load, child: const Text('Réessayer')),
             ],
@@ -421,9 +408,9 @@ class _ChantierWorkerActivityScreenState
 
   Color _reportColor(String kind) => switch (kind) {
         'reclamation' || 'blocage' || 'depassement' => _red,
-        'retard' => const Color(0xFFF59E0B),
-        'commentaire' => const Color(0xFF2563EB),
-        _ => const Color(0xFF64748B),
+        'retard' => ProC.encre,
+        'commentaire' => ProC.encre,
+        _ => ProC.gris,
       };
 
   String _reportLabel(String kind) => switch (kind) {

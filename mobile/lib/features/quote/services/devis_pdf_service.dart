@@ -793,12 +793,22 @@ class DevisPdfService {
       );
     }
 
-    final coordPct = _num(totals['coordPct']);
-    final aleasPct = _num(totals['aleasPct']);
-    final decennalePct = _num(totals['decennalePct']);
-    final coordAmount = _num(totals['coordAmount']);
-    final aleasAmount = _num(totals['aleasAmount']);
-    final decennaleAmount = _num(totals['decennaleAmount']);
+    // Frais montrés au client (règles du site, frais_calcul.dart). Les
+    // données d'avant le 28 nov. 2026 n'ont que les trois anciens frais.
+    String pct(double v) =>
+        v == v.roundToDouble() ? v.toInt().toString() : v.toString();
+    final frais = <(String, double)>[
+      if (totals['majorations'] is List)
+        for (final f in (totals['majorations'] as List).whereType<Map>())
+          ('${f['label'] ?? ''}', _num(f['montant']))
+      else
+        for (final (libelle, cle) in const [
+          ('Coordination de chantier', 'coord'),
+          ('Provision aléas de chantier', 'aleas'),
+          ('Assurance décennale', 'decennale'),
+        ])
+          ('$libelle (${pct(_num(totals['${cle}Pct']))} %)', _num(totals['${cle}Amount'])),
+    ].where((f) => f.$2 != 0).toList();
     final generalHT = _num(totals['ht']);
     // Taux exact (5,5 %) et autoliquidation (maquette PRO-03.5).
     final num tauxBrut = (totals['tvaRate'] as num?) ?? 20;
@@ -807,28 +817,14 @@ class DevisPdfService {
     final tva = _num(totals['tva']);
     final ttc = _num(totals['ttc']);
 
-    String pct(double v) =>
-        v == v.roundToDouble() ? v.toInt().toString() : v.toString();
-
     // Compact totals block pinned to the right, like the client's reference:
     // (optional provisions) → Total HT → TVA → navy Total TTC bar.
     final totalsBox = pw.Column(
       crossAxisAlignment: pw.CrossAxisAlignment.stretch,
       children: [
-        if (coordAmount != 0)
-          row('Coordination de chantier (${pct(coordPct)} %)',
-              _eur(coordAmount),
-              size: 9, color: PdfColors.grey700),
-        if (aleasAmount != 0)
-          row('Provision aléas de chantier (${pct(aleasPct)} %)',
-              _eur(aleasAmount),
-              size: 9, color: PdfColors.grey700),
-        if (decennaleAmount != 0)
-          row('Assurance décennale (${pct(decennalePct)} %)',
-              _eur(decennaleAmount),
-              size: 9, color: PdfColors.grey700),
-        if (coordAmount != 0 || aleasAmount != 0 || decennaleAmount != 0)
-          pw.Divider(color: PdfColors.grey300),
+        for (final (libelle, montant) in frais)
+          row(libelle, _eur(montant), size: 9, color: PdfColors.grey700),
+        if (frais.isNotEmpty) pw.Divider(color: PdfColors.grey300),
         row('Total HT', _eur(generalHT), size: 10),
         row(autoliquidation ? 'TVA autoliquidation' : 'TVA $tvaRate %', _eur(tva),
             size: 10, color: PdfColors.grey700),

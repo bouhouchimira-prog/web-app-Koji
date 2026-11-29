@@ -472,19 +472,40 @@ class _ProFicheChantierScreenState
           _ => _lots(da, lots, d.photos),
         },
         const SizedBox(height: 18),
-        Center(
-          child: TextButton(
-            onPressed: () => context.push('/chantier/outils',
-                extra: donneesOutils(d.projet, widget.projectId)),
-            child: Text('Budget, dépenses et suivi des compagnons',
-                style: da
-                    .text(13, weight: FontWeight.w600, color: da.grey)
-                    .copyWith(decoration: TextDecoration.underline)),
-          ),
-        ),
+        // Ce que montraient les anciens « Outils du chantier » et que la
+        // fiche n'a pas déjà (T-53) : factures, dépenses, compagnons.
+        _ligneLien(da, 'Factures du chantier', 'acomptes, situations, solde',
+            () => context.push('/chantier/facturation', extra: donneesOutils(d.projet, widget.projectId))),
+        const SizedBox(height: 8),
+        _ligneLien(da, 'Dépenses et coût', 'achats, heures, marge',
+            () => context.push('/depenses/chantier/${widget.projectId}')),
+        const SizedBox(height: 8),
+        _ligneLien(da, 'Compagnons', 'activité et photos du chantier',
+            () => context.push('/chantier/worker-activity', extra: donneesOutils(d.projet, widget.projectId))),
       ],
     );
   }
+
+  /// Une ligne de la fiche qui ouvre un autre écran.
+  Widget _ligneLien(ProDa da, String titre, String detail, VoidCallback onTap) => InkWell(
+        onTap: onTap,
+        child: Container(
+          padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+          decoration: BoxDecoration(
+            color: da.card,
+            border: Border.all(color: da.frame),
+            borderRadius: BorderRadius.circular(4),
+          ),
+          child: Row(
+            children: [
+              Expanded(child: Text(titre, style: da.text(14, weight: FontWeight.w600))),
+              Flexible(child: Text(detail, textAlign: TextAlign.right, overflow: TextOverflow.ellipsis, style: da.text(13, color: da.grey))),
+              const SizedBox(width: 6),
+              Icon(Icons.chevron_right, size: 18, color: da.grey),
+            ],
+          ),
+        ),
+      );
 
   /// Réserves (PRO-02.3) : nombre à traiter, ouvre l'écran des réserves.
   Widget _ligneReserves(ProDa da, DonneesFiche d) {

@@ -8,6 +8,7 @@ import 'package:koji/core/theme.dart';
 import 'package:koji/features/fournitures/models/fourniture_model.dart';
 import 'package:koji/features/fournitures/repository/fourniture_repository.dart';
 import 'package:koji/features/fournitures/services/supply_import_service.dart';
+import 'package:koji/apps/entreprise/pro_home/pro_da.dart';
 
 class AddFournitureScreen extends ConsumerStatefulWidget {
   final Fournisseur? preselectedFournisseur;
@@ -87,7 +88,7 @@ class _AddFournitureScreenState extends ConsumerState<AddFournitureScreen> {
         ScaffoldMessenger.of(context).showSnackBar(
           const SnackBar(
             content: Text('Informations importées, vérifiez avant d\'enregistrer'),
-            backgroundColor: Color(0xFF22C55E),
+            backgroundColor: ProC.encre,
           ),
         );
       }
@@ -148,40 +149,11 @@ class _AddFournitureScreenState extends ConsumerState<AddFournitureScreen> {
     final fournisseursAsync = ref.watch(fournisseursProvider);
 
     return Scaffold(
-      backgroundColor: AppTheme.backgroundColor(context),
+      backgroundColor: ProC.page,
+      appBar: const ProEnTete(titre: 'Ajouter une fourniture'),
       body: SafeArea(
         child: Column(
           children: [
-            // ─── HEADER ─────────────────
-            Padding(
-              padding: const EdgeInsets.fromLTRB(8, 12, 16, 0),
-              child: Row(
-                children: [
-                  Container(
-                    margin: const EdgeInsets.all(8),
-                    decoration: BoxDecoration(
-                      color: Theme.of(context).colorScheme.surface,
-                      shape: BoxShape.circle,
-                    ),
-                    child: IconButton(
-                      icon: const Icon(Icons.arrow_back,
-                          color: AppTheme.darkNavy, size: 20),
-                      onPressed: () => Navigator.pop(context),
-                    ),
-                  ),
-                  Expanded(
-                    child: Text(
-                      'Ajouter une fourniture',
-                      textAlign: TextAlign.center,
-                      style: AppTheme.headingStyle(context)
-                          .copyWith(fontSize: 18),
-                    ),
-                  ),
-                  const SizedBox(width: 48),
-                ],
-              ),
-            ),
-
             const SizedBox(height: 8),
 
             // ─── MODE TOGGLE ────────────
@@ -189,14 +161,8 @@ class _AddFournitureScreenState extends ConsumerState<AddFournitureScreen> {
               margin: const EdgeInsets.symmetric(horizontal: 16),
               decoration: BoxDecoration(
                 color: Theme.of(context).colorScheme.surface,
-                borderRadius: BorderRadius.circular(12),
-                boxShadow: [
-                  BoxShadow(
-                    color: Theme.of(context).colorScheme.onSurface.withValues(alpha: 0.04),
-                    blurRadius: 10,
-                    offset: const Offset(0, 2),
-                  ),
-                ],
+                borderRadius: BorderRadius.circular(2),
+                
               ),
               child: Row(
                 children: [
@@ -207,9 +173,9 @@ class _AddFournitureScreenState extends ConsumerState<AddFournitureScreen> {
                         padding: const EdgeInsets.symmetric(vertical: 12),
                         decoration: BoxDecoration(
                           color: !_isUrlMode
-                              ? AppTheme.darkNavy
+                              ? ProC.encre
                               : Colors.transparent,
-                          borderRadius: BorderRadius.circular(10),
+                          borderRadius: BorderRadius.circular(2),
                         ),
                         child: Row(
                           mainAxisAlignment: MainAxisAlignment.center,
@@ -218,7 +184,7 @@ class _AddFournitureScreenState extends ConsumerState<AddFournitureScreen> {
                                 size: 18,
                                 color: !_isUrlMode
                                     ? Colors.white
-                                    : AppTheme.textLight),
+                                    : ProC.gris),
                             const SizedBox(width: 6),
                             Text(
                               'Manuel',
@@ -226,7 +192,7 @@ class _AddFournitureScreenState extends ConsumerState<AddFournitureScreen> {
                                 fontWeight: FontWeight.w600,
                                 color: !_isUrlMode
                                     ? Colors.white
-                                    : AppTheme.textLight,
+                                    : ProC.gris,
                               ),
                             ),
                           ],
@@ -241,9 +207,9 @@ class _AddFournitureScreenState extends ConsumerState<AddFournitureScreen> {
                         padding: const EdgeInsets.symmetric(vertical: 12),
                         decoration: BoxDecoration(
                           color: _isUrlMode
-                              ? AppTheme.darkNavy
+                              ? ProC.encre
                               : Colors.transparent,
-                          borderRadius: BorderRadius.circular(10),
+                          borderRadius: BorderRadius.circular(2),
                         ),
                         child: Row(
                           mainAxisAlignment: MainAxisAlignment.center,
@@ -252,7 +218,7 @@ class _AddFournitureScreenState extends ConsumerState<AddFournitureScreen> {
                                 size: 18,
                                 color: _isUrlMode
                                     ? Colors.white
-                                    : AppTheme.textLight),
+                                    : ProC.gris),
                             const SizedBox(width: 6),
                             Text(
                               'Via URL',
@@ -260,7 +226,7 @@ class _AddFournitureScreenState extends ConsumerState<AddFournitureScreen> {
                                 fontWeight: FontWeight.w600,
                                 color: _isUrlMode
                                     ? Colors.white
-                                    : AppTheme.textLight,
+                                    : ProC.gris,
                               ),
                             ),
                           ],
@@ -300,22 +266,16 @@ class _AddFournitureScreenState extends ConsumerState<AddFournitureScreen> {
               padding: const EdgeInsets.all(16),
               decoration: BoxDecoration(
                 color: Theme.of(context).colorScheme.surface,
-                boxShadow: [
-                  BoxShadow(
-                    color: Theme.of(context).colorScheme.onSurface.withValues(alpha: 0.05),
-                    blurRadius: 20,
-                    offset: const Offset(0, -4),
-                  ),
-                ],
+                
               ),
               child: ElevatedButton(
                 onPressed: _isSaving ? null : _save,
                 style: ElevatedButton.styleFrom(
-                  backgroundColor: AppTheme.darkNavy,
-                  foregroundColor: Colors.white,
+                  backgroundColor: ProC.jaune,
+                  foregroundColor: ProC.encre,
                   minimumSize: const Size(double.infinity, 52),
                   shape: RoundedRectangleBorder(
-                    borderRadius: BorderRadius.circular(12),
+                    borderRadius: BorderRadius.circular(2),
                   ),
                 ),
                 child: _isSaving
@@ -323,7 +283,7 @@ class _AddFournitureScreenState extends ConsumerState<AddFournitureScreen> {
                         width: 20,
                         height: 20,
                         child: CircularProgressIndicator(
-                            color: Theme.of(context).colorScheme.surface, strokeWidth: 2))
+                            color: ProC.encre, strokeWidth: 2))
                     : const Text(
                         'Enregistrer',
                         style: TextStyle(
@@ -456,8 +416,8 @@ class _AddFournitureScreenState extends ConsumerState<AddFournitureScreen> {
         height: 110,
         decoration: BoxDecoration(
           color: Theme.of(context).colorScheme.surface,
-          borderRadius: BorderRadius.circular(12),
-          border: Border.all(color: const Color(0xFFE2E8F0)),
+          borderRadius: BorderRadius.circular(2),
+          border: Border.all(color: ProC.trait),
           image: _imageFile != null
               ? DecorationImage(
                   image: FileImage(_imageFile!), fit: BoxFit.cover)
@@ -484,11 +444,11 @@ class _AddFournitureScreenState extends ConsumerState<AddFournitureScreen> {
                 mainAxisAlignment: MainAxisAlignment.center,
                 children: [
                   Icon(Icons.add_photo_alternate_outlined,
-                      size: 28, color: Color(0xFF64748B)),
+                      size: 28, color: ProC.gris),
                   SizedBox(height: 6),
                   Text('Ajouter une photo (galerie)',
                       style:
-                          TextStyle(fontSize: 12, color: Color(0xFF64748B))),
+                          TextStyle(fontSize: 12, color: ProC.gris)),
                 ],
               ),
       ),
@@ -502,20 +462,20 @@ class _AddFournitureScreenState extends ConsumerState<AddFournitureScreen> {
         Container(
           padding: const EdgeInsets.all(20),
           decoration: BoxDecoration(
-            color: const Color(0xFFEFF6FF),
-            borderRadius: BorderRadius.circular(16),
-            border: Border.all(color: const Color(0xFFBFDBFE)),
+            color: ProC.doux,
+            borderRadius: BorderRadius.circular(2),
+            border: Border.all(color: ProC.trait),
           ),
           child: const Column(
             children: [
-              Icon(Icons.link, size: 40, color: Color(0xFF3B82F6)),
+              Icon(Icons.link, size: 40, color: ProC.encre),
               SizedBox(height: 12),
               Text(
                 'Ajouter via un lien',
                 style: TextStyle(
                   fontSize: 18,
                   fontWeight: FontWeight.w700,
-                  color: AppTheme.darkNavy,
+                  color: ProC.encre,
                 ),
               ),
               SizedBox(height: 6),
@@ -524,7 +484,7 @@ class _AddFournitureScreenState extends ConsumerState<AddFournitureScreen> {
                 textAlign: TextAlign.center,
                 style: TextStyle(
                   fontSize: 13,
-                  color: Color(0xFF64748B),
+                  color: ProC.gris,
                 ),
               ),
             ],
@@ -550,10 +510,10 @@ class _AddFournitureScreenState extends ConsumerState<AddFournitureScreen> {
               child: ElevatedButton(
                 onPressed: _isImporting ? null : _importFromUrl,
                 style: ElevatedButton.styleFrom(
-                  backgroundColor: const Color(0xFF3B82F6),
-                  foregroundColor: Colors.white,
+                  backgroundColor: ProC.jaune,
+                  foregroundColor: ProC.encre,
                   shape: RoundedRectangleBorder(
-                    borderRadius: BorderRadius.circular(12),
+                    borderRadius: BorderRadius.circular(2),
                   ),
                 ),
                 child: _isImporting
@@ -561,7 +521,7 @@ class _AddFournitureScreenState extends ConsumerState<AddFournitureScreen> {
                         width: 18,
                         height: 18,
                         child: CircularProgressIndicator(
-                            color: Colors.white, strokeWidth: 2),
+                            color: ProC.encre, strokeWidth: 2),
                       )
                     : const Text('Importer'),
               ),
@@ -575,8 +535,8 @@ class _AddFournitureScreenState extends ConsumerState<AddFournitureScreen> {
             height: 110,
             width: double.infinity,
             decoration: BoxDecoration(
-              borderRadius: BorderRadius.circular(12),
-              border: Border.all(color: const Color(0xFFE2E8F0)),
+              borderRadius: BorderRadius.circular(2),
+              border: Border.all(color: ProC.trait),
               image: DecorationImage(
                 image: NetworkImage(_importedImageUrl!),
                 fit: BoxFit.contain,
@@ -674,8 +634,8 @@ class _AddFournitureScreenState extends ConsumerState<AddFournitureScreen> {
       padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 4),
       decoration: BoxDecoration(
         color: Theme.of(context).colorScheme.surface,
-        borderRadius: BorderRadius.circular(12),
-        border: Border.all(color: const Color(0xFFE2E8F0)),
+        borderRadius: BorderRadius.circular(2),
+        border: Border.all(color: ProC.trait),
       ),
       child: DropdownButtonFormField<String>(
         initialValue: _selectedFournisseur?.id,
@@ -684,10 +644,10 @@ class _AddFournitureScreenState extends ConsumerState<AddFournitureScreen> {
           labelText: 'Fournisseur (optionnel)',
           labelStyle: TextStyle(
             fontSize: 13,
-            color: Color(0xFF94A3B8),
+            color: ProC.gris,
           ),
           icon: Icon(Icons.store_outlined,
-              size: 18, color: Color(0xFF94A3B8)),
+              size: 18, color: ProC.gris),
         ),
         items: [
           const DropdownMenuItem(
@@ -727,7 +687,7 @@ class _AddFournitureScreenState extends ConsumerState<AddFournitureScreen> {
         fontSize: 14,
         color: AppTheme.textPrimary(context),
       ),
-      cursorColor: AppTheme.darkNavy,
+      cursorColor: ProC.encre,
       decoration: InputDecoration(
         labelText: label,
         hintText: hint,
@@ -735,28 +695,28 @@ class _AddFournitureScreenState extends ConsumerState<AddFournitureScreen> {
         fillColor: Theme.of(context).colorScheme.surface,
         labelStyle: const TextStyle(
           fontSize: 13,
-          color: Color(0xFF94A3B8),
+          color: ProC.gris,
         ),
         hintStyle: TextStyle(
           fontSize: 13,
-          color: Colors.grey[400],
+          color: ProC.gris,
         ),
         prefixIcon: icon != null
-            ? Icon(icon, size: 18, color: const Color(0xFF94A3B8))
+            ? Icon(icon, size: 18, color: ProC.gris)
             : null,
         contentPadding:
             const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
         border: OutlineInputBorder(
-          borderRadius: BorderRadius.circular(12),
-          borderSide: const BorderSide(color: Color(0xFFE2E8F0)),
+          borderRadius: BorderRadius.circular(2),
+          borderSide: const BorderSide(color: ProC.trait),
         ),
         enabledBorder: OutlineInputBorder(
-          borderRadius: BorderRadius.circular(12),
-          borderSide: const BorderSide(color: Color(0xFFE2E8F0)),
+          borderRadius: BorderRadius.circular(2),
+          borderSide: const BorderSide(color: ProC.trait),
         ),
         focusedBorder: OutlineInputBorder(
-          borderRadius: BorderRadius.circular(12),
-          borderSide: const BorderSide(color: AppTheme.darkNavy, width: 1.5),
+          borderRadius: BorderRadius.circular(2),
+          borderSide: const BorderSide(color: ProC.encre, width: 1.5),
         ),
       ),
       validator: required
@@ -777,8 +737,8 @@ class _AddFournitureScreenState extends ConsumerState<AddFournitureScreen> {
       padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 4),
       decoration: BoxDecoration(
         color: Theme.of(context).colorScheme.surface,
-        borderRadius: BorderRadius.circular(12),
-        border: Border.all(color: const Color(0xFFE2E8F0)),
+        borderRadius: BorderRadius.circular(2),
+        border: Border.all(color: ProC.trait),
       ),
       child: DropdownButtonFormField<String>(
         initialValue: value,
@@ -787,10 +747,10 @@ class _AddFournitureScreenState extends ConsumerState<AddFournitureScreen> {
           labelText: label,
           labelStyle: const TextStyle(
             fontSize: 13,
-            color: Color(0xFF94A3B8),
+            color: ProC.gris,
           ),
           icon: icon != null
-              ? Icon(icon, size: 18, color: const Color(0xFF94A3B8))
+              ? Icon(icon, size: 18, color: ProC.gris)
               : null,
         ),
         items: items
@@ -863,7 +823,7 @@ class _AddFournitureScreenState extends ConsumerState<AddFournitureScreen> {
         ScaffoldMessenger.of(context).showSnackBar(
           const SnackBar(
             content: Text('Fourniture ajoutée avec succès'),
-            backgroundColor: Color(0xFF22C55E),
+            backgroundColor: ProC.encre,
           ),
         );
         // Renvoie la fourniture créée pour que l'appelant (devis) l'insère.
@@ -874,7 +834,7 @@ class _AddFournitureScreenState extends ConsumerState<AddFournitureScreen> {
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(
             content: Text(messageErreur(e)),
-            backgroundColor: Colors.red,
+            backgroundColor: ProC.alerte,
           ),
         );
       }

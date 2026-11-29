@@ -7,6 +7,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:printing/printing.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
+import 'package:koji/features/quote/model/frais_calcul.dart';
 import 'package:koji/features/quote/repositories/chantier_client_repository.dart';
 import 'package:koji/features/quote/repositories/quote_message_repository.dart';
 import 'package:koji/features/quote/services/devis_pdf_service.dart';
@@ -156,16 +157,10 @@ class _ChantierClientScreenState extends ConsumerState<ChantierClientScreen>
     final recap = (metadata['recap'] is Map)
         ? Map<String, dynamic>.from(metadata['recap'] as Map)
         : <String, dynamic>{};
-    double pct(String k, double dflt) => (recap[k] as num?)?.toDouble() ?? dflt;
     final subtotalLots = lotTotals.values.fold<double>(0, (s, v) => s + v);
-    final coordPct = pct('coordPct', 10);
-    final aleasPct = pct('aleasPct', 5);
-    final decennalePct = pct('decennalePct', 8);
-    final coordAmount = subtotalLots * coordPct / 100;
-    final aleasAmount = subtotalLots * aleasPct / 100;
-    final decennaleAmount = subtotalLots * decennalePct / 100;
-    final generalHT =
-        subtotalLots + coordAmount + aleasAmount + decennaleAmount;
+    // Mêmes frais et même calcul que l'éditeur et le site (frais_calcul.dart).
+    final frais = calculerMajorations(subtotalLots, majorationsDuRecap(recap) ?? const []);
+    final generalHT = frais.totalHt;
     final tvaRate = (recap['tvaRate'] as num?)?.toInt() ??
         (raw['tva_rate'] as num?)?.toInt() ??
         20;
@@ -178,12 +173,7 @@ class _ChantierClientScreenState extends ConsumerState<ChantierClientScreen>
       'lotTotals': lotTotals,
       'totals': {
         'subtotalLots': subtotalLots,
-        'coordPct': coordPct,
-        'coordAmount': coordAmount,
-        'aleasPct': aleasPct,
-        'aleasAmount': aleasAmount,
-        'decennalePct': decennalePct,
-        'decennaleAmount': decennaleAmount,
+        'majorations': majorationsPourPdf(frais.lignes),
         'ht': generalHT,
         'tvaRate': tvaRate,
         'tva': tva,

@@ -3,7 +3,6 @@ import 'package:koji/core/message_erreur.dart';
 import 'package:flutter/foundation.dart'; // For consolidateHttpClientResponseBytes
 import 'package:flutter/services.dart' show rootBundle; // For bundled Koji logo
 import 'package:go_router/go_router.dart';
-import 'package:koji/core/theme.dart';
 import 'package:koji/core/responsive_helper.dart';
 import 'package:pdf/pdf.dart';
 import 'package:pdf/widgets.dart' as pw;
@@ -15,6 +14,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 import 'package:url_launcher/url_launcher.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 import 'package:koji/features/quote/services/devis_pdf_service.dart';
+import 'package:koji/apps/entreprise/pro_home/pro_da.dart';
 
 class QuoteSuccessScreen extends StatefulWidget {
   final String quoteId;
@@ -281,7 +281,7 @@ class _QuoteSuccessScreenState extends State<QuoteSuccessScreen> {
                     color: (_logoBytes != null || _logoPath != null)
                         ? PdfColors.white
                         : colorNavy,
-                    borderRadius: pw.BorderRadius.circular(8),
+                    borderRadius: pw.BorderRadius.circular(2),
                     image: _logoBytes != null
                         ? pw.DecorationImage(
                             image: pw.MemoryImage(_logoBytes!),
@@ -318,7 +318,7 @@ class _QuoteSuccessScreenState extends State<QuoteSuccessScreen> {
                       horizontal: 12, vertical: 8),
                   decoration: pw.BoxDecoration(
                     color: const PdfColor.fromInt(0xFFFFF7ED),
-                    borderRadius: pw.BorderRadius.circular(6),
+                    borderRadius: pw.BorderRadius.circular(2),
                   ),
                   child: pw.Column(
                     crossAxisAlignment: pw.CrossAxisAlignment.end,
@@ -380,7 +380,7 @@ class _QuoteSuccessScreenState extends State<QuoteSuccessScreen> {
               padding:
                   const pw.EdgeInsets.symmetric(horizontal: 12, vertical: 8),
               decoration: pw.BoxDecoration(
-                  color: colorNavy, borderRadius: pw.BorderRadius.circular(6)),
+                  color: colorNavy, borderRadius: pw.BorderRadius.circular(2)),
               child: pw.Row(children: [
                 pw.Expanded(
                     flex: 4,
@@ -473,7 +473,7 @@ class _QuoteSuccessScreenState extends State<QuoteSuccessScreen> {
               padding: const pw.EdgeInsets.all(16),
               decoration: pw.BoxDecoration(
                 border: pw.Border.all(color: colorAccent),
-                borderRadius: pw.BorderRadius.circular(8),
+                borderRadius: pw.BorderRadius.circular(2),
                 color: PdfColors.white,
               ),
               child: pw.Row(
@@ -539,7 +539,7 @@ class _QuoteSuccessScreenState extends State<QuoteSuccessScreen> {
           if (mounted) {
             ScaffoldMessenger.of(context).showSnackBar(SnackBar(
               content: Text("✅ PDF téléchargé : ${file.path}"),
-              backgroundColor: const Color(0xFF22C55E),
+              backgroundColor: ProC.encre,
               duration: const Duration(seconds: 5),
               action: SnackBarAction(
                   label: "Ouvrir",
@@ -795,7 +795,7 @@ class _QuoteSuccessScreenState extends State<QuoteSuccessScreen> {
           if (mounted) {
             ScaffoldMessenger.of(context).showSnackBar(SnackBar(
               content: Text("✅ Word téléchargé : ${file.path}"),
-              backgroundColor: const Color(0xFF22C55E),
+              backgroundColor: ProC.encre,
               duration: const Duration(seconds: 5),
             ));
           }
@@ -884,13 +884,13 @@ Koji Rénovation
           builder: (BuildContext context) {
             return Dialog(
               shape: RoundedRectangleBorder(
-                borderRadius: BorderRadius.circular(24),
+                borderRadius: BorderRadius.circular(2),
               ),
               child: Container(
                 padding: const EdgeInsets.all(24),
                 decoration: BoxDecoration(
                   color: Theme.of(context).colorScheme.surface,
-                  borderRadius: BorderRadius.circular(24),
+                  borderRadius: BorderRadius.circular(2),
                 ),
                 child: Column(
                   mainAxisSize: MainAxisSize.min,
@@ -900,12 +900,12 @@ Koji Rénovation
                       width: 60,
                       height: 60,
                       decoration: const BoxDecoration(
-                        color: Color(0xFFFFF7ED),
+                        color: ProC.doux,
                         shape: BoxShape.circle,
                       ),
                       child: const Icon(
                         Icons.send_rounded,
-                        color: Color(0xFFA18B73),
+                        color: ProC.gris,
                         size: 30,
                       ),
                     ),
@@ -917,7 +917,7 @@ Koji Rénovation
                         fontWeight: FontWeight.bold,
                         color: Theme.of(context).brightness == Brightness.dark
                             ? Colors.white
-                            : AppTheme.darkNavy,
+                            : ProC.encre,
                       ),
                     ),
                     const SizedBox(height: 8),
@@ -926,7 +926,7 @@ Koji Rénovation
                       textAlign: TextAlign.center,
                       style: TextStyle(
                         fontSize: 14,
-                        color: Color(0xFF6B7280),
+                        color: ProC.gris,
                       ),
                     ),
                     const SizedBox(height: 24),
@@ -934,8 +934,8 @@ Koji Rénovation
                     // SMS Option
                     _buildShareOption(
                       icon: Icons.message_rounded,
-                      iconColor: const Color(0xFF3B82F6),
-                      backgroundColor: const Color(0xFFEFF6FF),
+                      iconColor: ProC.encre,
+                      backgroundColor: ProC.doux,
                       title: 'SMS',
                       subtitle: 'Envoyer par message',
                       onTap: () async {
@@ -957,7 +957,7 @@ Koji Rénovation
                             const SnackBar(
                               content: Text(
                                   "❌ Impossible d'ouvrir l'application SMS"),
-                              backgroundColor: Color(0xFFEF4444),
+                              backgroundColor: ProC.alerte,
                             ),
                           );
                         }
@@ -968,8 +968,8 @@ Koji Rénovation
                     // WhatsApp Option
                     _buildShareOption(
                       icon: Icons.chat_bubble_rounded,
-                      iconColor: const Color(0xFF22C55E),
-                      backgroundColor: const Color(0xFFF0FDF4),
+                      iconColor: ProC.encre,
+                      backgroundColor: ProC.doux,
                       title: 'WhatsApp',
                       subtitle: 'Envoyer via WhatsApp',
                       onTap: () async {
@@ -991,7 +991,7 @@ Koji Rénovation
                             const SnackBar(
                               content: Text(
                                   "❌ WhatsApp n'est pas installé ou impossible à ouvrir"),
-                              backgroundColor: Color(0xFFEF4444),
+                              backgroundColor: ProC.alerte,
                             ),
                           );
                         }
@@ -1002,8 +1002,8 @@ Koji Rénovation
                     // Email/Gmail Option
                     _buildShareOption(
                       icon: Icons.email_rounded,
-                      iconColor: const Color(0xFFEF4444),
-                      backgroundColor: const Color(0xFFFEF2F2),
+                      iconColor: ProC.alerte,
+                      backgroundColor: ProC.alerteFond,
                       title: 'Email',
                       subtitle: 'Envoyer par email',
                       onTap: () async {
@@ -1026,7 +1026,7 @@ Koji Rénovation
                             const SnackBar(
                               content: Text(
                                   "❌ Impossible d'ouvrir l'application email"),
-                              backgroundColor: Color(0xFFEF4444),
+                              backgroundColor: ProC.alerte,
                             ),
                           );
                         }
@@ -1045,7 +1045,7 @@ Koji Rénovation
                         style: TextStyle(
                           fontSize: 16,
                           fontWeight: FontWeight.w600,
-                          color: Color(0xFF6B7280),
+                          color: ProC.gris,
                         ),
                       ),
                     ),
@@ -1062,7 +1062,7 @@ Koji Rénovation
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(
             content: Text(messageErreur(e)),
-            backgroundColor: const Color(0xFFEF4444),
+            backgroundColor: ProC.alerte,
           ),
         );
       }
@@ -1079,16 +1079,16 @@ Koji Rénovation
   }) {
     return InkWell(
       onTap: onTap,
-      borderRadius: BorderRadius.circular(16),
+      borderRadius: BorderRadius.circular(2),
       child: Container(
         padding: const EdgeInsets.all(16),
         decoration: BoxDecoration(
           color: Theme.of(context).brightness == Brightness.dark
-              ? const Color(0xFF1E1E1E)
-              : const Color(0xFFF9FAFB),
-          borderRadius: BorderRadius.circular(16),
+              ? ProC.encre
+              : ProC.doux,
+          borderRadius: BorderRadius.circular(2),
           border: Border.all(
-            color: const Color(0xFFE5E7EB),
+            color: ProC.trait,
             width: 1,
           ),
         ),
@@ -1099,7 +1099,7 @@ Koji Rénovation
               height: 48,
               decoration: BoxDecoration(
                 color: backgroundColor,
-                borderRadius: BorderRadius.circular(12),
+                borderRadius: BorderRadius.circular(2),
               ),
               child: Icon(
                 icon,
@@ -1119,7 +1119,7 @@ Koji Rénovation
                       fontWeight: FontWeight.bold,
                       color: Theme.of(context).brightness == Brightness.dark
                           ? Colors.white
-                          : AppTheme.darkNavy,
+                          : ProC.encre,
                     ),
                   ),
                   const SizedBox(height: 2),
@@ -1127,7 +1127,7 @@ Koji Rénovation
                     subtitle,
                     style: const TextStyle(
                       fontSize: 13,
-                      color: Color(0xFF6B7280),
+                      color: ProC.gris,
                     ),
                   ),
                 ],
@@ -1136,7 +1136,7 @@ Koji Rénovation
             const Icon(
               Icons.arrow_forward_ios_rounded,
               size: 16,
-              color: Color(0xFF9CA3AF),
+              color: ProC.gris,
             ),
           ],
         ),
@@ -1151,31 +1151,10 @@ Koji Rénovation
     final isDark = Theme.of(context).brightness == Brightness.dark;
 
     return Scaffold(
-      backgroundColor: Theme.of(context).scaffoldBackgroundColor,
-      appBar: AppBar(
-        backgroundColor: Colors.transparent,
-        elevation: 0,
-        leading: Container(
-          margin: const EdgeInsets.all(8),
-          decoration: BoxDecoration(
-            color: Theme.of(context).colorScheme.surface,
-            shape: BoxShape.circle,
-          ),
-          child: IconButton(
-            icon: Icon(Icons.arrow_back,
-                color: Theme.of(context).primaryColor, size: 20),
-            onPressed: () => context.go('/home'),
-          ),
-        ),
-        centerTitle: true,
-        title: Column(
-          children: [
-            Text(
-              'Détails de la Pièce(s)',
-              style: AppTheme.headingStyle(context).copyWith(fontSize: 18),
-            ),
-          ],
-        ),
+      backgroundColor: ProC.page,
+      appBar: ProEnTete(
+        titre: 'Devis enregistré',
+        onRetour: () => context.go('/home'),
       ),
       body: SafeArea(
         child: SingleChildScrollView(
@@ -1191,18 +1170,9 @@ Koji Rénovation
                   padding:
                       const EdgeInsets.symmetric(vertical: 40, horizontal: 20),
                   decoration: BoxDecoration(
-                    color: isDark ? const Color(0xFF1E1E1E) : Colors.white,
-                    borderRadius: BorderRadius.circular(20),
-                    boxShadow: [
-                      BoxShadow(
-                        color: Theme.of(context)
-                            .colorScheme
-                            .onSurface
-                            .withValues(alpha: 0.05),
-                        blurRadius: 10,
-                        offset: const Offset(0, 4),
-                      ),
-                    ],
+                    color: isDark ? ProC.encre : Colors.white,
+                    borderRadius: BorderRadius.circular(2),
+                    
                   ),
                   child: Column(
                     children: [
@@ -1214,14 +1184,14 @@ Koji Rénovation
                             width: 100,
                             height: 100,
                             decoration: BoxDecoration(
-                              color: const Color(0xFFE8F5E9),
+                              color: ProC.doux,
                               shape: BoxShape.circle,
                               border: Border.all(
-                                  color: const Color(0xFF22C55E), width: 3),
+                                  color: ProC.encre, width: 3),
                             ),
                             child: const Center(
                               child: Icon(Icons.check,
-                                  color: Color(0xFF22C55E), size: 50),
+                                  color: ProC.encre, size: 50),
                             ),
                           ),
                           Container(
@@ -1229,16 +1199,9 @@ Koji Rénovation
                             decoration: BoxDecoration(
                                 color: Theme.of(context).colorScheme.surface,
                                 shape: BoxShape.circle,
-                                boxShadow: [
-                                  BoxShadow(
-                                      color: Theme.of(context)
-                                          .colorScheme
-                                          .onSurface
-                                          .withValues(alpha: 0.1),
-                                      blurRadius: 4)
-                                ]),
+                                ),
                             child: const Icon(Icons.description_outlined,
-                                size: 16, color: Color(0xFF6B7280)),
+                                size: 16, color: ProC.gris),
                           )
                         ],
                       ),
@@ -1248,22 +1211,22 @@ Koji Rénovation
                         style: TextStyle(
                           fontSize: 24,
                           fontWeight: FontWeight.bold,
-                          color: AppTheme.darkNavy,
+                          color: ProC.encre,
                         ),
                       ),
                       const SizedBox(height: 12),
-                      RichText(
+                      Text.rich(
                         textAlign: TextAlign.center,
-                        text: TextSpan(
+                        TextSpan(
                           style: const TextStyle(
-                              fontSize: 14, color: Color(0xFF6B7280)),
+                              fontSize: 14, color: ProC.gris),
                           children: [
                             const TextSpan(text: "Le devis "),
                             TextSpan(
                               text: "#$_quoteNumber",
                               style: const TextStyle(
                                   fontWeight: FontWeight.bold,
-                                  color: AppTheme.darkNavy),
+                                  color: ProC.encre),
                             ),
                             const TextSpan(text: " a été généré avec succès."),
                           ],
@@ -1279,19 +1242,19 @@ Koji Rénovation
                               style: TextStyle(
                                   fontSize: 10,
                                   fontWeight: FontWeight.bold,
-                                  color: Color(0xFFA18B73))),
+                                  color: ProC.gris)),
                           Text(_isGenerating ? "90%" : "100%",
                               style: const TextStyle(
                                   fontSize: 10,
                                   fontWeight: FontWeight.bold,
-                                  color: Color(0xFF22C55E))),
+                                  color: ProC.encre)),
                         ],
                       ),
                       const SizedBox(height: 8),
                       LinearProgressIndicator(
                         value: _isGenerating ? 0.9 : 1.0,
-                        backgroundColor: const Color(0xFFE5E7EB),
-                        color: const Color(0xFF22C55E),
+                        backgroundColor: ProC.trait,
+                        color: ProC.encre,
                         minHeight: 8,
                         borderRadius: BorderRadius.circular(4),
                       ),
@@ -1309,7 +1272,7 @@ Koji Rénovation
                     title: "Devis_Final_$_quoteNumber.pdf",
                     subtitle: "PDF Devis (A4)",
                     icon: Icons.picture_as_pdf,
-                    iconColor: const Color(0xFFEF4444),
+                    iconColor: ProC.alerte,
                     onOpen: () => _openPdf(true),
                     onDownload: () => _downloadPdf(true),
                     onShare: () => _sharePdf(true),
@@ -1324,7 +1287,7 @@ Koji Rénovation
                     title: "Fournitures_$_quoteNumber.pdf",
                     subtitle: "Liste de Matériaux (A4)",
                     icon: Icons.inventory_2_outlined,
-                    iconColor: const Color(0xFF3B82F6),
+                    iconColor: ProC.encre,
                     onOpen: () => _openPdf(false),
                     onDownload: () => _downloadPdf(false),
                     onShare: () => _sharePdf(false),
@@ -1341,13 +1304,12 @@ Koji Rénovation
                   icon: const Icon(Icons.send_outlined, size: 20),
                   label: const Text("Envoyer le Lien de Signature"),
                   style: ElevatedButton.styleFrom(
-                    backgroundColor: const Color(0xFFA18B73),
+                    backgroundColor: ProC.gris,
                     foregroundColor: Colors.white,
                     minimumSize: const Size(double.infinity, 56),
                     shape: RoundedRectangleBorder(
-                        borderRadius: BorderRadius.circular(12)),
-                    textStyle:
-                        const TextStyle(fontSize: 16, fontWeight: FontWeight.bold),
+                        borderRadius: BorderRadius.circular(2)),
+                    textStyle: const TextStyle(fontFamily: ProDa.font, fontSize: 16, fontWeight: FontWeight.bold),
                   ),
                 ),
 
@@ -1369,12 +1331,12 @@ Koji Rénovation
                   icon: const Icon(Icons.forum_outlined, size: 20),
                   label: const Text("Discussion avec le client"),
                   style: OutlinedButton.styleFrom(
-                    foregroundColor: AppTheme.darkNavy,
-                    side: const BorderSide(color: Color(0xFFA18B73)),
+                    foregroundColor: ProC.encre,
+                    side: const BorderSide(color: ProC.gris),
                     minimumSize: const Size(double.infinity, 56),
                     shape: RoundedRectangleBorder(
-                        borderRadius: BorderRadius.circular(12)),
-                    textStyle: const TextStyle(
+                        borderRadius: BorderRadius.circular(2)),
+                    textStyle: const TextStyle(fontFamily: ProDa.font, 
                         fontSize: 16, fontWeight: FontWeight.bold),
                   ),
                 ),
@@ -1405,19 +1367,10 @@ Koji Rénovation
           padding: const EdgeInsets.all(16),
           decoration: BoxDecoration(
               color: Theme.of(context).brightness == Brightness.dark
-                  ? const Color(0xFF1E1E1E)
+                  ? ProC.encre
                   : Colors.white,
-              borderRadius: BorderRadius.circular(16),
-              boxShadow: [
-                BoxShadow(
-                  color: Theme.of(context)
-                      .colorScheme
-                      .onSurface
-                      .withValues(alpha: 0.05),
-                  blurRadius: 10,
-                  offset: const Offset(0, 4),
-                )
-              ]),
+              borderRadius: BorderRadius.circular(2),
+              ),
           child: Row(
             children: [
               Container(
@@ -1425,7 +1378,7 @@ Koji Rénovation
                 height: 40,
                 decoration: BoxDecoration(
                   border: Border.all(color: iconColor.withValues(alpha: 0.5)),
-                  borderRadius: BorderRadius.circular(8),
+                  borderRadius: BorderRadius.circular(2),
                 ),
                 child: Center(
                   child: Icon(icon, color: iconColor, size: 24),
@@ -1443,7 +1396,7 @@ Koji Rénovation
                         fontSize: 14,
                         color: Theme.of(context).brightness == Brightness.dark
                             ? Colors.white
-                            : AppTheme.darkNavy,
+                            : ProC.encre,
                       ),
                       overflow: TextOverflow.ellipsis,
                     ),
@@ -1451,7 +1404,7 @@ Koji Rénovation
                       subtitle,
                       style: const TextStyle(
                         fontSize: 10,
-                        color: AppTheme.textLight,
+                        color: ProC.gris,
                       ),
                     ),
                   ],
@@ -1459,7 +1412,7 @@ Koji Rénovation
               ),
               IconButton(
                 icon: const Icon(Icons.remove_red_eye_outlined,
-                    color: Color(0xFF6B7280)),
+                    color: ProC.gris),
                 onPressed: onOpen,
               )
             ],
@@ -1474,13 +1427,12 @@ Koji Rénovation
                 icon: const Icon(Icons.picture_as_pdf, size: 18),
                 label: const Text("PDF"),
                 style: ElevatedButton.styleFrom(
-                  backgroundColor: AppTheme.darkNavy,
-                  foregroundColor: Colors.white,
+                  backgroundColor: ProC.jaune,
+                  foregroundColor: ProC.encre,
                   minimumSize: const Size(double.infinity, 48),
                   shape: RoundedRectangleBorder(
-                      borderRadius: BorderRadius.circular(10)),
-                  textStyle:
-                      const TextStyle(fontSize: 14, fontWeight: FontWeight.bold),
+                      borderRadius: BorderRadius.circular(2)),
+                  textStyle: const TextStyle(fontFamily: ProDa.font, fontSize: 14, fontWeight: FontWeight.bold),
                 ),
               ),
             ),
@@ -1491,13 +1443,12 @@ Koji Rénovation
                 icon: const Icon(Icons.description, size: 18),
                 label: const Text("Word"),
                 style: OutlinedButton.styleFrom(
-                  foregroundColor: const Color(0xFF2B579A),
-                  side: const BorderSide(color: Color(0xFF2B579A)),
+                  foregroundColor: ProC.encre,
+                  side: const BorderSide(color: ProC.encre),
                   minimumSize: const Size(double.infinity, 48),
                   shape: RoundedRectangleBorder(
-                      borderRadius: BorderRadius.circular(10)),
-                  textStyle:
-                      const TextStyle(fontSize: 14, fontWeight: FontWeight.bold),
+                      borderRadius: BorderRadius.circular(2)),
+                  textStyle: const TextStyle(fontFamily: ProDa.font, fontSize: 14, fontWeight: FontWeight.bold),
                 ),
               ),
             ),
@@ -1513,7 +1464,7 @@ Koji Rénovation
                 label:
                     const Text("Partager PDF", style: TextStyle(fontSize: 12)),
                 style: TextButton.styleFrom(
-                  foregroundColor: AppTheme.darkNavy,
+                  foregroundColor: ProC.encre,
                   minimumSize: const Size(double.infinity, 40),
                 ),
               ),
@@ -1526,7 +1477,7 @@ Koji Rénovation
                 label:
                     const Text("Partager Word", style: TextStyle(fontSize: 12)),
                 style: TextButton.styleFrom(
-                  foregroundColor: const Color(0xFF2B579A),
+                  foregroundColor: ProC.encre,
                   minimumSize: const Size(double.infinity, 40),
                 ),
               ),

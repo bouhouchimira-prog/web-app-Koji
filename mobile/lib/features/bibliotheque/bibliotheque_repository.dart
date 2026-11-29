@@ -11,6 +11,7 @@ final bibliothequeRepositoryProvider = Provider<BibliothequeRepository>((ref) =>
 final ouvragesProvider = FutureProvider.autoDispose<List<Json>>((ref) => ref.watch(bibliothequeRepositoryProvider).ouvrages());
 final tauxProvider = FutureProvider.autoDispose<Json>((ref) => ref.watch(bibliothequeRepositoryProvider).taux());
 final articlesBibliothequeProvider = FutureProvider.autoDispose<List<Json>>((ref) => ref.watch(bibliothequeRepositoryProvider).articles());
+final majorationsCompteProvider = FutureProvider.autoDispose<List<dynamic>?>((ref) => ref.watch(bibliothequeRepositoryProvider).majorationsCompte());
 final analyseFacturesProvider = FutureProvider.autoDispose<Json>((ref) => ref.watch(bibliothequeRepositoryProvider).analyse());
 
 class BibliothequeRepository {
@@ -28,6 +29,19 @@ class BibliothequeRepository {
   Future<Json> proposer(String description) async => Map<String, dynamic>.from((await _api.post('/api/ouvrages/proposer', {'description': description}))['proposition'] as Map? ?? const {});
 
   Future<Json> taux() => _api.get('/api/entreprise/taux');
+
+  /// Frais réglés par l'entreprise (business.defaultSurcharges), comme
+  /// « Mes prix » sur le site.
+  Future<List<dynamic>?> majorationsCompte() async {
+    final user = (await _api.get('/api/auth/profile'))['user'];
+    final business = user is Map ? user['business'] : null;
+    final liste = business is Map ? business['defaultSurcharges'] : null;
+    return liste is List ? liste : null;
+  }
+
+  Future<void> enregistrerMajorations(List<Json> liste) => _api.patch('/api/auth/profile', {
+        'business': {'defaultSurcharges': liste}
+      });
 
   /// Taux par métier ; `valider` pose la date de validation.
   Future<Json> enregistrerTaux(Map<String, num?> taux, {List<String> valider = const []}) => _api.put('/api/entreprise/taux', {'taux': taux, 'valider': valider});

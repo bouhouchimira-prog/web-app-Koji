@@ -515,10 +515,13 @@ export default function DevisEditor() {
   const [dragRoom, setDragRoom] = useState(null);
   const [dragOverRoom, setDragOverRoom] = useState(null);
   const [customSources, setCustomSources] = useState([]);
+  // Décision D-7 (28 nov. 2026) : aucun frais compté par défaut. Chaque
+  // entreprise règle les siens dans « Mes prix » ; sans réglage, les frais
+  // habituels sont proposés mais non comptés (même règle dans l'app).
   const [surcharges, setSurcharges] = useState([
-    { id: "sc-coord", label: "Coordination de chantier", percent: 10, mode: "client" },
-    { id: "sc-alea", label: "Provision aléas de chantier", percent: 5, mode: "client" },
-    { id: "sc-assur", label: "Assurance décennale", percent: 8, mode: "client", calculationBase: "chiffrage_cumule" }
+    { id: "sc-coord", label: "Coordination de chantier", percent: 10, mode: "excluded" },
+    { id: "sc-alea", label: "Provision aléas de chantier", percent: 5, mode: "excluded" },
+    { id: "sc-assur", label: "Assurance décennale", percent: 8, mode: "excluded", calculationBase: "chiffrage_cumule" }
   ]);
   // Facteurs de situation (24 oct, bibliotheque v0) — collectes UNE FOIS
   // par devis (pas par ligne), appliques a chaque ligne selon la nature/

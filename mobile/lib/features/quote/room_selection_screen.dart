@@ -1,11 +1,11 @@
 import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
-import 'package:koji/core/theme.dart';
 import 'package:koji/core/responsive_helper.dart';
 import 'package:koji/core/route_args.dart';
 
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:koji/features/quote/providers/quote_creation_provider.dart';
+import 'package:koji/apps/entreprise/pro_home/pro_da.dart';
 
 class RoomSelectionScreen extends ConsumerStatefulWidget {
   final List<String> initialImages;
@@ -112,31 +112,10 @@ class _RoomSelectionScreenState extends ConsumerState<RoomSelectionScreen> {
     final responsive = context.responsive;
 
     return Scaffold(
-      backgroundColor: const Color(0xFFF8F9FA),
-      appBar: AppBar(
-        backgroundColor: const Color(0xFFF8F9FA),
-        elevation: 0,
-        leading: Container(
-          margin: const EdgeInsets.all(8),
-          decoration: BoxDecoration(
-            color: Theme.of(context).colorScheme.surface,
-            shape: BoxShape.circle,
-          ),
-          child: IconButton(
-            icon: const Icon(Icons.arrow_back,
-                color: AppTheme.darkNavy, size: 20),
-            onPressed: () => context.pop(),
-          ),
-        ),
-        centerTitle: true,
-        title: Column(
-          children: [
-            Text(
-              'Créer votre chantier',
-              style: AppTheme.headingStyle(context).copyWith(fontSize: 18),
-            ),
-          ],
-        ),
+      backgroundColor: ProC.page,
+      appBar: ProEnTete(
+        titre: 'Créer votre chantier',
+        sousTitre: 'Choisissez les pièces du devis',
       ),
       body: SafeArea(
         child: Column(
@@ -155,28 +134,22 @@ class _RoomSelectionScreenState extends ConsumerState<RoomSelectionScreen> {
                       padding: const EdgeInsets.all(20),
                       decoration: BoxDecoration(
                         color: Theme.of(context).colorScheme.surface,
-                        borderRadius: BorderRadius.circular(16),
-                        boxShadow: [
-                          BoxShadow(
-                            color: Theme.of(context).colorScheme.onSurface.withValues(alpha: 0.04),
-                            blurRadius: 16,
-                            offset: const Offset(0, 4),
-                          ),
-                        ],
+                        borderRadius: BorderRadius.circular(2),
+                        
                       ),
                       child: Column(
                         children: [
                           const Row(
                             children: [
                               Icon(Icons.input,
-                                  size: 20, color: AppTheme.darkNavy),
+                                  size: 20, color: ProC.encre),
                               SizedBox(width: 12),
                               Text(
                                 "Ajouter une pièce ",
                                 style: TextStyle(
                                   fontWeight: FontWeight.w600,
                                   fontSize: 16,
-                                  color: AppTheme.darkNavy,
+                                  color: ProC.encre,
                                 ),
                               )
                             ],
@@ -190,25 +163,25 @@ class _RoomSelectionScreenState extends ConsumerState<RoomSelectionScreen> {
                                   decoration: InputDecoration(
                                     hintText: 'Ex: Buanderie, Garage...',
                                     hintStyle: const TextStyle(
-                                      color: Color(0xFF9CA3AF),
+                                      color: ProC.gris,
                                       fontSize: 14,
                                     ),
                                     contentPadding: const EdgeInsets.symmetric(
                                         horizontal: 16, vertical: 12),
                                     border: OutlineInputBorder(
-                                      borderRadius: BorderRadius.circular(12),
+                                      borderRadius: BorderRadius.circular(2),
                                       borderSide: BorderSide(
-                                          color: Colors.grey.shade300),
+                                          color: ProC.trait),
                                     ),
                                     enabledBorder: OutlineInputBorder(
-                                      borderRadius: BorderRadius.circular(12),
+                                      borderRadius: BorderRadius.circular(2),
                                       borderSide: BorderSide(
-                                          color: Colors.grey.shade300),
+                                          color: ProC.trait),
                                     ),
                                     focusedBorder: OutlineInputBorder(
-                                      borderRadius: BorderRadius.circular(12),
+                                      borderRadius: BorderRadius.circular(2),
                                       borderSide: const BorderSide(
-                                          color: AppTheme.darkNavy),
+                                          color: ProC.encre),
                                     ),
                                   ),
                                 ),
@@ -218,16 +191,16 @@ class _RoomSelectionScreenState extends ConsumerState<RoomSelectionScreen> {
                                 duration: const Duration(milliseconds: 200),
                                 decoration: BoxDecoration(
                                   color: _customRoomHasText
-                                      ? AppTheme.darkNavy
-                                      : const Color(0xFFE5E7EB),
-                                  borderRadius: BorderRadius.circular(8),
+                                      ? ProC.encre
+                                      : ProC.trait,
+                                  borderRadius: BorderRadius.circular(2),
                                 ),
                                 child: IconButton(
                                   icon: Icon(
                                     Icons.add,
                                     color: _customRoomHasText
                                         ? Colors.white
-                                        : AppTheme.textLight,
+                                        : ProC.gris,
                                   ),
                                   onPressed: _customRoomHasText
                                       ? _addCustomRoom
@@ -246,19 +219,19 @@ class _RoomSelectionScreenState extends ConsumerState<RoomSelectionScreen> {
                     const Row(
                       children: [
                         Expanded(
-                            child: Divider(color: Color(0xFFE5E7EB))),
+                            child: Divider(color: ProC.trait)),
                         Padding(
                           padding: EdgeInsets.symmetric(horizontal: 16),
                           child: Text(
                             "Suggestions Rapides",
                             style: TextStyle(
-                              color: Color(0xFF9CA3AF),
+                              color: ProC.gris,
                               fontSize: 14,
                             ),
                           ),
                         ),
                         Expanded(
-                            child: Divider(color: Color(0xFFE5E7EB))),
+                            child: Divider(color: ProC.trait)),
                       ],
                     ),
 
@@ -305,13 +278,13 @@ class _RoomSelectionScreenState extends ConsumerState<RoomSelectionScreen> {
                         );
                       },
                 style: ElevatedButton.styleFrom(
-                  backgroundColor: AppTheme.darkNavy,
-                  foregroundColor: Colors.white,
+                  backgroundColor: ProC.jaune,
+                  foregroundColor: ProC.encre,
                   disabledBackgroundColor:
-                      AppTheme.darkNavy.withValues(alpha: 0.5),
+                      ProC.encre.withValues(alpha: 0.5),
                   padding: const EdgeInsets.symmetric(vertical: 20),
                   shape: RoundedRectangleBorder(
-                    borderRadius: BorderRadius.circular(12),
+                    borderRadius: BorderRadius.circular(2),
                   ),
                   elevation: 0,
                 ),
@@ -345,17 +318,11 @@ class _RoomSelectionScreenState extends ConsumerState<RoomSelectionScreen> {
         duration: const Duration(milliseconds: 200),
         decoration: BoxDecoration(
           color: isSelected
-              ? const Color(0xFF0F3460)
+              ? ProC.encre
               : Colors
                   .white, // Dark navy for selected, white unselected. 0F3460 is approximately darkNavy
-          borderRadius: BorderRadius.circular(16),
-          boxShadow: [
-            BoxShadow(
-              color: Theme.of(context).colorScheme.onSurface.withValues(alpha: 0.04), // Subtle shadow
-              blurRadius: 10,
-              offset: const Offset(0, 4),
-            )
-          ],
+          borderRadius: BorderRadius.circular(2),
+          
           border: isSelected
               ? null
               : Border.all(color: Colors.transparent), // No border generally
@@ -369,14 +336,14 @@ class _RoomSelectionScreenState extends ConsumerState<RoomSelectionScreen> {
               children: [
                 Icon(
                   room.icon,
-                  color: isSelected ? Colors.white : AppTheme.darkNavy,
+                  color: isSelected ? Colors.white : ProC.encre,
                   size: 32,
                 ),
                 const Spacer(),
                 Text(
                   room.label,
                   style: TextStyle(
-                    color: isSelected ? Colors.white : AppTheme.darkNavy,
+                    color: isSelected ? Colors.white : ProC.encre,
                     fontWeight: FontWeight.w700,
                     fontSize: 16,
                   ),
@@ -394,11 +361,11 @@ class _RoomSelectionScreenState extends ConsumerState<RoomSelectionScreen> {
                   color: isSelected ? Colors.white : Colors.transparent,
                   border: isSelected
                       ? null
-                      : Border.all(color: const Color(0xFFD1D5DB), width: 1.5),
+                      : Border.all(color: ProC.trait, width: 1.5),
                 ),
                 child: isSelected
                     ? const Icon(Icons.check_circle,
-                        color: AppTheme.darkNavy,
+                        color: ProC.encre,
                         size:
                             24) // We want the tick inside, or just a filled circle with tick
                     // Actually design shows a tick inside a white circle for the selected blue card
@@ -427,7 +394,7 @@ class _RoomSelectionScreenState extends ConsumerState<RoomSelectionScreen> {
                       color: Theme.of(context).colorScheme.surface, shape: BoxShape.circle),
                   child: const Center(
                     child:
-                        Icon(Icons.check, size: 16, color: AppTheme.darkNavy),
+                        Icon(Icons.check, size: 16, color: ProC.encre),
                   ),
                 ),
               ),

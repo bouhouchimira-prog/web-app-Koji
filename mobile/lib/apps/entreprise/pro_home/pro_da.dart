@@ -96,6 +96,145 @@ class ProDa {
       );
 }
 
+/// Couleurs de la DA Koji Pro (thème clair) en constantes, pour les écrans
+/// repris de l'ancienne DA où les couleurs sont écrites en `const` (revue du
+/// 29 nov. 2026, T-53). Mêmes valeurs que [ProDa.light] et que le site.
+abstract final class ProC {
+  static const page = Color(0xFFECECE7);
+  static const carte = Color(0xFFFFFFFF);
+  static const encre = Color(0xFF171B1E);
+  static const gris = Color(0xFF5B5F66);
+  static const trait = Color(0xFFD9D9D4);
+  static const cadre = Color(0xFFCFCFC9);
+  static const regle = Color(0xFFE3E3DE);
+  static const doux = Color(0xFFF5F5F2);
+  static const pastille = Color(0xFFE6E6E0);
+  static const jaune = Color(0xFFFFC400);
+  static const alerte = Color(0xFFB3261E);
+  static const alerteFond = Color(0xFFFBEAE9);
+}
+
+/// Champ de saisie de la DA : cadre fin, coins à 4 px, graphite au focus.
+InputDecoration proChamp({String? label, String? hint, String? suffix, Widget? prefixIcon}) => InputDecoration(
+      labelText: label,
+      hintText: hint,
+      suffixText: suffix,
+      prefixIcon: prefixIcon,
+      isDense: true,
+      filled: true,
+      fillColor: ProC.carte,
+      contentPadding: const EdgeInsets.symmetric(horizontal: 10, vertical: 11),
+      labelStyle: const TextStyle(color: ProC.gris),
+      hintStyle: const TextStyle(color: ProC.gris),
+      border: OutlineInputBorder(borderRadius: BorderRadius.circular(4), borderSide: const BorderSide(color: Color(0xFF8A8F98))),
+      enabledBorder: OutlineInputBorder(borderRadius: BorderRadius.circular(4), borderSide: const BorderSide(color: Color(0xFF8A8F98))),
+      focusedBorder: OutlineInputBorder(borderRadius: BorderRadius.circular(4), borderSide: const BorderSide(color: ProC.encre, width: 1.5)),
+    );
+
+/// En-tête d'un écran secondaire : retour, titre, sous-titre, actions.
+/// Même en-tête que « Envoyer le devis ».
+class ProEnTete extends StatelessWidget implements PreferredSizeWidget {
+  const ProEnTete({super.key, required this.titre, this.sousTitre, this.actions = const [], this.onRetour});
+
+  final String titre;
+  final String? sousTitre;
+  final List<Widget> actions;
+  final VoidCallback? onRetour;
+
+  @override
+  Size get preferredSize => const Size.fromHeight(56);
+
+  @override
+  Widget build(BuildContext context) {
+    final da = ProDa.of(context);
+    return Material(
+      color: da.card,
+      child: SafeArea(
+        bottom: false,
+        child: Container(
+          height: 56,
+          decoration: BoxDecoration(border: Border(bottom: BorderSide(color: da.line))),
+          child: Row(
+            children: [
+              IconButton(
+                onPressed: onRetour ?? () => Navigator.of(context).maybePop(),
+                tooltip: 'Retour',
+                icon: Icon(Icons.chevron_left, color: da.ink, size: 26),
+              ),
+              Expanded(
+                child: Column(
+                  mainAxisAlignment: MainAxisAlignment.center,
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(titre, maxLines: 1, overflow: TextOverflow.ellipsis, style: da.text(15, weight: FontWeight.w700)),
+                    if (sousTitre != null && sousTitre!.isNotEmpty)
+                      Text(sousTitre!, maxLines: 1, overflow: TextOverflow.ellipsis, style: da.text(12, color: da.grey)),
+                  ],
+                ),
+              ),
+              ...actions,
+              const SizedBox(width: 4),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+/// Titre de section en petites capitales grises (« ENVOI », « CLIENT »).
+class ProTitreSection extends StatelessWidget {
+  const ProTitreSection(this.texte, {super.key});
+  final String texte;
+
+  @override
+  Widget build(BuildContext context) {
+    final da = ProDa.of(context);
+    return Text(texte.toUpperCase(), style: da.text(11, weight: FontWeight.w700, color: da.grey, letterSpacing: 0.6));
+  }
+}
+
+/// Bouton secondaire : cadre graphite, fond blanc.
+class ProSecondaryButton extends StatelessWidget {
+  const ProSecondaryButton({super.key, required this.label, required this.onPressed, this.icon, this.height = 44, this.expand = false});
+
+  final String label;
+  final VoidCallback? onPressed;
+  final IconData? icon;
+  final double height;
+  final bool expand;
+
+  @override
+  Widget build(BuildContext context) {
+    final da = ProDa.of(context);
+    return Opacity(
+      opacity: onPressed == null ? 0.45 : 1,
+      child: Material(
+        color: da.card,
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(2), side: BorderSide(color: da.ink)),
+        child: InkWell(
+          onTap: onPressed,
+          borderRadius: BorderRadius.circular(2),
+          child: SizedBox(
+            height: height,
+            child: Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 16),
+              child: Row(
+                mainAxisSize: expand ? MainAxisSize.max : MainAxisSize.min,
+                mainAxisAlignment: MainAxisAlignment.center,
+                children: [
+                  if (icon != null) ...[Icon(icon, size: 18, color: da.ink), const SizedBox(width: 8)],
+                  Flexible(child: Text(label, overflow: TextOverflow.ellipsis, style: da.text(14, weight: FontWeight.w600))),
+                ],
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
 /// White card, hairline frame, 2 px graphite rule on top.
 class ProCard extends StatelessWidget {
   const ProCard({

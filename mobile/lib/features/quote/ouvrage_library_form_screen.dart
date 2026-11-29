@@ -3,9 +3,9 @@ import 'package:koji/core/message_erreur.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
-import 'package:koji/core/theme.dart';
 import 'package:koji/features/quote/model/library_ouvrage.dart';
 import 'package:koji/features/quote/repository/ouvrage_library_repository.dart';
+import 'package:koji/apps/entreprise/pro_home/pro_da.dart';
 
 class OuvrageLibraryFormScreen extends ConsumerStatefulWidget {
   final LibraryOuvrage? existing;
@@ -181,20 +181,9 @@ class _OuvrageLibraryFormScreenState
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      backgroundColor: const Color(0xFFF8F9FA),
-      appBar: AppBar(
-        backgroundColor: const Color(0xFFF8F9FA),
-        elevation: 0,
-        title: Text(
-          _isEdit
-              ? (_isSubOuvrage ? 'Modifier sous-ouvrage' : 'Modifier ouvrage')
-              : (_isSubOuvrage ? 'Nouveau sous-ouvrage' : 'Nouvel ouvrage'),
-          style: AppTheme.headingStyle(context).copyWith(fontSize: 18),
-        ),
-        leading: IconButton(
-          icon: const Icon(Icons.arrow_back, color: AppTheme.darkNavy),
-          onPressed: () => context.pop(),
-        ),
+      backgroundColor: ProC.page,
+      appBar: ProEnTete(
+        titre: _isEdit ? (_isSubOuvrage ? 'Modifier sous-ouvrage' : 'Modifier ouvrage') : (_isSubOuvrage ? 'Nouveau sous-ouvrage' : 'Nouvel ouvrage'),
       ),
       body: Form(
         key: _formKey,
@@ -206,14 +195,14 @@ class _OuvrageLibraryFormScreenState
               Container(
                 padding: const EdgeInsets.all(12),
                 decoration: BoxDecoration(
-                  color: const Color(0xFFF0F9FF),
-                  borderRadius: BorderRadius.circular(10),
-                  border: Border.all(color: const Color(0xFFBAE6FD)),
+                  color: ProC.doux,
+                  borderRadius: BorderRadius.circular(2),
+                  border: Border.all(color: ProC.trait),
                 ),
                 child: Row(
                   children: [
                     const Icon(Icons.account_tree,
-                        size: 16, color: Color(0xFF0369A1)),
+                        size: 16, color: ProC.encre),
                     const SizedBox(width: 8),
                     Expanded(
                       child: Text(
@@ -221,7 +210,7 @@ class _OuvrageLibraryFormScreenState
                         style: const TextStyle(
                             fontSize: 13,
                             fontWeight: FontWeight.w600,
-                            color: Color(0xFF0369A1)),
+                            color: ProC.encre),
                       ),
                     ),
                   ],
@@ -317,20 +306,20 @@ class _OuvrageLibraryFormScreenState
             Container(
               padding: const EdgeInsets.all(14),
               decoration: BoxDecoration(
-                color: const Color(0xFFEFF6FF),
-                borderRadius: BorderRadius.circular(10),
+                color: ProC.doux,
+                borderRadius: BorderRadius.circular(2),
                 border: Border.all(
-                    color: const Color(0xFF1D74FF).withValues(alpha: 0.25)),
+                    color: ProC.encre.withValues(alpha: 0.25)),
               ),
               child: Row(
                 children: [
                   const Icon(Icons.calculate_outlined,
-                      color: Color(0xFF1D74FF), size: 18),
+                      color: ProC.encre, size: 18),
                   const SizedBox(width: 8),
                   Text(
                     'Coût MO/u : ${_previewCoutMo.toStringAsFixed(2)} €',
                     style: const TextStyle(
-                      color: Color(0xFF1D74FF),
+                      color: ProC.encre,
                       fontWeight: FontWeight.w600,
                     ),
                   ),
@@ -371,18 +360,18 @@ class _OuvrageLibraryFormScreenState
             ElevatedButton(
               onPressed: _saving ? null : _save,
               style: ElevatedButton.styleFrom(
-                backgroundColor: AppTheme.darkNavy,
-                foregroundColor: Colors.white,
+                backgroundColor: ProC.jaune,
+                foregroundColor: ProC.encre,
                 minimumSize: const Size(double.infinity, 54),
                 shape: RoundedRectangleBorder(
-                    borderRadius: BorderRadius.circular(12)),
+                    borderRadius: BorderRadius.circular(2)),
               ),
               child: _saving
                   ? const SizedBox(
                       width: 22,
                       height: 22,
                       child: CircularProgressIndicator(
-                          strokeWidth: 2, color: Colors.white),
+                          strokeWidth: 2, color: ProC.encre),
                     )
                   : Text(
                       _isEdit ? 'Enregistrer' : 'Créer l\'ouvrage',
@@ -405,7 +394,7 @@ class _OuvrageLibraryFormScreenState
           text,
           style: const TextStyle(
               fontSize: 13,
-              color: Color(0xFF374151),
+              color: ProC.encre,
               fontWeight: FontWeight.w600),
         ),
       );
@@ -435,7 +424,7 @@ class _OuvrageLibraryFormScreenState
                 '↩ Choisir dans la liste',
                 style: TextStyle(
                   fontSize: 12,
-                  color: AppTheme.darkNavy,
+                  color: ProC.encre,
                   fontWeight: FontWeight.w600,
                 ),
               ),
@@ -450,17 +439,17 @@ class _OuvrageLibraryFormScreenState
       padding: const EdgeInsets.symmetric(horizontal: 12),
       decoration: BoxDecoration(
         color: Colors.white,
-        border: Border.all(color: const Color(0xFFE5E7EB)),
-        borderRadius: BorderRadius.circular(10),
+        border: Border.all(color: ProC.trait),
+        borderRadius: BorderRadius.circular(2),
       ),
       child: DropdownButtonHideUnderline(
         child: DropdownButton<String>(
           value: value,
           isExpanded: true,
           hint: Text(hint,
-              style: const TextStyle(color: Color(0xFF9CA3AF), fontSize: 14)),
+              style: const TextStyle(color: ProC.gris, fontSize: 14)),
           icon: const Icon(Icons.keyboard_arrow_down,
-              color: Color(0xFF6B7280)),
+              color: ProC.gris),
           items: [
             ...options.map(
               (o) => DropdownMenuItem(value: o, child: Text(o)),
@@ -469,7 +458,7 @@ class _OuvrageLibraryFormScreenState
               value: '__custom__',
               child: Text('Autre…',
                   style: TextStyle(
-                      fontStyle: FontStyle.italic, color: AppTheme.darkNavy)),
+                      fontStyle: FontStyle.italic, color: ProC.encre)),
             ),
           ],
           onChanged: (v) {
@@ -509,22 +498,22 @@ class _OuvrageLibraryFormScreenState
       validator: validator,
       decoration: InputDecoration(
         hintText: hint,
-        hintStyle: const TextStyle(color: Color(0xFF9CA3AF), fontSize: 14),
+        hintStyle: const TextStyle(color: ProC.gris, fontSize: 14),
         filled: true,
         fillColor: Colors.white,
         contentPadding:
             const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
         border: OutlineInputBorder(
-          borderRadius: BorderRadius.circular(10),
-          borderSide: const BorderSide(color: Color(0xFFE5E7EB)),
+          borderRadius: BorderRadius.circular(2),
+          borderSide: const BorderSide(color: ProC.trait),
         ),
         enabledBorder: OutlineInputBorder(
-          borderRadius: BorderRadius.circular(10),
-          borderSide: const BorderSide(color: Color(0xFFE5E7EB)),
+          borderRadius: BorderRadius.circular(2),
+          borderSide: const BorderSide(color: ProC.trait),
         ),
         focusedBorder: OutlineInputBorder(
-          borderRadius: BorderRadius.circular(10),
-          borderSide: const BorderSide(color: AppTheme.darkNavy),
+          borderRadius: BorderRadius.circular(2),
+          borderSide: const BorderSide(color: ProC.encre),
         ),
       ),
     );

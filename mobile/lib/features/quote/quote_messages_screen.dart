@@ -14,6 +14,7 @@ import 'package:koji/features/auth/repository/user_repository.dart';
 import 'package:koji/features/moderation/moderation.dart';
 import 'package:koji/features/quote/providers/quote_message_provider.dart';
 import 'package:koji/features/quote/repositories/quote_message_repository.dart';
+import 'package:koji/apps/entreprise/pro_home/pro_da.dart';
 
 /// Per-devis discussion between the entreprise (this app) and the client (who
 /// uses the signature web app). Reads and writes the shared `quote_messages`
@@ -34,8 +35,8 @@ class QuoteMessagesScreen extends ConsumerStatefulWidget {
 }
 
 class _QuoteMessagesScreenState extends ConsumerState<QuoteMessagesScreen> {
-  static const _navy = Color(0xFF0F172A);
-  static const _gold = Color(0xFFA18B73);
+  static const _navy = ProC.encre;
+  static const _gold = ProC.gris;
 
   final _textController = TextEditingController();
   final _scrollController = ScrollController();
@@ -147,7 +148,7 @@ class _QuoteMessagesScreenState extends ConsumerState<QuoteMessagesScreen> {
   void _showError(String message) {
     if (!mounted) return;
     ScaffoldMessenger.of(context).showSnackBar(
-      SnackBar(content: Text(message), backgroundColor: Colors.red),
+      SnackBar(content: Text(message), backgroundColor: ProC.alerte),
     );
   }
 
@@ -211,7 +212,7 @@ class _QuoteMessagesScreenState extends ConsumerState<QuoteMessagesScreen> {
         moderationProvider.select((s) => s.blockedQuotes.contains(widget.quoteId)));
 
     return Scaffold(
-      backgroundColor: const Color(0xFFF5F0EB),
+      backgroundColor: ProC.page,
       body: SafeArea(
         child: Column(
           children: [
@@ -253,7 +254,7 @@ class _QuoteMessagesScreenState extends ConsumerState<QuoteMessagesScreen> {
   Widget _buildBlockedBanner() {
     return Container(
       width: double.infinity,
-      color: const Color(0xFFFFF7ED),
+      color: ProC.doux,
       padding: const EdgeInsets.fromLTRB(16, 10, 8, 10),
       child: Row(
         children: [
@@ -279,8 +280,11 @@ class _QuoteMessagesScreenState extends ConsumerState<QuoteMessagesScreen> {
         ? widget.clientName!.trim()
         : 'Discussion';
     return Container(
-      color: const Color(0xFFF5F0EB),
-      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 12),
+      decoration: const BoxDecoration(
+        color: ProC.carte,
+        border: Border(bottom: BorderSide(color: ProC.trait)),
+      ),
+      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
       child: Row(
         children: [
           GestureDetector(
@@ -304,7 +308,7 @@ class _QuoteMessagesScreenState extends ConsumerState<QuoteMessagesScreen> {
                 ),
                 const Text(
                   'Messagerie du devis',
-                  style: TextStyle(fontSize: 12, color: Color(0xFF64748B)),
+                  style: TextStyle(fontSize: 12, color: ProC.gris),
                 ),
               ],
             ),
@@ -348,7 +352,7 @@ class _QuoteMessagesScreenState extends ConsumerState<QuoteMessagesScreen> {
               width: 64,
               height: 64,
               decoration: const BoxDecoration(
-                color: Color(0xFFFFF7ED),
+                color: ProC.doux,
                 shape: BoxShape.circle,
               ),
               child: const Icon(Icons.forum_outlined, color: _gold, size: 30),
@@ -366,7 +370,7 @@ class _QuoteMessagesScreenState extends ConsumerState<QuoteMessagesScreen> {
             const Text(
               'Démarrez la conversation avec votre client.',
               textAlign: TextAlign.center,
-              style: TextStyle(fontSize: 13, color: Color(0xFF64748B)),
+              style: TextStyle(fontSize: 13, color: ProC.gris),
             ),
           ],
         ),
@@ -407,7 +411,7 @@ class _QuoteMessagesScreenState extends ConsumerState<QuoteMessagesScreen> {
             style: const TextStyle(
               fontSize: 11,
               fontWeight: FontWeight.w600,
-              color: Color(0xFF64748B),
+              color: ProC.gris,
             ),
           ),
           const SizedBox(height: 4),
@@ -419,18 +423,12 @@ class _QuoteMessagesScreenState extends ConsumerState<QuoteMessagesScreen> {
             decoration: BoxDecoration(
               color: bubbleColor,
               borderRadius: BorderRadius.only(
-                topLeft: const Radius.circular(16),
-                topRight: const Radius.circular(16),
+                topLeft: const Radius.circular(2),
+                topRight: const Radius.circular(2),
                 bottomLeft: Radius.circular(mine ? 16 : 4),
                 bottomRight: Radius.circular(mine ? 4 : 16),
               ),
-              boxShadow: [
-                BoxShadow(
-                  color: Colors.black.withValues(alpha: 0.04),
-                  blurRadius: 6,
-                  offset: const Offset(0, 2),
-                ),
-              ],
+              
             ),
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
@@ -448,7 +446,7 @@ class _QuoteMessagesScreenState extends ConsumerState<QuoteMessagesScreen> {
             const SizedBox(height: 4),
             Text(
               _formatDate(createdAt),
-              style: const TextStyle(fontSize: 10, color: Color(0xFF94A3B8)),
+              style: const TextStyle(fontSize: 10, color: ProC.gris),
             ),
           ],
         ],
@@ -468,7 +466,7 @@ class _QuoteMessagesScreenState extends ConsumerState<QuoteMessagesScreen> {
         child: GestureDetector(
           onTap: () => _openUrl(signedUrl),
           child: ClipRRect(
-            borderRadius: BorderRadius.circular(10),
+            borderRadius: BorderRadius.circular(2),
             child: Image.network(
               signedUrl,
               width: 180,
@@ -496,7 +494,7 @@ class _QuoteMessagesScreenState extends ConsumerState<QuoteMessagesScreen> {
       padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
       decoration: BoxDecoration(
         color: (mine ? Colors.white : _navy).withValues(alpha: 0.08),
-        borderRadius: BorderRadius.circular(8),
+        borderRadius: BorderRadius.circular(2),
       ),
       child: Row(
         mainAxisSize: MainAxisSize.min,
@@ -521,13 +519,7 @@ class _QuoteMessagesScreenState extends ConsumerState<QuoteMessagesScreen> {
       padding: const EdgeInsets.fromLTRB(12, 8, 12, 12),
       decoration: BoxDecoration(
         color: Theme.of(context).colorScheme.surface,
-        boxShadow: [
-          BoxShadow(
-            color: Colors.black.withValues(alpha: 0.05),
-            blurRadius: 8,
-            offset: const Offset(0, -2),
-          ),
-        ],
+        
       ),
       child: Column(
         mainAxisSize: MainAxisSize.min,
@@ -548,8 +540,8 @@ class _QuoteMessagesScreenState extends ConsumerState<QuoteMessagesScreen> {
                     padding:
                         const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
                     decoration: BoxDecoration(
-                      color: const Color(0xFFF1F5F9),
-                      borderRadius: BorderRadius.circular(8),
+                      color: ProC.doux,
+                      borderRadius: BorderRadius.circular(2),
                     ),
                     child: Row(
                       mainAxisSize: MainAxisSize.min,
@@ -571,7 +563,7 @@ class _QuoteMessagesScreenState extends ConsumerState<QuoteMessagesScreen> {
                           onTap: () =>
                               setState(() => _pendingFiles.removeAt(i)),
                           child: const Icon(Icons.close,
-                              size: 16, color: Color(0xFF64748B)),
+                              size: 16, color: ProC.gris),
                         ),
                       ],
                     ),
@@ -602,11 +594,11 @@ class _QuoteMessagesScreenState extends ConsumerState<QuoteMessagesScreen> {
                   decoration: InputDecoration(
                     hintText: 'Écrire un message...',
                     filled: true,
-                    fillColor: const Color(0xFFF1F5F9),
+                    fillColor: ProC.doux,
                     contentPadding: const EdgeInsets.symmetric(
                         horizontal: 14, vertical: 10),
                     border: OutlineInputBorder(
-                      borderRadius: BorderRadius.circular(24),
+                      borderRadius: BorderRadius.circular(2),
                       borderSide: BorderSide.none,
                     ),
                   ),

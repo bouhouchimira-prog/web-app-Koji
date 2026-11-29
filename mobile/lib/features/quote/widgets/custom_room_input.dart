@@ -1,5 +1,5 @@
 import 'package:flutter/material.dart';
-import 'package:koji/core/theme.dart';
+import 'package:koji/apps/entreprise/pro_home/pro_da.dart';
 
 class CustomRoomInput extends StatefulWidget {
   final TextEditingController controller;
@@ -44,27 +44,21 @@ class _CustomRoomInputState extends State<CustomRoomInput> {
       padding: const EdgeInsets.all(20),
       decoration: BoxDecoration(
         color: Theme.of(context).colorScheme.surface,
-        borderRadius: BorderRadius.circular(16),
-        boxShadow: [
-          BoxShadow(
-            color: Theme.of(context).colorScheme.onSurface.withValues(alpha: 0.04),
-            blurRadius: 16,
-            offset: const Offset(0, 4),
-          ),
-        ],
+        borderRadius: BorderRadius.circular(2),
+        
       ),
       child: Column(
         children: [
           const Row(
             children: [
-              Icon(Icons.input, size: 20, color: AppTheme.darkNavy),
+              Icon(Icons.input, size: 20, color: ProC.encre),
               SizedBox(width: 12),
               Text(
                 "Ajouter une pièce",
                 style: TextStyle(
                   fontWeight: FontWeight.w600,
                   fontSize: 16,
-                  color: AppTheme.darkNavy,
+                  color: ProC.encre,
                 ),
               )
             ],
@@ -78,22 +72,22 @@ class _CustomRoomInputState extends State<CustomRoomInput> {
                   decoration: InputDecoration(
                     hintText: 'Ex: Buanderie, Garage...',
                     hintStyle: const TextStyle(
-                      color: Color(0xFF9CA3AF),
+                      color: ProC.gris,
                       fontSize: 14,
                     ),
                     contentPadding: const EdgeInsets.symmetric(
                         horizontal: 16, vertical: 12),
                     border: OutlineInputBorder(
-                      borderRadius: BorderRadius.circular(12),
-                      borderSide: const BorderSide(color: Color(0xFFD1D5DB)),
+                      borderRadius: BorderRadius.circular(2),
+                      borderSide: const BorderSide(color: ProC.trait),
                     ),
                     enabledBorder: OutlineInputBorder(
-                      borderRadius: BorderRadius.circular(12),
-                      borderSide: const BorderSide(color: Color(0xFFD1D5DB)),
+                      borderRadius: BorderRadius.circular(2),
+                      borderSide: const BorderSide(color: ProC.trait),
                     ),
                     focusedBorder: OutlineInputBorder(
-                      borderRadius: BorderRadius.circular(12),
-                      borderSide: const BorderSide(color: AppTheme.darkNavy),
+                      borderRadius: BorderRadius.circular(2),
+                      borderSide: const BorderSide(color: ProC.encre),
                     ),
                   ),
                 ),
@@ -103,16 +97,16 @@ class _CustomRoomInputState extends State<CustomRoomInput> {
                 duration: const Duration(milliseconds: 200),
                 decoration: BoxDecoration(
                   color: _hasText
-                      ? AppTheme.darkNavy
-                      : const Color(0xFFE5E7EB),
-                  borderRadius: BorderRadius.circular(8),
+                      ? ProC.encre
+                      : ProC.trait,
+                  borderRadius: BorderRadius.circular(2),
                 ),
                 child: IconButton(
                   icon: Icon(
                     Icons.add,
                     color: _hasText
                         ? Theme.of(context).colorScheme.surface
-                        : const Color(0xFF6B7280),
+                        : ProC.gris,
                   ),
                   onPressed: _hasText ? widget.onAdd : null,
                 ),

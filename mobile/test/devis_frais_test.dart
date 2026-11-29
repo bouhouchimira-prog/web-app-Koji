@@ -1,3 +1,4 @@
+import 'dart:convert';
 import 'dart:io';
 
 import 'package:flutter/material.dart';
@@ -8,6 +9,7 @@ import 'package:koji/apps/entreprise/devis/devis_guide.dart';
 import 'package:koji/apps/entreprise/devis/pro_devis_guide_view.dart';
 import 'package:koji/features/bibliotheque/bibliotheque_logic.dart';
 import 'package:koji/features/quote/model/devis_line.dart';
+import 'package:koji/features/quote/model/frais_calcul.dart';
 import 'package:koji/features/quote/services/devis_pdf_service.dart';
 
 // Retours du build 64, sprint 3 : cohérence des devis. Les frais visibles et
@@ -30,11 +32,14 @@ DevisGuideDonnees _devis() => DevisGuideDonnees(
     );
 
 List<FraisDevis> _frais(double coord, double aleas, double decennale) => [
-      FraisDevis(id: 'coord', label: 'Coordination de chantier', pct: coord, montant: 195 * coord / 100, pctParDefaut: 10),
-      FraisDevis(id: 'aleas', label: 'Provision aléas de chantier', pct: aleas, montant: 195 * aleas / 100, pctParDefaut: 5),
-      FraisDevis(id: 'decennale', label: 'Assurance décennale', pct: decennale, montant: 195 * decennale / 100, pctParDefaut: 8),
+      FraisDevis(id: 'coord', titre: 'Coordination de chantier 10 %', montant: 195 * coord / 100, actif: coord > 0),
+      FraisDevis(id: 'aleas', titre: 'Provision aléas de chantier 5 %', montant: 195 * aleas / 100, actif: aleas > 0),
+      FraisDevis(id: 'decennale', titre: 'Assurance décennale 8 %', montant: 195 * decennale / 100, actif: decennale > 0),
     ];
 
+// Cas rejoués aussi par le site (tests/unit/devis-app-frais.test.js).
+final List<Map<String, dynamic>> _cas = (jsonDecode(File('../tests/fixtures/majorations-cas.json').readAsStringSync()) as List)
+    .cast<Map<String, dynamic>>();
 
 Future<void> _chargerDmSans() async {
   final loader = FontLoader('DMSans');
@@ -47,22 +52,84 @@ Future<void> _chargerDmSans() async {
 void main() {
   setUpAll(_chargerDmSans);
 
-  test('frais du compte : ceux réglés dans « Mes prix », comme sur le site', () {
-    expect(fraisDuCompte(null), isNull, reason: "rien de réglé : l'app garde ses taux");
-    expect(fraisDuCompte('x'), isNull);
-    // Aléas seulement, facturés au client ; déplacement au forfait (non repris).
-    final f = fraisDuCompte([
+  // Décisions D-5 et D-7 (28 nov.) : les règles du site, dans l'app.
+  for (final cas in _cas) {
+    test('même calcul que le site : ${cas['nom']}', () {
+      final liste = majorationsDuRecap({'surcharges': cas['majorations']})!;
+      final calcul = calculerMajorations((cas['itemsHt'] as num).toDouble(), liste);
+      expect([for (final l in calcul.lignes) l.montant], [for (final m in cas['montants'] as List) (m as num).toDouble()]);
+      expect(calcul.totalHt, (cas['totalHt'] as num).toDouble());
+    });
+  }
+
+  test('frais du compte : la liste de « Mes prix », comme sur le site', () {
+    expect(majorationsDuCompte(null), isNull, reason: 'rien de réglé');
+    expect(majorationsDuCompte('x'), isNull);
+    final liste = majorationsDuCompte([
       {'id': 'sc-alea', 'label': 'Provision aléas de chantier', 'percent': 5, 'mode': 'client'},
-      {'id': 'sc-dep', 'label': 'Déplacement', 'kind': 'fixe', 'montant': 40, 'mode': 'client'},
+      {'id': 'sc-dep', 'label': 'Déplacement', 'kind': 'fixe', 'montant': 40, 'mode': 'internal'},
+      {'label': 'Assurance décennale', 'percent': '7,5', 'mode': '?', 'cumulative': true},
+      {'id': 'vide', 'label': ' '},
     ])!;
-    expect((f.coord, f.aleas, f.decennale), (0, 5, 0));
-    // Un frais non facturé au client ne s'ajoute pas au devis.
-    final g = fraisDuCompte([
-      {'id': 'sc-coord', 'label': 'Coordination de chantier', 'percent': 10, 'mode': 'excluded'},
-      {'id': 'x1', 'label': 'Assurance décennale', 'percent': 7.5, 'mode': 'internal'},
-    ])!;
-    expect((g.coord, g.aleas, g.decennale), (0, 0, 7.5));
-    expect(fraisDuCompte(const [])!.coord, 0);
+    expect(liste, const [
+      Majoration(id: 'sc-alea', label: 'Provision aléas de chantier', percent: 5, mode: 'client'),
+      Majoration(id: 'sc-dep', label: 'Déplacement', kind: 'fixe', montant: 40, mode: 'internal'),
+      Majoration(id: 'sc-compte-2', label: 'Assurance décennale', percent: 7.5, base: baseCumul),
+    ]);
+    expect(liste[1].enJson(), {'id': 'sc-dep', 'label': 'Déplacement', 'percent': 0, 'mode': 'internal', 'calculationBase': 'total_lots', 'kind': 'fixe', 'montant': 40.0});
+    expect(majorationsDuCompte(const []), isEmpty);
+  });
+
+  test('devis neuf sans réglage : frais proposés, aucun compté (D-7)', () {
+    expect(majorationsProposees.any((m) => m.comptee), isFalse);
+    expect(calculerMajorations(195, majorationsProposees).totalHt, 195);
+  });
+
+  test('devis enregistré : liste complète, ou trois anciens pourcentages sur les lignes', () {
+    expect(majorationsDuRecap(null), isNull);
+    expect(majorationsDuRecap({'tvaRate': 10}), isNull, reason: 'le recap ne dit rien des frais');
+    final ancien = majorationsDuRecap({'coordPct': 10, 'aleasPct': 0, 'decennalePct': 8})!;
+    expect([for (final m in ancien) (m.id, m.percent, m.mode, m.base)], [('sc-coord', 10.0, 'client', baseLignes), ('sc-assur', 8.0, 'client', baseLignes)]);
+    expect(calculerMajorations(195, majorationsDuRecap({'coordPct': 10, 'aleasPct': 5, 'decennalePct': 8})!).totalHt, 239.85);
+
+    final liste = [
+      const Majoration(id: 'sc-coord', label: 'Coordination de chantier', percent: 10, mode: 'internal'),
+      const Majoration(id: 'sc-dep', label: 'Déplacement', kind: 'fixe', montant: 40, mode: 'client'),
+      const Majoration(id: 'sc-assur', label: 'Assurance décennale', percent: 8, mode: 'excluded', base: baseCumul),
+    ];
+    expect(majorationsDuRecap({'surcharges': [for (final m in liste) m.enJson()]}), liste, reason: 'aller-retour sans perte');
+    expect(anciensPourcentages(liste), {'coordPct': 10.0, 'aleasPct': 0.0, 'decennalePct': 0.0});
+    final calcul = calculerMajorations(100, liste);
+    expect(majorationsPourPdf(calcul.lignes), [
+      {'label': 'Déplacement', 'montant': 40.0}
+    ], reason: 'un frais caché ou non compté ne paraît pas sur le PDF');
+    expect(calcul.totalHt, 150, reason: 'le frais caché compte quand même');
+  });
+
+  test('« Mes prix » : lecture et enregistrement comme le site', () {
+    final vide = lireMesPrix(null);
+    expect(vide.reglages.values.any((r) => r.coche), isFalse, reason: 'rien de coché par défaut (D-7)');
+    expect(vide.reglages['sc-assur']!.cumul, isTrue);
+    expect(vide.afficher, isTrue);
+
+    final lu = lireMesPrix([
+      {'id': 'sc-coord', 'label': 'Coordination', 'percent': 7, 'mode': 'internal'},
+      {'id': 'sc-assur', 'label': 'Assurance décennale', 'percent': 6, 'mode': 'internal', 'calculationBase': 'total_lots'},
+      {'id': 'x', 'label': 'Nettoyage', 'percent': 2, 'mode': 'client'},
+    ]);
+    expect(lu.reglages['sc-coord'], (coche: true, valeur: 7.0, cumul: false, label: 'Coordination'));
+    expect(lu.reglages['sc-assur']!.cumul, isFalse);
+    expect(lu.reglages['sc-dep']!.coche, isFalse);
+    expect(lu.afficher, isTrue, reason: 'un frais montré au client');
+    expect([for (final a in lu.autres) a.id], ['x']);
+
+    final reglages = Map.of(lu.reglages)..['sc-dep'] = (coche: true, valeur: 35.0, cumul: false, label: 'Déplacement');
+    final ecrit = ecrireMesPrix(reglages, afficher: false, autres: lu.autres);
+    expect([for (final m in ecrit) m.id], ['sc-coord', 'sc-alea', 'sc-dep', 'sc-min', 'sc-assur', 'x'], reason: 'décennale après les autres frais de « Mes prix »');
+    expect([for (final m in ecrit) m.mode], ['internal', 'excluded', 'internal', 'excluded', 'internal', 'internal']);
+    expect(ecrit[0].label, 'Coordination', reason: "le nom choisi par l'entreprise est gardé");
+    expect(ecrit[2].enJson(), {'id': 'sc-dep', 'label': 'Déplacement', 'percent': 0, 'mode': 'internal', 'calculationBase': 'total_lots', 'kind': 'fixe', 'montant': 35.0});
+    expect(ecrit[4].base, baseLignes);
   });
 
   test('libellés des frais et montants à la française', () {
@@ -70,7 +137,9 @@ void main() {
     expect(coord.titre, 'Coordination de chantier 10 %');
     expect(coord.actif, isTrue);
     expect(aleas.actif, isFalse);
-    expect(aleas.titre, 'Provision aléas de chantier 5 %', reason: 'retiré : le taux qui serait remis');
+    expect(libelleMajoration(const Majoration(id: 'a', label: 'Aléas', percent: 5.5)), 'Aléas 5,5 %');
+    expect(libelleMajoration(const Majoration(id: 'd', label: 'Déplacement', kind: 'fixe', montant: 40)), 'Déplacement');
+    expect(libelleMajoration(const Majoration(id: 'm', label: 'Intervention minimum', kind: 'minimum', montant: 150)), 'Intervention minimum (complément)');
     expect(pourcent(5.5), '5,5 %');
     expect(montantPdf(1866.22), '1 866,22 €');
     expect(montantPdf(239.85), '239,85 €');
@@ -153,8 +222,8 @@ void main() {
     await tester.tap(find.text('Retirer').first);
     await tester.pumpAndSettle();
     expect(demandes, [('coord', false)]);
-    expect(find.text('Remettre'), findsOneWidget);
-    expect(find.text('retiré'), findsOneWidget);
+    expect(find.text('Ajouter'), findsOneWidget);
+    expect(find.text('non compté'), findsOneWidget);
     expect(find.text('Retirer'), findsNWidgets(2));
   });
 }

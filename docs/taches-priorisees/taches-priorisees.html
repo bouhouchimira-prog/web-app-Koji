@@ -153,15 +153,72 @@ h2 { font-family: var(--titre); font-weight: 700; font-size: 1.5rem; line-height
   html { scroll-behavior: smooth; }
 }
 
+/* Backlog en tête (27 nov., demande d'Amira) : un tableau par niveau, construit
+   à partir des fiches ci-dessous et des cases « Fait ». */
+.bl-stats { display: grid; grid-template-columns: repeat(auto-fit, minmax(9rem, 1fr)); gap: 1px; background: var(--line); border-top: 2px solid var(--ink); }
+.bl-stat { background: var(--bg); padding: .75rem .9rem .75rem 0; }
+.bl-stat + .bl-stat { padding-left: .9rem; }
+.bl-stat b { display: block; font-size: 1.75rem; line-height: 1.1; font-variant-numeric: tabular-nums; }
+.bl-stat span { color: var(--muted); font-size: .875rem; }
+.bl-filtres { display: flex; flex-wrap: wrap; gap: .5rem; align-items: center; }
+.bl-filtres .lib { font-size: .75rem; letter-spacing: .08em; text-transform: uppercase; color: var(--muted); font-weight: 700; margin-right: .25rem; }
+.bl-filtres button { font: inherit; font-size: .875rem; font-weight: 500; padding: .35rem .75rem; border: 1px solid var(--line); border-radius: 6px; background: var(--surface); color: var(--ink); cursor: pointer; }
+.bl-filtres button[aria-pressed="true"] { background: var(--ink); color: var(--bg); border-color: var(--ink); font-weight: 700; }
+.bl-tete { display: flex; flex-wrap: wrap; gap: .25rem 1rem; align-items: baseline; justify-content: space-between; margin-top: 1rem; }
+.bl-tete h3 { font-size: 1.05rem; font-weight: 700; display: flex; align-items: center; gap: .5rem; }
+.bl-tete span { color: var(--muted); font-size: .875rem; }
+.bl-table { width: 100%; min-width: 46rem; border-collapse: collapse; font-size: .9rem; background: var(--surface); border: 1px solid var(--line); }
+.bl-table th { text-align: left; font-size: .6875rem; letter-spacing: .07em; text-transform: uppercase; color: var(--muted); font-weight: 700; padding: .55rem .65rem; border-bottom: 1px solid var(--line); white-space: nowrap; }
+.bl-table td { padding: .55rem .65rem; border-bottom: 1px solid var(--line); vertical-align: top; }
+.bl-table tr:last-child td { border-bottom: 0; }
+.bl-table td.cle a { font-weight: 700; font-variant-numeric: tabular-nums; text-decoration: none; white-space: nowrap; }
+.bl-table td.cle a:hover { text-decoration: underline; }
+.bl-table td.titre { min-width: 16rem; }
+.bl-table tr.faite td.titre { text-decoration: line-through; color: var(--muted); }
+.bl-table .role { display: inline-block; font-size: .75rem; padding: .05rem .4rem; border: 1px solid var(--line); border-radius: 4px; margin: 0 .2rem .2rem 0; white-space: nowrap; }
+.bl-table .niv-mot { font-size: .8125rem; font-weight: 700; white-space: nowrap; }
+.statut { display: inline-block; font-size: .75rem; font-weight: 700; padding: .2rem .5rem; border-radius: 999px; white-space: nowrap; }
+.statut.faite { background: var(--ok-bg); color: var(--ok); }
+.statut.prete { background: var(--p1-bg); color: var(--p1); }
+.statut.attente { background: var(--p3-bg); color: var(--p3); }
+.bl-legende { font-size: .875rem; color: var(--muted); }
+.bl-legende b { color: var(--ink); }
 </style>
 
 <div class="page">
 <header class="entete">
   <p class="sur">Koji et Koji Pro · liste établie le 20 novembre 2026, mise à jour le 27 novembre</p>
   <h1>Tâches priorisées</h1>
-  <p class="chapo">Tout ce qui reste à faire après la refonte, classé de la tâche la plus urgente à la moins prioritaire. 52 tâches, quatre niveaux de priorité. Les points de décision détaillés restent dans le document des points à valider.</p>
+  <p class="chapo">Tout ce qui reste à faire après la refonte, classé de la tâche la plus urgente à la moins prioritaire. 53 tâches, quatre niveaux de priorité. Les points de décision détaillés restent dans le document des points à valider.</p>
   <p class="etat" id="etat-db" role="status" hidden></p>
 </header>
+
+<section class="bloc" id="backlog" aria-labelledby="t-backlog">
+  <h2 id="t-backlog">Backlog</h2>
+  <p class="petit">Toutes les tâches en un coup d'œil, par niveau de priorité. Cliquer sur une clé ouvre sa fiche plus bas. Le tableau suit les cases « Fait » des fiches.</p>
+  <div class="bl-stats">
+    <div class="bl-stat"><b id="bl-total">–</b><span>tâches</span></div>
+    <div class="bl-stat"><b id="bl-prete">–</b><span>prêtes à faire maintenant</span></div>
+    <div class="bl-stat"><b id="bl-attente">–</b><span>en attente d'une autre tâche</span></div>
+    <div class="bl-stat"><b id="bl-faite">–</b><span>faites</span></div>
+  </div>
+  <p class="bl-legende"><b>Prête</b> : rien ne la bloque, elle peut commencer. <b>En attente</b> : elle dépend d'une tâche qui n'est pas encore faite. <b>Faite</b> : cochée dans sa fiche.</p>
+  <div class="bl-filtres" role="group" aria-label="Filtrer par statut">
+    <span class="lib">Statut</span>
+    <button type="button" data-statut="tous" aria-pressed="true">Toutes</button>
+    <button type="button" data-statut="prete" aria-pressed="false">Prêtes</button>
+    <button type="button" data-statut="attente" aria-pressed="false">En attente</button>
+    <button type="button" data-statut="faite" aria-pressed="false">Faites</button>
+  </div>
+  <div class="bl-filtres" role="group" aria-label="Filtrer par rôle">
+    <span class="lib">Qui</span>
+    <button type="button" data-role="tous" aria-pressed="true">Tous les rôles</button>
+    <button type="button" data-role="Direction" aria-pressed="false">Direction</button>
+    <button type="button" data-role="Responsable technique" aria-pressed="false">Responsable technique</button>
+    <button type="button" data-role="Développement" aria-pressed="false">Développement</button>
+  </div>
+  <div id="bl-tables"></div>
+</section>
 
 <section class="bloc" aria-labelledby="t-mode">
   <h2 id="t-mode">Comment se servir de cette liste</h2>
@@ -178,7 +235,7 @@ h2 { font-family: var(--titre); font-weight: 700; font-size: 1.5rem; line-height
     <tbody>
 <tr><td><a class="prio p0" href="#P0">P0</a></td><th scope="row">Critique</th><td>Échéance légale ou sécurité.</td><td>À traiter tout de suite.</td><td class="nb">5</td></tr>
 <tr><td><a class="prio p1" href="#P1">P1</a></td><th scope="row">Important</th><td>Nécessaire pour livrer aux utilisateurs.</td><td>Sprint en cours.</td><td class="nb">21</td></tr>
-<tr><td><a class="prio p2" href="#P2">P2</a></td><th scope="row">À planifier</th><td>Solidité et qualité du service.</td><td>Sprint suivant.</td><td class="nb">14</td></tr>
+<tr><td><a class="prio p2" href="#P2">P2</a></td><th scope="row">À planifier</th><td>Solidité et qualité du service.</td><td>Sprint suivant.</td><td class="nb">15</td></tr>
 <tr><td><a class="prio p3" href="#P3">P3</a></td><th scope="row">Plus tard</th><td>Confort, contenu, évolutions.</td><td>Quand le reste est fait.</td><td class="nb">12</td></tr>
     </tbody>
   </table>
@@ -225,13 +282,13 @@ h2 { font-family: var(--titre); font-weight: 700; font-size: 1.5rem; line-height
     <span class="prio p0">P0</span>
     <label class="coche" hidden><input type="checkbox" id="fait-T-01" data-fait="T-01"><span>Fait</span></label>
   </header>
-  <p class="desc">Du 17 novembre vers 17 h 30 au 18 novembre vers 12 h 20, les pages du back-office pouvaient être lues sans connexion par une requête fabriquée. La lecture seule était possible : noms, e-mails et téléphones de particuliers, identité des entreprises, listes de devis et de demandes, conversations. C'est corrigé depuis le 18 novembre. Il reste à décider, avec un conseil juridique, s'il faut inscrire l'incident au registre des violations de données et le notifier à la CNIL.</p>
+  <p class="desc">Du 17 novembre vers 17 h 30 au 18 novembre vers 12 h 20, les pages du back-office pouvaient être lues sans connexion par une requête fabriquée. La lecture seule était possible : noms, e-mails et téléphones de particuliers, identité des entreprises, listes de devis et de demandes, conversations. C'est corrigé depuis le 18 novembre. Mise à jour du 27 novembre : le même défaut était aussi en ligne sur l'ancienne copie du back-office (koji-admin-three.vercel.app) du 17 au 27 novembre ; on ne sait pas encore si elle avait accès aux données. Le dossier complet est prêt : note pour la Direction, fiche du registre et brouillon de déclaration à la CNIL (<a href="https://claude.ai/artifact/D5UzP93kukR5N52LbEX9X5">dossier RGPD de l'incident</a>). Mise à jour du 28 novembre : l'option A (déclarer à la CNIL) est retenue. Il reste, dans l'ordre : (1) Direction : confirmer l'option A par écrit et daté ; (2) Responsable technique : demander au titulaire de l'ancien compte Vercel si ce projet avait la clé d'accès complet à la base ; (3) Responsable technique : remplir la déclaration en ligne sur le site de la CNIL avec les textes de la partie 3 du dossier, la Direction étant indiquée comme déclarant ; (4) Direction : relire et valider l'envoi, garder l'accusé de réception ; (5) Direction : inscrire la fiche de la partie 2 au registre avec la date et le numéro de déclaration ; (6) Responsable technique : envoyer un complément à la CNIL quand la réponse sur l'ancienne copie est connue.</p>
   <dl class="fiche">
     <div><dt>Qui</dt><dd>Direction d'ABL Expert Renov, responsable de traitement, avec la responsable technique.</dd></div>
-    <div><dt>Urgence</dt><dd><span class="niv niv4"><span class="points" aria-hidden="true"><i class="plein"></i><i class="plein"></i><i class="plein"></i><i class="plein"></i></span><b>Très haute</b></span> <span class="note">Le délai de 72 heures se termine le 21 novembre vers 12 h.</span></dd></div>
+    <div><dt>Urgence</dt><dd><span class="niv niv4"><span class="points" aria-hidden="true"><i class="plein"></i><i class="plein"></i><i class="plein"></i><i class="plein"></i></span><b>Très haute</b></span> <span class="note">Le délai de 72 heures est passé depuis le 21 novembre : une déclaration tardive reste possible, avec les motifs du retard.</span></dd></div>
     <div><dt>Importance</dt><dd><span class="niv niv4"><span class="points" aria-hidden="true"><i class="plein"></i><i class="plein"></i><i class="plein"></i><i class="plein"></i></span><b>Très haute</b></span> <span class="note">Obligation légale (RGPD).</span></dd></div>
     <div><dt>Dépend de</dt><dd><span class="rien">Rien, peut commencer tout de suite.</span></dd></div>
-    <div class="resultat"><dt>Résultat attendu</dt><dd>Une décision écrite et datée. L'incident est inscrit au registre. La notification à la CNIL est envoyée si elle est décidée.</dd></div>
+    <div class="resultat"><dt>Résultat attendu</dt><dd>L'option A confirmée par écrit et datée par la Direction. La déclaration est envoyée à la CNIL et son accusé de réception est gardé. L'incident est inscrit au registre avec le numéro de déclaration.</dd></div>
   </dl>
 </article>
 
@@ -423,13 +480,13 @@ h2 { font-family: var(--titre); font-weight: 700; font-size: 1.5rem; line-height
     <span class="prio p1">P1</span>
     <label class="coche" hidden><input type="checkbox" id="fait-T-12" data-fait="T-12"><span>Fait</span></label>
   </header>
-  <p class="desc">Apple a refusé Koji Pro le 9 novembre et demande des informations : un enregistrement d'écran et six notes. Les notes sont prêtes. Décision du 20 novembre : répondre avec les nouveaux builds, qui portent la refonte et les mises à jour Signaler / Bloquer (T-41), pas avec le build 62. Répondre ensuite avec l'enregistrement d'écran et le compte de démonstration, puis soumettre de nouveau.</p>
+  <p class="desc">Apple a refusé Koji Pro le 9 novembre et demande des informations : un enregistrement d'écran et six notes. Les notes sont prêtes. Décision du 20 novembre : répondre avec les nouveaux builds, qui portent la refonte et les mises à jour Signaler / Bloquer (T-41), pas avec le build 62. Répondre ensuite avec l'enregistrement d'écran et le compte de démonstration, puis soumettre de nouveau. <b>Point du 27 novembre :</b> la version 1.0 attendait la vérification depuis le 20 novembre avec le build 64, celui des retours du testeur. Elle porte maintenant le build 74 (sprints 1 à 4, Signaler / Bloquer, fait avec Xcode 27, sans avertissement d'Apple) et elle est « Prête pour la vérification », avec un brouillon de soumission en place. L'app n'est plus proposée qu'en France (Apple applique le changement sous 24 heures). La section « 6. REGIONS » des remarques pour Apple disait encore 27 pays de l'UE et la Tunisie. Elle est corrigée : « The app is available in France only. French interface; quotes follow French rules. » <b>Envoyé pour vérification le 27 novembre</b> avec le build 74. Apple répond en général sous 1 à 3 jours. Le testeur fait en même temps un tour rapide du build 74 avec le compte de démonstration entreprise@getkoji.io. La Direction est informée du passage en « France seule ». Les autres pays pourront être rajoutés un par un plus tard.</p>
   <dl class="fiche">
     <div><dt>Qui</dt><dd>Responsable technique.</dd></div>
     <div><dt>Urgence</dt><dd><span class="niv niv3"><span class="points" aria-hidden="true"><i class="plein"></i><i class="plein"></i><i class="plein"></i><i class=""></i></span><b>Haute</b></span></dd></div>
     <div><dt>Importance</dt><dd><span class="niv niv3"><span class="points" aria-hidden="true"><i class="plein"></i><i class="plein"></i><i class="plein"></i><i class=""></i></span><b>Haute</b></span></dd></div>
     <div><dt>Dépend de</dt><dd><a class="ref" href="#T-11" data-dep="T-11">T-11</a> <a class="ref" href="#T-41" data-dep="T-41">T-41</a> <span class="note">Le build iPhone de Koji Pro doit contenir le code du 20 novembre (main fusionné dans release avant le build).</span></dd></div>
-    <div class="resultat"><dt>Résultat attendu</dt><dd>Koji Pro est de nouveau en revue chez Apple.</dd></div>
+    <div class="resultat"><dt>Résultat attendu</dt><dd>Koji Pro est de nouveau en revue chez Apple, avec le build 74 ou plus récent.</dd></div>
   </dl>
 </article>
 
@@ -440,13 +497,13 @@ h2 { font-family: var(--titre); font-weight: 700; font-size: 1.5rem; line-height
     <span class="prio p1">P1</span>
     <label class="coche" hidden><input type="checkbox" id="fait-T-13" data-fait="T-13"><span>Fait</span></label>
   </header>
-  <p class="desc">La version 1.0 de Koji a été soumise le 9 novembre, avec publication automatique à l'approbation. Vérifier où en est la revue et répondre à Apple en cas de refus. Faire aussi, sur le compte Apple de l'entreprise, la déclaration de commerçant demandée par le règlement européen sur les services numériques.</p>
+  <p class="desc">La version 1.0 de Koji a été soumise le 9 novembre, avec publication automatique à l'approbation. Vérifier où en est la revue et répondre à Apple en cas de refus. Faire aussi, sur le compte Apple de l'entreprise, la déclaration de commerçant demandée par le règlement européen sur les services numériques. <b>Point du 27 novembre :</b> l'app n'est plus proposée qu'en France (Apple applique le changement sous 24 heures). La section « 6. REGIONS » des remarques pour Apple est corrigée : « The app is available in France only. French interface. » La soumission est encore bloquée par trois lignes des remarques à vérifier : la création de compte, le signalement et le blocage. Le code de l'app Koji les contient : « Créer un compte » à la connexion, ainsi que « Signaler la conversation » et « Bloquer » dans les messages avec les entreprises et les artisans, depuis le 20 novembre (5996d5c). Le build envoyé à Apple doit donc être le build 65 ou un build plus récent : les builds d'avant le 22 novembre n'ont pas Signaler / Bloquer. La déclaration de commerçant (DSA) est « En cours de vérification » chez Apple. La France fait partie de l'Union européenne : la publication en dépend toujours.</p>
   <dl class="fiche">
     <div><dt>Qui</dt><dd>Direction et responsable technique.</dd></div>
     <div><dt>Urgence</dt><dd><span class="niv niv2"><span class="points" aria-hidden="true"><i class="plein"></i><i class="plein"></i><i class=""></i><i class=""></i></span><b>Moyenne</b></span></dd></div>
     <div><dt>Importance</dt><dd><span class="niv niv3"><span class="points" aria-hidden="true"><i class="plein"></i><i class="plein"></i><i class="plein"></i><i class=""></i></span><b>Haute</b></span></dd></div>
     <div><dt>Dépend de</dt><dd><span class="rien">Rien, peut commencer tout de suite.</span></dd></div>
-    <div class="resultat"><dt>Résultat attendu</dt><dd>Koji est publiée sur l'App Store. La déclaration est faite.</dd></div>
+    <div class="resultat"><dt>Résultat attendu</dt><dd>Koji est publiée sur l'App Store, en France. La déclaration de commerçant est validée par Apple.</dd></div>
   </dl>
 </article>
 
@@ -679,7 +736,7 @@ h2 { font-family: var(--titre); font-weight: 700; font-size: 1.5rem; line-height
       <h2 id="titre-P2">À planifier</h2>
       <p>Solidité et qualité du service. Sprint suivant.</p>
     </div>
-    <p class="compte"><b>14</b> tâches<span class="avance" data-compte="P2" hidden></span></p>
+    <p class="compte"><b>15</b> tâches<span class="avance" data-compte="P2" hidden></span></p>
   </div>
   
 <article class="tache" id="T-22" data-id="T-22" data-prio="P2" data-deps="">
@@ -910,7 +967,7 @@ h2 { font-family: var(--titre); font-weight: 700; font-size: 1.5rem; line-height
     <span class="prio p2">P2</span>
     <label class="coche" hidden><input type="checkbox" id="fait-T-51" data-fait="T-51"><span>Fait</span></label>
   </header>
-  <p class="desc">Avertissement d'Apple reçu le 27 novembre sur le build 68 de Koji Pro (ITMS-90068) : l'app accepte les iPhone sous iOS 13, et à partir d'avril 2027 Apple exigera iOS 15 au minimum. Corrigé le 27 novembre (commit 2bd3953) pour Koji et Koji Pro : Podfile, réglages des neuf configurations du projet et AppFrameworkInfo.plist passent à 15.0. Seuls les iPhone restés sous iOS 13 ou 14 ne pourront plus installer l'app. Il reste à constater qu'un build iPhone réussit avec ce réglage.</p>
+  <p class="desc">Avertissement d'Apple reçu le 27 novembre sur le build 68 de Koji Pro (ITMS-90068) : l'app accepte les iPhone sous iOS 13, et à partir d'avril 2027 Apple exigera iOS 15 au minimum. Corrigé le 27 novembre (commit 2bd3953) pour Koji et Koji Pro : Podfile, réglages des neuf configurations du projet et AppFrameworkInfo.plist passent à 15.0. Seuls les iPhone restés sous iOS 13 ou 14 ne pourront plus installer l'app. <b>Constaté le 27 novembre :</b> les builds 70 et 74 de Koji Pro sont passés avec ce réglage, et le build 74 est disponible dans TestFlight sans avertissement d'Apple.</p>
   <dl class="fiche">
     <div><dt>Qui</dt><dd>Développement.</dd></div>
     <div><dt>Urgence</dt><dd><span class="niv niv1"><span class="points" aria-hidden="true"><i class="plein"></i><i class=""></i><i class=""></i><i class=""></i></span><b>Basse</b></span> <span class="note">Obligatoire en avril 2027.</span></dd></div>
@@ -1125,13 +1182,30 @@ h2 { font-family: var(--titre); font-weight: 700; font-size: 1.5rem; line-height
     <span class="prio p3">P3</span>
     <label class="coche" hidden><input type="checkbox" id="fait-T-52" data-fait="T-52"><span>Fait</span></label>
   </header>
-  <p class="desc">Avertissement d'Apple reçu le 27 novembre sur le build 68 de Koji Pro (ITMS-90725) : l'app est construite avec le SDK iOS 26.5. À partir d'avril 2027, Apple n'acceptera que les builds faits avec le SDK iOS 27, inclus dans Xcode 27. <b>Réglé le 27 novembre :</b> le build iPhone passe sur la machine GitHub « xcode-27 », qui a Xcode 27.2 (commit 73e98bd ; Xcode 26 reste disponible en secours). Xcode 27 refusait les bibliothèques réglées pour iOS 9 à 13 : elles sont maintenant toutes réglées pour iOS 15 (commit 7061707). Un build d'essai de Koji Pro, sans envoi à Apple, a réussi avec Flutter 3.38.5. Reste à confirmer : le prochain build envoyé sur TestFlight (numéro 74 ou plus) ne doit plus déclencher l'avertissement ITMS-90725 dans l'e-mail d'Apple.</p>
+  <p class="desc">Avertissement d'Apple reçu le 27 novembre sur le build 68 de Koji Pro (ITMS-90725) : l'app est construite avec le SDK iOS 26.5. À partir d'avril 2027, Apple n'acceptera que les builds faits avec le SDK iOS 27, inclus dans Xcode 27. <b>Réglé le 27 novembre :</b> le build iPhone passe sur la machine GitHub « xcode-27 », qui a Xcode 27.2 (commit 73e98bd ; Xcode 26 reste disponible en secours). Xcode 27 refusait les bibliothèques réglées pour iOS 9 à 13 : elles sont maintenant toutes réglées pour iOS 15 (commit 7061707). Un build d'essai de Koji Pro, sans envoi à Apple, a réussi avec Flutter 3.38.5. <b>Constaté le 27 novembre :</b> le build 74 de Koji Pro, fait avec Xcode 27.2, est disponible dans TestFlight sans avertissement d'Apple.</p>
   <dl class="fiche">
     <div><dt>Qui</dt><dd>Développement, sur demande de la responsable technique (un build iPhone consomme des minutes Mac).</dd></div>
-    <div><dt>Urgence</dt><dd><span class="niv niv1"><span class="points" aria-hidden="true"><i class="plein"></i><i class=""></i><i class=""></i><i class=""></i></span><b>Basse</b></span> <span class="note">Avant avril 2027. Fait en avance ; il ne reste que la confirmation d'Apple au prochain build.</span></dd></div>
+    <div><dt>Urgence</dt><dd><span class="niv niv1"><span class="points" aria-hidden="true"><i class="plein"></i><i class=""></i><i class=""></i><i class=""></i></span><b>Basse</b></span> <span class="note">Avant avril 2027. Fait en avance, le 27 novembre.</span></dd></div>
     <div><dt>Importance</dt><dd><span class="niv niv3"><span class="points" aria-hidden="true"><i class="plein"></i><i class="plein"></i><i class="plein"></i><i class=""></i></span><b>Haute</b></span> <span class="note">Sans lui, aucune mise à jour iPhone ne pourra être envoyée.</span></dd></div>
     <div><dt>Dépend de</dt><dd><span class="rien">Rien, peut commencer tout de suite.</span></dd></div>
     <div class="resultat"><dt>Résultat attendu</dt><dd>Un build iPhone fait avec Xcode 27 passe, et l'e-mail d'Apple ne contient plus l'avertissement ITMS-90725.</dd></div>
+  </dl>
+</article>
+
+<article class="tache" id="T-53" data-id="T-53" data-prio="P2" data-deps="">
+  <header class="tete">
+    <span class="num">T-53</span>
+    <h3>App Koji Pro : passer les derniers écrans à la nouvelle DA</h3>
+    <span class="prio p2">P2</span>
+    <label class="coche" hidden><input type="checkbox" id="fait-T-53" data-fait="T-53"><span>Fait</span></label>
+  </header>
+  <p class="desc">Revue du 29 novembre, demandée par la responsable technique : certains écrans de l'app n'ont pas le même design que le site. L'analyse du code a relevé les écrans encore dans l'ancienne DA (bleu nuit, gris ardoise, cartes arrondies) et qu'un utilisateur peut encore ouvrir. <b>Devis :</b> l'édition détaillée « Client, dates, provisions et mentions », l'écran « Devis enregistré », le choix des pièces (« Plus › Photo »), la bibliothèque d'ouvrages et l'ajout d'une fourniture ouverts depuis le devis, les messages d'un devis. <b>Chantier :</b> « Outils du chantier » (lien en bas de la fiche) et ses écrans Infos, À faire, Budget, Devis, Rendez-vous, Documents, Activité des ouvriers, Ajouter une tâche, qui mènent à l'ancien Planning, aux anciens ouvriers et aux projets. <b>Calendrier :</b> nouvel événement et détail d'un événement. <b>Menu :</b> Profil, Ma signature, Archives. Une vingtaine d'anciens écrans ne sont plus reliés à rien : à supprimer plutôt qu'à refaire. L'app client Koji a sa propre charte et n'est pas comprise ici. <b>Avancement au 29 novembre :</b> les cinq lots sont faits (commits 26a38cc et d2933df, vérifiés sur captures, pas encore poussés ni dans un build). Devis en DA ; dans la fiche chantier, les anciens « Outils du chantier » sont remplacés par trois lignes (Factures du chantier, Dépenses et coût, Compagnons) ; Calendrier, Profil, Ma signature et Archives en DA ; une quarantaine d'anciens écrans retirés. <b>Reste une décision de la responsable technique :</b> le bouton « Affecter une équipe » du détail d'un événement ouvre encore l'ancien système d'ouvriers (Projets, Ouvriers, Planning, Pointage, en ancienne DA), distinct des compagnons de la page Équipe. Le refaire en DA, ou le remplacer par la page Équipe ?</p>
+  <dl class="fiche">
+    <div><dt>Qui</dt><dd>Développement. La responsable technique choisit l'ordre et valide sur téléphone.</dd></div>
+    <div><dt>Urgence</dt><dd><span class="niv niv2"><span class="points" aria-hidden="true"><i class="plein"></i><i class="plein"></i><i class=""></i><i class=""></i></span><b>Moyenne</b></span> <span class="note">Visible des utilisateurs, mais rien n'est bloqué.</span></dd></div>
+    <div><dt>Importance</dt><dd><span class="niv niv3"><span class="points" aria-hidden="true"><i class="plein"></i><i class="plein"></i><i class="plein"></i><i class=""></i></span><b>Haute</b></span> <span class="note">Une app à deux styles paraît inachevée.</span></dd></div>
+    <div><dt>Dépend de</dt><dd><span class="rien">Rien, peut commencer tout de suite.</span></dd></div>
+    <div class="resultat"><dt>Résultat attendu</dt><dd>Tous les écrans que l'on peut ouvrir dans Koji Pro ont le design du site ; les anciens écrans qui ne servent plus sont supprimés ; chaque lot est vérifié sur des captures aux largeurs de téléphone.</dd></div>
   </dl>
 </article>
 </section>
@@ -1172,7 +1246,88 @@ h2 { font-family: var(--titre); font-weight: 700; font-size: 1.5rem; line-height
       s.textContent = n + " sur " + liste.length + " faites";
       s.hidden = false;
     });
+    peindreBacklog();
   }
+
+
+  // ── Backlog en tête : construit à partir des fiches et de l'état des cases ──
+  var NIVEAUX = [["P0", "Critique"], ["P1", "Important"], ["P2", "À planifier"], ["P3", "Plus tard"]];
+  var STATUTS = { prete: "Prête", attente: "En attente", faite: "Faite" };
+  var filtreStatut = "tous";
+  var filtreRole = "tous";
+
+  function esc(t) { return String(t).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;"); }
+
+  function champ(a, libelle) {
+    var dts = a.querySelectorAll(".fiche dt");
+    for (var i = 0; i < dts.length; i++) if (dts[i].textContent.trim() === libelle) return dts[i].nextElementSibling;
+    return null;
+  }
+
+  function infos(a) {
+    var id = a.dataset.id;
+    var deps = (a.dataset.deps || "").split(/\s+/).filter(Boolean);
+    var qui = champ(a, "Qui");
+    var quiTexte = qui ? qui.textContent.trim() : "";
+    var roles = [];
+    if (/direction/i.test(quiTexte)) roles.push("Direction");
+    if (/responsable technique/i.test(quiTexte)) roles.push("Responsable technique");
+    if (/d[ée]veloppement/i.test(quiTexte)) roles.push("Développement");
+    var niveau = function (lib) { var d = champ(a, lib); var b = d && d.querySelector("b"); var n = d && d.querySelector(".niv"); return { mot: b ? b.textContent.trim() : "", classe: n ? n.className.replace("niv ", "") : "" }; };
+    var ouvertes = deps.filter(function (d) { return etat[d] !== true; });
+    return {
+      id: id,
+      titre: (a.querySelector("h3") || {}).textContent || "",
+      prio: a.dataset.prio,
+      quiTexte: quiTexte,
+      roles: roles,
+      urgence: niveau("Urgence"),
+      importance: niveau("Importance"),
+      deps: deps,
+      statut: etat[id] === true ? "faite" : ouvertes.length ? "attente" : "prete"
+    };
+  }
+
+  function peindreBacklog() {
+    var liste = taches.map(infos);
+    var compte = function (st) { return liste.filter(function (t) { return t.statut === st; }).length; };
+    document.getElementById("bl-total").textContent = liste.length;
+    document.getElementById("bl-prete").textContent = compte("prete");
+    document.getElementById("bl-attente").textContent = compte("attente");
+    document.getElementById("bl-faite").textContent = compte("faite");
+
+    var html = "";
+    NIVEAUX.forEach(function (n) {
+      var tous = liste.filter(function (t) { return t.prio === n[0]; });
+      var lignes = tous.filter(function (t) {
+        return (filtreStatut === "tous" || t.statut === filtreStatut) && (filtreRole === "tous" || t.roles.indexOf(filtreRole) >= 0);
+      });
+      if (!lignes.length) return;
+      var faites = tous.filter(function (t) { return t.statut === "faite"; }).length;
+      html += '<div class="bl-tete"><h3><a class="prio ' + n[0].toLowerCase() + '" href="#' + n[0] + '">' + n[0] + "</a>" + esc(n[1]) + "</h3><span>" + faites + " faites sur " + tous.length + "</span></div>";
+      html += '<div class="deroule"><table class="bl-table"><thead><tr><th>Clé</th><th>Tâche</th><th>Qui</th><th>Urgence</th><th>Importance</th><th>Dépend de</th><th>Statut</th></tr></thead><tbody>';
+      lignes.forEach(function (t) {
+        var roles = t.roles.length ? t.roles.map(function (r) { return '<span class="role">' + esc(r) + "</span>"; }).join("") : esc(t.quiTexte);
+        var deps = t.deps.length ? t.deps.map(function (d) { return '<a class="ref' + (etat[d] === true ? " dep-faite" : "") + '" href="#' + d + '">' + d + "</a>"; }).join(" ") : '<span class="rien">—</span>';
+        html += '<tr class="' + t.statut + '"><td class="cle"><a href="#' + t.id + '">' + t.id + '</a></td><td class="titre">' + esc(t.titre.trim()) + "</td><td>" + roles +
+          '</td><td><span class="niv-mot ' + t.urgence.classe + '">' + esc(t.urgence.mot) + '</span></td><td><span class="niv-mot ' + t.importance.classe + '">' + esc(t.importance.mot) +
+          "</span></td><td>" + deps + '</td><td><span class="statut ' + t.statut + '">' + STATUTS[t.statut] + "</span></td></tr>";
+      });
+      html += "</tbody></table></div>";
+    });
+    document.getElementById("bl-tables").innerHTML = html || '<p class="petit">Aucune tâche avec ces filtres.</p>';
+  }
+
+  Array.prototype.forEach.call(document.querySelectorAll(".bl-filtres"), function (groupe) {
+    groupe.addEventListener("click", function (e) {
+      var b = e.target.closest("button");
+      if (!b) return;
+      Array.prototype.forEach.call(groupe.querySelectorAll("button"), function (x) { x.setAttribute("aria-pressed", x === b ? "true" : "false"); });
+      if (b.dataset.statut) filtreStatut = b.dataset.statut;
+      if (b.dataset.role) filtreRole = b.dataset.role;
+      peindreBacklog();
+    });
+  });
 
   function verrouiller(texte) {
     lectureSeule = true;
@@ -1231,6 +1386,7 @@ h2 { font-family: var(--titre); font-weight: 700; font-size: 1.5rem; line-height
     });
   }
 
+  peindreBacklog();
   demarrer();
 })();
 

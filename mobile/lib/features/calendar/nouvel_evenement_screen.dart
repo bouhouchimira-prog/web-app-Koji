@@ -4,6 +4,7 @@ import 'package:go_router/go_router.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 import 'data/calendar_event_model.dart';
 import 'data/calendar_repository.dart';
+import 'package:koji/apps/entreprise/pro_home/pro_da.dart';
 
 class NouvelEvenementScreen extends StatefulWidget {
   /// When provided, the form is pre-filled and saves via updateEvent (edit mode).
@@ -16,9 +17,9 @@ class NouvelEvenementScreen extends StatefulWidget {
 }
 
 class _NouvelEvenementScreenState extends State<NouvelEvenementScreen> {
-  static const _darkNavy = Color(0xFF0A1227);
-  static const _bg = Color(0xFFF7F8FA);
-  static const _blue = Color(0xFF2E65F3);
+  static const _darkNavy = ProC.encre;
+  static const _bg = ProC.page;
+  static const _blue = ProC.encre;
 
   final _repo = CalendarRepository();
   final _client = Supabase.instance.client;
@@ -41,9 +42,9 @@ class _NouvelEvenementScreenState extends State<NouvelEvenementScreen> {
   static const _eventTypes = ['Chantier', 'Devis', 'Urgence', 'Maintenance'];
   static const _typeColors = {
     'Chantier': _blue,
-    'Devis': Color(0xFFFF9800),
-    'Urgence': Color(0xFFEF4444),
-    'Maintenance': Color(0xFF10B981),
+    'Devis': ProC.gris,
+    'Urgence': ProC.alerte,
+    'Maintenance': ProC.encre,
   };
 
   bool get _isEditing => widget.initialEvent != null;
@@ -196,7 +197,7 @@ class _NouvelEvenementScreenState extends State<NouvelEvenementScreen> {
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(
             content: Text(_isEditing ? 'Événement mis à jour !' : 'Événement enregistré !'),
-            backgroundColor: const Color(0xFF10B981),
+            backgroundColor: ProC.encre,
           ),
         );
         context.pop();
@@ -218,17 +219,17 @@ class _NouvelEvenementScreenState extends State<NouvelEvenementScreen> {
   Widget build(BuildContext context) {
     return Scaffold(
       backgroundColor: _bg,
+      appBar: ProEnTete(titre: _isEditing ? 'Modifier l\'événement' : 'Nouvel événement'),
       body: SafeArea(
         child: Column(
           children: [
-            _buildHeader(),
             Expanded(
               child: SingleChildScrollView(
                 padding: const EdgeInsets.fromLTRB(20, 8, 20, 20),
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    _sectionLabel('Titre De L\'intervention'),
+                    _sectionLabel('Titre de l\'intervention'),
                     _buildTitleField(),
                     const SizedBox(height: 20),
 
@@ -245,15 +246,15 @@ class _NouvelEvenementScreenState extends State<NouvelEvenementScreen> {
                     ),
                     const SizedBox(height: 20),
 
-                    _sectionLabel('Lieu Du Chantier'),
+                    _sectionLabel('Lieu du chantier'),
                     _buildAddressField(),
                     const SizedBox(height: 20),
 
-                    _sectionLabel('Affecter Des Ouvriers'),
+                    _sectionLabel('Affecter des compagnons'),
                     _buildWorkersRow(),
                     const SizedBox(height: 24),
 
-                    _sectionLabel('Type D\'événement'),
+                    _sectionLabel('Type d\'événement'),
                     _buildTypeSelector(),
                     const SizedBox(height: 32),
 
@@ -268,42 +269,10 @@ class _NouvelEvenementScreenState extends State<NouvelEvenementScreen> {
     );
   }
 
-  Widget _buildHeader() {
-    return Padding(
-      padding: const EdgeInsets.fromLTRB(20, 16, 20, 8),
-      child: Row(
-        children: [
-          GestureDetector(
-            onTap: () => context.pop(),
-            child: const Icon(Icons.chevron_left, size: 28, color: _darkNavy),
-          ),
-          const SizedBox(width: 8),
-          const Expanded(
-            child: Text(
-              'Nouvel Evénement',
-              style: TextStyle(
-                fontSize: 20,
-                fontWeight: FontWeight.w800,
-                color: _darkNavy,
-              ),
-            ),
-          ),
-        ],
-      ),
-    );
-  }
-
   Widget _sectionLabel(String text) {
     return Padding(
       padding: const EdgeInsets.only(bottom: 8),
-      child: Text(
-        text,
-        style: const TextStyle(
-          fontSize: 15,
-          fontWeight: FontWeight.w700,
-          color: _darkNavy,
-        ),
-      ),
+      child: ProTitreSection(text),
     );
   }
 
@@ -313,9 +282,11 @@ class _NouvelEvenementScreenState extends State<NouvelEvenementScreen> {
         controller: _titleCtrl,
         style: const TextStyle(fontSize: 14, color: _darkNavy),
         decoration: const InputDecoration(
-          hintText: 'Ex: Pose De Menuiseries',
-          hintStyle: TextStyle(color: Color(0xFFCBD5E1), fontSize: 14),
+          hintText: 'Ex. : pose de menuiseries',
+          hintStyle: TextStyle(color: ProC.gris, fontSize: 14),
           border: InputBorder.none,
+          enabledBorder: InputBorder.none,
+          focusedBorder: InputBorder.none,
           isDense: true,
           contentPadding: EdgeInsets.zero,
         ),
@@ -327,16 +298,18 @@ class _NouvelEvenementScreenState extends State<NouvelEvenementScreen> {
     return _inputBox(
       child: Row(
         children: [
-          const Icon(Icons.search, color: Color(0xFFCBD5E1), size: 20),
+          const Icon(Icons.search, color: ProC.trait, size: 20),
           const SizedBox(width: 10),
           Expanded(
             child: TextField(
               controller: _clientCtrl,
               style: const TextStyle(fontSize: 14, color: _darkNavy),
               decoration: const InputDecoration(
-                hintText: 'Rechercher Un Client...',
-                hintStyle: TextStyle(color: Color(0xFFCBD5E1), fontSize: 14),
+                hintText: 'Rechercher un client…',
+                hintStyle: TextStyle(color: ProC.gris, fontSize: 14),
                 border: InputBorder.none,
+          enabledBorder: InputBorder.none,
+          focusedBorder: InputBorder.none,
                 isDense: true,
                 contentPadding: EdgeInsets.zero,
               ),
@@ -367,7 +340,7 @@ class _NouvelEvenementScreenState extends State<NouvelEvenementScreen> {
             child: Row(
               children: [
                 const Icon(Icons.calendar_month_outlined,
-                    size: 18, color: Color(0xFF64748B)),
+                    size: 18, color: ProC.gris),
                 const SizedBox(width: 8),
                 Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
@@ -382,7 +355,7 @@ class _NouvelEvenementScreenState extends State<NouvelEvenementScreen> {
                     Text(
                       _formatTime(time),
                       style: const TextStyle(
-                          fontSize: 12, color: Color(0xFF94A3B8)),
+                          fontSize: 12, color: ProC.gris),
                     ),
                   ],
                 ),
@@ -399,16 +372,18 @@ class _NouvelEvenementScreenState extends State<NouvelEvenementScreen> {
       child: Row(
         children: [
           const Icon(Icons.location_on_outlined,
-              color: Color(0xFFCBD5E1), size: 20),
+              color: ProC.trait, size: 20),
           const SizedBox(width: 10),
           Expanded(
             child: TextField(
               controller: _addressCtrl,
               style: const TextStyle(fontSize: 14, color: _darkNavy),
               decoration: const InputDecoration(
-                hintText: 'Adresse Du Chantier...',
-                hintStyle: TextStyle(color: Color(0xFFCBD5E1), fontSize: 14),
+                hintText: 'Adresse du chantier…',
+                hintStyle: TextStyle(color: ProC.gris, fontSize: 14),
                 border: InputBorder.none,
+          enabledBorder: InputBorder.none,
+          focusedBorder: InputBorder.none,
                 isDense: true,
                 contentPadding: EdgeInsets.zero,
               ),
@@ -446,7 +421,7 @@ class _NouvelEvenementScreenState extends State<NouvelEvenementScreen> {
                           width: 56,
                           height: 56,
                           decoration: BoxDecoration(
-                            color: const Color(0xFFE2E8F0),
+                            color: ProC.trait,
                             shape: BoxShape.circle,
                             border: Border.all(
                               color: isChef ? _darkNavy : Colors.transparent,
@@ -461,7 +436,7 @@ class _NouvelEvenementScreenState extends State<NouvelEvenementScreen> {
                                   ),
                                 )
                               : Icon(Icons.person,
-                                  size: 30, color: Colors.blueGrey[300]),
+                                  size: 30, color: ProC.trait),
                         ),
                       ],
                     ),
@@ -486,16 +461,16 @@ class _NouvelEvenementScreenState extends State<NouvelEvenementScreen> {
                   decoration: BoxDecoration(
                     shape: BoxShape.circle,
                     border: Border.all(
-                      color: const Color(0xFF94A3B8),
+                      color: ProC.gris,
                       width: 1.5,
                       style: BorderStyle.solid,
                     ),
                   ),
-                  child: const Icon(Icons.add, color: Color(0xFF94A3B8)),
+                  child: const Icon(Icons.add, color: ProC.gris),
                 ),
                 const SizedBox(height: 6),
                 const Text('Ajouter',
-                    style: TextStyle(fontSize: 11, color: Color(0xFF94A3B8))),
+                    style: TextStyle(fontSize: 11, color: ProC.gris)),
               ],
             ),
           ),
@@ -509,7 +484,7 @@ class _NouvelEvenementScreenState extends State<NouvelEvenementScreen> {
       context: context,
       backgroundColor: Theme.of(context).scaffoldBackgroundColor,
       shape: const RoundedRectangleBorder(
-        borderRadius: BorderRadius.vertical(top: Radius.circular(20)),
+        borderRadius: BorderRadius.vertical(top: Radius.circular(2)),
       ),
       builder: (_) => StatefulBuilder(builder: (ctx, setModal) {
         return Column(
@@ -519,7 +494,7 @@ class _NouvelEvenementScreenState extends State<NouvelEvenementScreen> {
             Container(
               width: 40, height: 4,
               decoration: BoxDecoration(
-                color: const Color(0xFFE2E8F0),
+                color: ProC.trait,
                 borderRadius: BorderRadius.circular(2),
               ),
             ),
@@ -543,10 +518,10 @@ class _NouvelEvenementScreenState extends State<NouvelEvenementScreen> {
                     leading: Container(
                       width: 42, height: 42,
                       decoration: const BoxDecoration(
-                        color: Color(0xFFE2E8F0),
+                        color: ProC.trait,
                         shape: BoxShape.circle,
                       ),
-                      child: Icon(Icons.person, color: Colors.blueGrey[300]),
+                      child: Icon(Icons.person, color: ProC.trait),
                     ),
                     title: Text(
                       '${w['first_name']} ${w['last_name']}',
@@ -572,8 +547,8 @@ class _NouvelEvenementScreenState extends State<NouvelEvenementScreen> {
                               decoration: BoxDecoration(
                                 color: isChef
                                     ? _darkNavy
-                                    : const Color(0xFFE2E8F0),
-                                borderRadius: BorderRadius.circular(6),
+                                    : ProC.trait,
+                                borderRadius: BorderRadius.circular(2),
                               ),
                               child: Text(
                                 'Chef',
@@ -616,7 +591,7 @@ class _NouvelEvenementScreenState extends State<NouvelEvenementScreen> {
                   backgroundColor: _darkNavy,
                   minimumSize: const Size(double.infinity, 48),
                   shape: RoundedRectangleBorder(
-                      borderRadius: BorderRadius.circular(14)),
+                      borderRadius: BorderRadius.circular(2)),
                 ),
                 onPressed: () => Navigator.of(ctx).pop(),
                 child: Text('Confirmer',
@@ -631,7 +606,9 @@ class _NouvelEvenementScreenState extends State<NouvelEvenementScreen> {
   }
 
   Widget _buildTypeSelector() {
-    return Row(
+    return Wrap(
+      spacing: 8,
+      runSpacing: 8,
       children: _eventTypes.map((type) {
         final selected = _eventType == type;
         final color = _typeColors[type]!;
@@ -639,24 +616,14 @@ class _NouvelEvenementScreenState extends State<NouvelEvenementScreen> {
           onTap: () => setState(() => _eventType = type),
           child: AnimatedContainer(
             duration: const Duration(milliseconds: 160),
-            margin: const EdgeInsets.only(right: 10),
             padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
             decoration: BoxDecoration(
               color: selected ? Colors.white : Colors.white,
-              borderRadius: BorderRadius.circular(14),
+              borderRadius: BorderRadius.circular(2),
               border: Border.all(
-                color: selected ? color : const Color(0xFFE2E8F0),
+                color: selected ? color : ProC.trait,
                 width: selected ? 2 : 1,
               ),
-              boxShadow: selected
-                  ? [
-                      BoxShadow(
-                        color: color.withValues(alpha: 0.15),
-                        blurRadius: 8,
-                        offset: const Offset(0, 3),
-                      )
-                    ]
-                  : [],
             ),
             child: Column(
               children: [
@@ -670,7 +637,7 @@ class _NouvelEvenementScreenState extends State<NouvelEvenementScreen> {
                   style: TextStyle(
                     fontSize: 12,
                     fontWeight: FontWeight.w700,
-                    color: selected ? color : const Color(0xFF94A3B8),
+                    color: selected ? color : ProC.gris,
                   ),
                 ),
               ],
@@ -681,51 +648,22 @@ class _NouvelEvenementScreenState extends State<NouvelEvenementScreen> {
     );
   }
 
-  Widget _buildSaveButton() {
-    return SizedBox(
-      width: double.infinity,
-      height: 54,
-      child: ElevatedButton(
-        style: ElevatedButton.styleFrom(
-          backgroundColor: _darkNavy,
-          shape:
-              RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
-          elevation: 0,
-        ),
+  Widget _buildSaveButton() => ProPrimaryButton(
+        label: _isSaving ? 'Enregistrement…' : 'Enregistrer au planning',
+        icon: Icons.arrow_forward,
+        height: 52,
+        expand: true,
         onPressed: _isSaving ? null : _save,
-        child: _isSaving
-            ? SizedBox(
-                width: 22,
-                height: 22,
-                child: CircularProgressIndicator(
-                    color: Theme.of(context).colorScheme.surface, strokeWidth: 2.5),
-              )
-            : Row(
-                mainAxisAlignment: MainAxisAlignment.center,
-                children: [
-                  Text(
-                    'Enregistrer au planning',
-                    style: TextStyle(
-                      color: Theme.of(context).colorScheme.surface,
-                      fontSize: 16,
-                      fontWeight: FontWeight.w700,
-                    ),
-                  ),
-                  const SizedBox(width: 8),
-                  Icon(Icons.arrow_forward, color: Theme.of(context).colorScheme.surface, size: 20),
-                ],
-              ),
-      ),
-    );
-  }
+      );
+
 
   Widget _inputBox({required Widget child}) {
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
       decoration: BoxDecoration(
         color: Theme.of(context).colorScheme.surface,
-        borderRadius: BorderRadius.circular(14),
-        border: Border.all(color: const Color(0xFFE8EDF2)),
+        borderRadius: BorderRadius.circular(2),
+        border: Border.all(color: ProC.trait),
       ),
       child: child,
     );
