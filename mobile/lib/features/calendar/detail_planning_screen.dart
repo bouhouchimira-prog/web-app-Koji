@@ -3,6 +3,7 @@ import 'package:go_router/go_router.dart';
 import 'package:koji/features/synchronization/data/project_model.dart';
 import 'data/calendar_event_model.dart';
 import 'data/calendar_repository.dart';
+import 'package:koji/apps/entreprise/pro_home/pro_da.dart';
 
 class DetailPlanningScreen extends StatefulWidget {
   final String eventId;
@@ -13,9 +14,9 @@ class DetailPlanningScreen extends StatefulWidget {
 }
 
 class _DetailPlanningScreenState extends State<DetailPlanningScreen> {
-  static const _darkNavy = Color(0xFF0A1227);
-  static const _bg = Color(0xFFF7F8FA);
-  static const _blue = Color(0xFF2E65F3);
+  static const _darkNavy = ProC.encre;
+  static const _bg = ProC.page;
+  static const _blue = ProC.encre;
 
   final _repo = CalendarRepository();
   CalendarEvent? _event;
@@ -56,9 +57,9 @@ class _DetailPlanningScreenState extends State<DetailPlanningScreen> {
 
   Color get _statusColor {
     switch (_event?.status) {
-      case 'Terminé': return const Color(0xFF10B981);
-      case 'Annulé': return const Color(0xFFEF4444);
-      case 'En attente': return const Color(0xFFFF9800);
+      case 'Terminé': return ProC.encre;
+      case 'Annulé': return ProC.alerte;
+      case 'En attente': return ProC.gris;
       default: return _blue;
     }
   }
@@ -83,11 +84,12 @@ class _DetailPlanningScreenState extends State<DetailPlanningScreen> {
     if (_event == null) {
       return Scaffold(
         backgroundColor: _bg,
+        appBar: const ProEnTete(titre: "Détail de l'événement"),
         body: Center(
           child: Column(
             mainAxisSize: MainAxisSize.min,
             children: [
-              const Icon(Icons.error_outline, size: 48, color: Colors.grey),
+              const Icon(Icons.error_outline, size: 48, color: ProC.gris),
               const SizedBox(height: 12),
               const Text('Événement introuvable'),
               const SizedBox(height: 16),
@@ -104,21 +106,34 @@ class _DetailPlanningScreenState extends State<DetailPlanningScreen> {
     final event = _event!;
     return Scaffold(
       backgroundColor: _bg,
+      appBar: ProEnTete(
+        titre: "Détail de l'événement",
+        sousTitre: event.title,
+        actions: [
+          IconButton(
+            tooltip: 'Modifier',
+            icon: const Icon(Icons.edit_outlined, color: ProC.encre),
+            onPressed: () async {
+              await context.push('/calendrier/new-event', extra: _event);
+              _load(); // refresh after returning from edit
+            },
+          ),
+        ],
+      ),
       body: SafeArea(
         child: SingleChildScrollView(
           padding: const EdgeInsets.fromLTRB(20, 0, 20, 40),
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              _buildHeader(event),
-              const SizedBox(height: 8),
+              const SizedBox(height: 16),
 
               // Status badge
               Container(
                 padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 5),
                 decoration: BoxDecoration(
                   color: _statusColor.withValues(alpha: 0.12),
-                  borderRadius: BorderRadius.circular(20),
+                  borderRadius: BorderRadius.circular(2),
                 ),
                 child: Text(
                   event.status,
@@ -202,94 +217,20 @@ class _DetailPlanningScreenState extends State<DetailPlanningScreen> {
     );
   }
 
-  Widget _buildHeader(CalendarEvent event) {
-    return Padding(
-      padding: const EdgeInsets.symmetric(vertical: 16),
-      child: Row(
-        children: [
-          GestureDetector(
-            onTap: () => context.pop(),
-            child: Container(
-              width: 40, height: 40,
-              decoration: BoxDecoration(
-                color: Theme.of(context).colorScheme.surface,
-                shape: BoxShape.circle,
-                boxShadow: [
-                  BoxShadow(
-                    color: _darkNavy.withValues(alpha: 0.06),
-                    blurRadius: 8,
-                    offset: const Offset(0, 2),
-                  ),
-                ],
-              ),
-              child: const Icon(Icons.chevron_left, color: _darkNavy, size: 26),
-            ),
-          ),
-          const Expanded(
-            child: Text(
-              'Detail planning',
-              textAlign: TextAlign.center,
-              style: TextStyle(
-                fontSize: 18,
-                fontWeight: FontWeight.w800,
-                color: _darkNavy,
-              ),
-            ),
-          ),
-          _iconBtn(Icons.share_outlined, () {}),
-          const SizedBox(width: 8),
-          _iconBtn(Icons.edit_outlined, () async {
-            if (_event != null) {
-              await context.push('/calendrier/new-event', extra: _event);
-              _load(); // refresh after returning from edit
-            }
-          }),
-        ],
-      ),
-    );
-  }
-
-  Widget _iconBtn(IconData icon, VoidCallback onTap) {
-    return GestureDetector(
-      onTap: onTap,
-      child: Container(
-        width: 40, height: 40,
-        decoration: BoxDecoration(
-          color: Theme.of(context).colorScheme.surface,
-          shape: BoxShape.circle,
-          boxShadow: [
-            BoxShadow(
-              color: _darkNavy.withValues(alpha: 0.06),
-              blurRadius: 8,
-              offset: const Offset(0, 2),
-            ),
-          ],
-        ),
-        child: Icon(icon, color: _darkNavy, size: 20),
-      ),
-    );
-  }
-
   Widget _buildProgressCard(CalendarEvent event) {
     return Container(
       padding: const EdgeInsets.all(20),
       decoration: BoxDecoration(
         color: Theme.of(context).colorScheme.surface,
-        borderRadius: BorderRadius.circular(20),
-        boxShadow: [
-          BoxShadow(
-            color: _darkNavy.withValues(alpha: 0.05),
-            blurRadius: 12,
-            offset: const Offset(0, 4),
-          ),
-        ],
+        borderRadius: BorderRadius.circular(2),
+        
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           const Text(
             'Avancement Global',
-            style: TextStyle(fontSize: 13, color: Color(0xFF94A3B8)),
+            style: TextStyle(fontSize: 13, color: ProC.gris),
           ),
           const SizedBox(height: 6),
           Row(
@@ -309,18 +250,18 @@ class _DetailPlanningScreenState extends State<DetailPlanningScreen> {
                   '${event.daysRemaining} jours restants',
                   style: const TextStyle(
                     fontSize: 13,
-                    color: Color(0xFF94A3B8),
+                    color: ProC.gris,
                   ),
                 ),
             ],
           ),
           const SizedBox(height: 12),
           ClipRRect(
-            borderRadius: BorderRadius.circular(6),
+            borderRadius: BorderRadius.circular(2),
             child: LinearProgressIndicator(
               value: event.progress / 100,
               minHeight: 8,
-              backgroundColor: const Color(0xFFE2E8F0),
+              backgroundColor: ProC.trait,
               valueColor: const AlwaysStoppedAnimation<Color>(_darkNavy),
             ),
           ),
@@ -344,7 +285,7 @@ class _DetailPlanningScreenState extends State<DetailPlanningScreen> {
         padding: const EdgeInsets.symmetric(vertical: 14),
         decoration: BoxDecoration(
           color: const Color(0xFFF7F8FA),
-          borderRadius: BorderRadius.circular(14),
+          borderRadius: BorderRadius.circular(2),
         ),
         child: Column(
           children: [
@@ -364,12 +305,12 @@ class _DetailPlanningScreenState extends State<DetailPlanningScreen> {
   Widget _buildQuickActions(CalendarEvent event) {
     return Row(
       children: [
-        _actionChip(Icons.check_circle_outline, 'Terminer', const Color(0xFF10B981), () async {
+        _actionChip(Icons.check_circle_outline, 'Terminer', ProC.encre, () async {
           await _repo.updateEvent(event.id, {'status': 'Terminé'});
           _load();
         }),
         const SizedBox(width: 10),
-        _actionChip(Icons.cancel_outlined, 'Annuler', const Color(0xFFEF4444), () async {
+        _actionChip(Icons.cancel_outlined, 'Annuler', ProC.alerte, () async {
           await _repo.updateEvent(event.id, {'status': 'Annulé'});
           _load();
         }),
@@ -385,7 +326,7 @@ class _DetailPlanningScreenState extends State<DetailPlanningScreen> {
           padding: const EdgeInsets.symmetric(vertical: 12),
           decoration: BoxDecoration(
             color: color.withValues(alpha: 0.1),
-            borderRadius: BorderRadius.circular(12),
+            borderRadius: BorderRadius.circular(2),
             border: Border.all(color: color.withValues(alpha: 0.3)),
           ),
           child: Row(
@@ -407,14 +348,8 @@ class _DetailPlanningScreenState extends State<DetailPlanningScreen> {
     return Container(
       decoration: BoxDecoration(
         color: Theme.of(context).colorScheme.surface,
-        borderRadius: BorderRadius.circular(20),
-        boxShadow: [
-          BoxShadow(
-            color: _darkNavy.withValues(alpha: 0.05),
-            blurRadius: 12,
-            offset: const Offset(0, 4),
-          ),
-        ],
+        borderRadius: BorderRadius.circular(2),
+        
       ),
       child: Column(
         children: [
@@ -457,7 +392,7 @@ class _DetailPlanningScreenState extends State<DetailPlanningScreen> {
             children: [
               Text(label,
                   style: const TextStyle(
-                      fontSize: 12, color: Color(0xFF94A3B8))),
+                      fontSize: 12, color: ProC.gris)),
               const SizedBox(height: 2),
               Text(value,
                   style: const TextStyle(
@@ -467,7 +402,7 @@ class _DetailPlanningScreenState extends State<DetailPlanningScreen> {
               if (subtitle != null)
                 Text(subtitle,
                     style: const TextStyle(
-                        fontSize: 13, color: Color(0xFF94A3B8))),
+                        fontSize: 13, color: ProC.gris)),
             ],
           ),
         ],
@@ -494,7 +429,7 @@ class _DetailPlanningScreenState extends State<DetailPlanningScreen> {
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
               const Text('Dates',
-                  style: TextStyle(fontSize: 12, color: Color(0xFF94A3B8))),
+                  style: TextStyle(fontSize: 12, color: ProC.gris)),
               const SizedBox(height: 2),
               Row(
                 children: [
@@ -503,7 +438,7 @@ class _DetailPlanningScreenState extends State<DetailPlanningScreen> {
                     children: [
                       const Text('Début',
                           style: TextStyle(
-                              fontSize: 11, color: Color(0xFF94A3B8))),
+                              fontSize: 11, color: ProC.gris)),
                       Text(_formatDate(event.startAt),
                           style: const TextStyle(
                               fontSize: 14,
@@ -517,7 +452,7 @@ class _DetailPlanningScreenState extends State<DetailPlanningScreen> {
                     children: [
                       const Text('Fin Prévue',
                           style: TextStyle(
-                              fontSize: 11, color: Color(0xFF94A3B8))),
+                              fontSize: 11, color: ProC.gris)),
                       Text(_formatDate(event.endAt),
                           style: const TextStyle(
                               fontSize: 14,
@@ -538,10 +473,10 @@ class _DetailPlanningScreenState extends State<DetailPlanningScreen> {
     final isTermine = task.status == 'Terminé';
     final isEnCours = task.status == 'En cours';
     final statusColor = isTermine
-        ? const Color(0xFF10B981)
+        ? ProC.encre
         : isEnCours
             ? _blue
-            : const Color(0xFF94A3B8);
+            : ProC.gris;
     final statusLabel = isTermine
         ? 'En cours'  // shown as "En cours" per design (progress % text)
         : 'Attente';
@@ -551,14 +486,8 @@ class _DetailPlanningScreenState extends State<DetailPlanningScreen> {
       padding: const EdgeInsets.all(16),
       decoration: BoxDecoration(
         color: Theme.of(context).colorScheme.surface,
-        borderRadius: BorderRadius.circular(16),
-        boxShadow: [
-          BoxShadow(
-            color: _darkNavy.withValues(alpha: 0.04),
-            blurRadius: 8,
-            offset: const Offset(0, 2),
-          ),
-        ],
+        borderRadius: BorderRadius.circular(2),
+        
       ),
       child: Row(
         children: [
@@ -571,7 +500,7 @@ class _DetailPlanningScreenState extends State<DetailPlanningScreen> {
                   : const Color(0xFFF7F8FA),
               shape: BoxShape.circle,
               border: Border.all(
-                color: isTermine ? _darkNavy : const Color(0xFFE2E8F0),
+                color: isTermine ? _darkNavy : ProC.trait,
               ),
             ),
             child: isTermine
@@ -597,7 +526,7 @@ class _DetailPlanningScreenState extends State<DetailPlanningScreen> {
                       ? 'Terminé à ${task.progress}%'
                       : 'Pas encore démarré',
                   style: const TextStyle(
-                      fontSize: 12, color: Color(0xFF94A3B8)),
+                      fontSize: 12, color: ProC.gris),
                 ),
               ],
             ),
@@ -606,7 +535,7 @@ class _DetailPlanningScreenState extends State<DetailPlanningScreen> {
             padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
             decoration: BoxDecoration(
               color: statusColor.withValues(alpha: 0.12),
-              borderRadius: BorderRadius.circular(20),
+              borderRadius: BorderRadius.circular(2),
             ),
             child: Text(
               isTermine ? 'En cours' : statusLabel,
@@ -638,15 +567,15 @@ class _DetailPlanningScreenState extends State<DetailPlanningScreen> {
                 decoration: BoxDecoration(
                   shape: BoxShape.circle,
                   border: Border.all(
-                    color: const Color(0xFF94A3B8),
+                    color: ProC.gris,
                     width: 1.5,
                   ),
                 ),
-                child: const Icon(Icons.add, color: Color(0xFF94A3B8)),
+                child: const Icon(Icons.add, color: ProC.gris),
               ),
               const SizedBox(height: 6),
               const Text('Ajouter',
-                  style: TextStyle(fontSize: 11, color: Color(0xFF94A3B8))),
+                  style: TextStyle(fontSize: 11, color: ProC.gris)),
             ],
           ),
         ),
@@ -662,7 +591,7 @@ class _DetailPlanningScreenState extends State<DetailPlanningScreen> {
             Container(
               width: 56, height: 56,
               decoration: BoxDecoration(
-                color: const Color(0xFFE2E8F0),
+                color: ProC.trait,
                 shape: BoxShape.circle,
                 border: w.isChef
                     ? Border.all(color: _darkNavy, width: 2.5)
@@ -675,7 +604,7 @@ class _DetailPlanningScreenState extends State<DetailPlanningScreen> {
                     : null,
               ),
               child: w.profilePictureUrl == null
-                  ? Icon(Icons.person, size: 30, color: Colors.blueGrey[300])
+                  ? Icon(Icons.person, size: 30, color: ProC.trait)
                   : null,
             ),
           ],
@@ -709,7 +638,7 @@ class _DetailPlanningScreenState extends State<DetailPlanningScreen> {
       thickness: 1,
       indent: 16,
       endIndent: 16,
-      color: Color(0xFFF1F5F9),
+      color: ProC.doux,
     );
   }
 }

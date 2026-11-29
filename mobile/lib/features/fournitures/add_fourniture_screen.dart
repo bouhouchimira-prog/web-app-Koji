@@ -283,7 +283,7 @@ class _AddFournitureScreenState extends ConsumerState<AddFournitureScreen> {
                         width: 20,
                         height: 20,
                         child: CircularProgressIndicator(
-                            color: Theme.of(context).colorScheme.surface, strokeWidth: 2))
+                            color: ProC.encre, strokeWidth: 2))
                     : const Text(
                         'Enregistrer',
                         style: TextStyle(
@@ -521,7 +521,7 @@ class _AddFournitureScreenState extends ConsumerState<AddFournitureScreen> {
                         width: 18,
                         height: 18,
                         child: CircularProgressIndicator(
-                            color: Colors.white, strokeWidth: 2),
+                            color: ProC.encre, strokeWidth: 2),
                       )
                     : const Text('Importer'),
               ),

@@ -371,7 +371,7 @@ class _OuvrageLibraryFormScreenState
                       width: 22,
                       height: 22,
                       child: CircularProgressIndicator(
-                          strokeWidth: 2, color: Colors.white),
+                          strokeWidth: 2, color: ProC.encre),
                     )
                   : Text(
                       _isEdit ? 'Enregistrer' : 'Créer l\'ouvrage',

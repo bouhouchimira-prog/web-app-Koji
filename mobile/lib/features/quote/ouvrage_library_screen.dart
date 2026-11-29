@@ -179,9 +179,9 @@ class _OuvrageLibraryScreenState extends ConsumerState<OuvrageLibraryScreen> {
               onPressed: () => _openForm(),
               backgroundColor: ProC.jaune,
               foregroundColor: ProC.encre,
-              icon: const Icon(Icons.add, color: Colors.white),
+              icon: const Icon(Icons.add, color: ProC.encre),
               label: const Text('Nouvel ouvrage',
-                  style: TextStyle(color: Colors.white)),
+                  style: TextStyle(color: ProC.encre)),
             ),
     );
   }

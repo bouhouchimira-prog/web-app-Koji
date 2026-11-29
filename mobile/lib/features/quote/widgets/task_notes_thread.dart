@@ -7,6 +7,7 @@ import 'package:koji/features/auth/repository/auth_repository.dart';
 import 'package:koji/features/quote/models/task_note.dart';
 import 'package:koji/features/quote/providers/task_note_provider.dart';
 import 'package:koji/features/quote/repositories/task_note_repository.dart';
+import 'package:koji/apps/entreprise/pro_home/pro_da.dart';
 
 /// Compact audience-targeted notes thread for a single chantier task,
 /// embedded in the entreprise's per-ouvrage "fiche" (chantier_worker_activity_screen).
@@ -23,8 +24,8 @@ class TaskNotesThread extends ConsumerStatefulWidget {
 }
 
 class _TaskNotesThreadState extends ConsumerState<TaskNotesThread> {
-  static const _navy = Color(0xFF0F172A);
-  static const _slate = Color(0xFF64748B);
+  static const _navy = ProC.encre;
+  static const _slate = ProC.gris;
 
   final _controller = TextEditingController();
   String _audience = TaskNoteAudience.both;
@@ -88,7 +89,7 @@ class _TaskNotesThreadState extends ConsumerState<TaskNotesThread> {
                     child: CircularProgressIndicator(strokeWidth: 2))),
           ),
           error: (e, _) => Text(messageErreur(e),
-              style: const TextStyle(fontSize: 12, color: Colors.red)),
+              style: const TextStyle(fontSize: 12, color: ProC.alerte)),
         ),
         const SizedBox(height: 8),
         Row(
@@ -153,8 +154,8 @@ class _TaskNotesThreadState extends ConsumerState<TaskNotesThread> {
       margin: const EdgeInsets.symmetric(vertical: 4),
       padding: const EdgeInsets.all(10),
       decoration: BoxDecoration(
-        color: const Color(0xFFF8FAFC),
-        borderRadius: BorderRadius.circular(10),
+        color: ProC.doux,
+        borderRadius: BorderRadius.circular(2),
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
@@ -215,12 +216,12 @@ class _TaskNotesThreadState extends ConsumerState<TaskNotesThread> {
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
       decoration: BoxDecoration(
-        color: const Color(0xFFE0E7FF),
-        borderRadius: BorderRadius.circular(6),
+        color: ProC.doux,
+        borderRadius: BorderRadius.circular(2),
       ),
       child: Text(label,
           style: const TextStyle(
-              fontSize: 10, fontWeight: FontWeight.w700, color: Color(0xFF3730A3))),
+              fontSize: 10, fontWeight: FontWeight.w700, color: ProC.encre)),
     );
   }
 }

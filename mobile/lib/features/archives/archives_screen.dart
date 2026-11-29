@@ -7,6 +7,7 @@ import 'package:koji/features/auth/repository/auth_repository.dart';
 import 'package:koji/features/quote/providers/chantier_provider.dart';
 import 'package:koji/features/quote/quote_list_screen.dart';
 import 'package:koji/features/quote/repository/quote_repository.dart';
+import 'package:koji/apps/entreprise/pro_home/pro_da.dart';
 
 class ArchivesScreen extends ConsumerStatefulWidget {
   const ArchivesScreen({super.key});
@@ -47,54 +48,27 @@ class _ArchivesScreenState extends ConsumerState<ArchivesScreen>
 
     if (user == null) {
       return const Scaffold(
+        backgroundColor: ProC.page,
+        appBar: ProEnTete(titre: 'Archives'),
         body: Center(child: Text('Veuillez vous connecter')),
       );
     }
 
     return Scaffold(
-      backgroundColor: AppTheme.backgroundColor(context),
+      backgroundColor: ProC.page,
+      appBar: ProEnTete(
+        titre: 'Archives',
+        onRetour: () {
+          if (Navigator.canPop(context)) {
+            context.pop();
+          } else {
+            context.go('/home');
+          }
+        },
+      ),
       body: SafeArea(
         child: Column(
           children: [
-            // Header
-            Padding(
-              padding: const EdgeInsets.fromLTRB(8, 12, 16, 0),
-              child: Row(
-                children: [
-                  Container(
-                    margin: const EdgeInsets.all(8),
-                    decoration: BoxDecoration(
-                      color: Theme.of(context).colorScheme.surface,
-                      shape: BoxShape.circle,
-                    ),
-                    child: IconButton(
-                      icon: Icon(
-                        Icons.arrow_back,
-                        color: AppTheme.textPrimary(context),
-                        size: 20,
-                      ),
-                      onPressed: () {
-                        if (Navigator.canPop(context)) {
-                          context.pop();
-                        } else {
-                          context.go('/home');
-                        }
-                      },
-                    ),
-                  ),
-                  Expanded(
-                    child: Text(
-                      'Archives',
-                      textAlign: TextAlign.center,
-                      style: AppTheme.headingStyle(context)
-                          .copyWith(fontSize: 20),
-                    ),
-                  ),
-                  const SizedBox(width: 48),
-                ],
-              ),
-            ),
-
             const SizedBox(height: 8),
 
             // Tab bar
@@ -107,7 +81,7 @@ class _ArchivesScreenState extends ConsumerState<ArchivesScreen>
               child: TabBar(
                 controller: _tabController,
                 indicator: BoxDecoration(
-                  color: AppTheme.darkNavy,
+                  color: ProC.encre,
                   borderRadius: BorderRadius.circular(4),
                 ),
                 indicatorSize: TabBarIndicatorSize.tab,
@@ -338,7 +312,7 @@ class _ArchivesScreenState extends ConsumerState<ArchivesScreen>
                 onPressed: () => Navigator.pop(ctx, true),
                 child: const Text(
                   'Supprimer',
-                  style: TextStyle(color: Colors.red),
+                  style: TextStyle(color: ProC.alerte),
                 ),
               ),
             ],
@@ -410,7 +384,7 @@ class _ArchivesScreenState extends ConsumerState<ArchivesScreen>
                 tooltip: 'Supprimer',
                 icon: const Icon(
                   Icons.delete_outline,
-                  color: Colors.red,
+                  color: ProC.alerte,
                   size: 20,
                 ),
                 onPressed: onDelete,

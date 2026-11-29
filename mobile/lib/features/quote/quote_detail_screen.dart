@@ -3959,7 +3959,7 @@ class _QuoteDetailScreenState extends ConsumerState<QuoteDetailScreen> {
                     width: 20,
                     height: 20,
                     child: CircularProgressIndicator(
-                      color: Theme.of(context).colorScheme.surface,
+                      color: ProC.encre,
                       strokeWidth: 2,
                     ),
                   )

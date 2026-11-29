@@ -31,19 +31,8 @@ import 'package:koji/features/interventions/intervention_list_screen.dart';
 import 'package:koji/features/planning/planning_screen.dart';
 import 'package:koji/features/profile/company_profile_screen.dart';
 import 'package:koji/features/profile/my_signature_screen.dart';
-import 'package:koji/features/quote/budget_category_detail_screen.dart';
-import 'package:koji/features/quote/budget_history_screen.dart';
-import 'package:koji/features/quote/chantier_add_task_screen.dart';
-import 'package:koji/features/quote/chantier_afaire_screen.dart';
-import 'package:koji/features/quote/chantier_budget_screen.dart';
 import 'package:koji/apps/entreprise/chantiers/pro_nouveau_chantier_screen.dart';
-import 'package:koji/features/quote/chantier_dashboard_screen.dart';
-import 'package:koji/features/quote/chantier_devis_screen.dart';
-import 'package:koji/features/quote/chantier_documents_screen.dart';
-import 'package:koji/features/quote/chantier_info_screen.dart';
-import 'package:koji/features/quote/chantier_rdv_screen.dart';
 import 'package:koji/features/quote/chantier_worker_activity_screen.dart';
-import 'package:koji/features/quote/client_details_screen.dart';
 import 'package:koji/features/bibliotheque/bibliotheque_screens.dart';
 import 'package:koji/features/calendrier_pro/calendrier_pro.dart';
 import 'package:koji/features/contacts/contacts_pro.dart';
@@ -59,15 +48,10 @@ import 'package:koji/features/compte/premier_mois_pro.dart';
 import 'package:koji/features/parcours/mon_parcours_pro.dart';
 import 'package:koji/features/depenses/depenses_screens.dart';
 import 'package:koji/features/quote/ouvrage_library_screen.dart';
-import 'package:koji/features/quote/photo_preview_screen.dart';
 import 'package:koji/features/quote/quote_detail_screen.dart';
 import 'package:koji/features/quote/quote_messages_screen.dart';
 import 'package:koji/features/quote/quote_success_screen.dart';
 import 'package:koji/features/quote/room_selection_screen.dart';
-import 'package:koji/features/quote/room_task_screen.dart';
-import 'package:koji/features/quote/visual_evidence_grid_screen.dart';
-import 'package:koji/features/quote/visual_proof_screen.dart';
-import 'package:koji/features/settings/pricing_settings_screen.dart';
 import 'package:koji/features/splash/splash_screen.dart';
 import 'package:koji/features/synchronization/ajouter_rdv_screen.dart';
 import 'package:koji/features/synchronization/assignment_success_screen.dart';
@@ -206,83 +190,6 @@ GoRouter buildEntrepriseRouter({bool requireSession = true}) => GoRouter(
                 );
               },
             ),
-            GoRoute(
-              path: '/chantier/outils',
-              pageBuilder: (context, state) {
-                final data = state.extra as Map<String, dynamic>? ?? {};
-                return _buildPageWithTransition(
-                  context,
-                  state,
-                  ChantierDashboardScreen(data: data),
-                );
-              },
-            ),
-            GoRoute(
-              path: '/chantier/info',
-              pageBuilder: (context, state) {
-                final data = state.extra as Map<String, dynamic>? ?? {};
-                return _buildPageWithTransition(
-                  context,
-                  state,
-                  ChantierInfoScreen(data: data),
-                );
-              },
-            ),
-            GoRoute(
-              path: '/chantier/afaire',
-              pageBuilder: (context, state) {
-                final data = state.extra as Map<String, dynamic>? ?? {};
-                return _buildPageWithTransition(
-                  context,
-                  state,
-                  ChantierAFaireScreen(data: data),
-                );
-              },
-            ),
-            GoRoute(
-              path: '/chantier/budget',
-              pageBuilder: (context, state) {
-                final data = state.extra as Map<String, dynamic>? ?? {};
-                return _buildPageWithTransition(
-                  context,
-                  state,
-                  ChantierBudgetScreen(data: data),
-                );
-              },
-            ),
-            GoRoute(
-              path: '/chantier/budget/detail',
-              pageBuilder: (context, state) {
-                final data = state.extra as Map<String, dynamic>? ?? {};
-                return _buildPageWithTransition(
-                  context,
-                  state,
-                  BudgetCategoryDetailScreen(data: data),
-                );
-              },
-            ),
-            GoRoute(
-              path: '/chantier/budget/history',
-              pageBuilder: (context, state) {
-                final data = state.extra as Map<String, dynamic>? ?? {};
-                return _buildPageWithTransition(
-                  context,
-                  state,
-                  BudgetHistoryScreen(data: data),
-                );
-              },
-            ),
-            GoRoute(
-              path: '/chantier/devis',
-              pageBuilder: (context, state) {
-                final data = state.extra as Map<String, dynamic>? ?? {};
-                return _buildPageWithTransition(
-                  context,
-                  state,
-                  ChantierDevisScreen(data: data),
-                );
-              },
-            ),
             // Factures : mêmes données et mêmes règles que /facturation du
             // site (API koji-web).
             GoRoute(
@@ -332,39 +239,6 @@ GoRouter buildEntrepriseRouter({bool requireSession = true}) => GoRouter(
               },
             ),
             GoRoute(
-              path: '/chantier/rdv',
-              pageBuilder: (context, state) {
-                final data = state.extra as Map<String, dynamic>? ?? {};
-                return _buildPageWithTransition(
-                  context,
-                  state,
-                  ChantierRdvScreen(data: data),
-                );
-              },
-            ),
-            GoRoute(
-              path: '/chantier/add-task',
-              pageBuilder: (context, state) {
-                final data = state.extra as Map<String, dynamic>? ?? {};
-                return _buildPageWithTransition(
-                  context,
-                  state,
-                  ChantierAddTaskScreen(data: data),
-                );
-              },
-            ),
-            GoRoute(
-              path: '/chantier/documents',
-              pageBuilder: (context, state) {
-                final data = state.extra as Map<String, dynamic>? ?? {};
-                return _buildPageWithTransition(
-                  context,
-                  state,
-                  ChantierDocumentsScreen(data: data),
-                );
-              },
-            ),
-            GoRoute(
               path: '/chantier/worker-activity',
               pageBuilder: (context, state) {
                 final data = state.extra as Map<String, dynamic>? ?? {};
@@ -376,33 +250,6 @@ GoRouter buildEntrepriseRouter({bool requireSession = true}) => GoRouter(
               },
             ),
             GoRoute(
-              path: '/quote/client-details',
-              pageBuilder: (context, state) => _buildPageWithTransition(
-                context,
-                state,
-                const ClientDetailsScreen(),
-              ),
-            ),
-            GoRoute(
-              path: '/quote/visual-proofs',
-              pageBuilder: (context, state) => _buildPageWithTransition(
-                context,
-                state,
-                const VisualProofScreen(),
-              ),
-            ),
-            GoRoute(
-              path: '/quote/visual-evidence-grid',
-              pageBuilder: (context, state) {
-                final images = state.extra as List<String>? ?? [];
-                return _buildPageWithTransition(
-                  context,
-                  state,
-                  VisualEvidenceGridScreen(initialImages: images),
-                );
-              },
-            ),
-            GoRoute(
               path: '/quote/room-selection',
               pageBuilder: (context, state) {
                 final images = state.extra as List<String>? ?? [];
@@ -410,39 +257,6 @@ GoRouter buildEntrepriseRouter({bool requireSession = true}) => GoRouter(
                   context,
                   state,
                   RoomSelectionScreen(initialImages: images),
-                );
-              },
-            ),
-            GoRoute(
-              path: '/quote/room-details',
-              pageBuilder: (context, state) {
-                // Accept either the typed QuoteRoomArgs or a legacy Map for backwards-compat
-                final extra = state.extra;
-                late List<String> roomIds;
-                late List<String> images;
-                if (extra is QuoteRoomArgs) {
-                  roomIds = extra.roomIds;
-                  images = extra.images;
-                } else {
-                  final map = extra as Map<String, dynamic>? ?? {};
-                  roomIds = map['roomIds'] as List<String>? ?? [];
-                  images = map['images'] as List<String>? ?? [];
-                }
-                return _buildPageWithTransition(
-                  context,
-                  state,
-                  RoomTaskScreen(selectedRoomIds: roomIds, images: images),
-                );
-              },
-            ),
-            GoRoute(
-              path: '/quote/photo-preview',
-              pageBuilder: (context, state) {
-                final imagePath = state.uri.queryParameters['imagePath'];
-                return _buildPageWithTransition(
-                  context,
-                  state,
-                  PhotoPreviewScreen(imagePath: imagePath),
                 );
               },
             ),
@@ -1145,14 +959,6 @@ GoRouter buildEntrepriseRouter({bool requireSession = true}) => GoRouter(
               },
             ),
             // Settings Routes
-            GoRoute(
-              path: '/settings/pricing',
-              pageBuilder: (context, state) => _buildPageWithTransition(
-                context,
-                state,
-                const PricingSettingsScreen(),
-              ),
-            ),
             // Profile Routes
             GoRoute(
               path: '/profile/company',

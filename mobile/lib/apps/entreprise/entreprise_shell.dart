@@ -51,8 +51,7 @@ class EntrepriseShell extends ConsumerWidget {
   // mixin SansBoutonKoji.
   static const _sansKoji = [
     '/quote/', '/demarrage', '/signature', '/business-info', '/profession',
-    '/chantier/create', '/chantier/outils', '/chantier/budget', '/chantier/info',
-    '/chantier/afaire', '/chantier/add-task', '/chantier/facturation/create',
+    '/chantier/create', '/chantier/facturation/create',
     '/fournitures/article', '/interventions/new',
   ];
   static const _sections = {'chantiers': 'Chantiers', 'facturation': 'Factures', 'depenses': 'Dépenses', 'equipe': 'Équipe', 'contacts': 'Contacts', 'calendrier': 'Calendrier', 'kojipage': 'KojiPage', 'reseau-pro': 'Réseau pro', 'intervention-rapide': 'Intervention', 'fournitures': 'Fournitures', 'bibliotheque': 'Bibliothèque'};

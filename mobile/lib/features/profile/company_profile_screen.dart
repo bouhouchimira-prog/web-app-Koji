@@ -6,6 +6,7 @@ import 'package:koji/features/auth/repository/auth_repository.dart';
 import 'package:koji/features/auth/repository/user_repository.dart';
 import 'dart:io';
 import 'package:image_picker/image_picker.dart';
+import 'package:koji/apps/entreprise/pro_home/pro_da.dart';
 
 /// Nombre montré dans un champ : « 750 » pour 750.0, « 7.5 » pour 7.5.
 String nombreSaisi(num? n, String parDefaut) {
@@ -119,7 +120,7 @@ class _CompanyProfileScreenState extends ConsumerState<CompanyProfileScreen> {
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(
               content: Text(messageErreur(e, defaut: "Chargement impossible. Vérifiez la connexion et réessayez.")),
-              backgroundColor: Colors.red),
+              backgroundColor: ProC.alerte),
         );
       }
     } finally {
@@ -184,7 +185,7 @@ class _CompanyProfileScreenState extends ConsumerState<CompanyProfileScreen> {
         ScaffoldMessenger.of(context).showSnackBar(
           const SnackBar(
             content: Text('✅ Profil enregistré avec succès'),
-            backgroundColor: Colors.green,
+            backgroundColor: ProC.encre,
           ),
         );
         Navigator.pop(context);
@@ -194,7 +195,7 @@ class _CompanyProfileScreenState extends ConsumerState<CompanyProfileScreen> {
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(
             content: Text(messageErreur(e)),
-            backgroundColor: Colors.red,
+            backgroundColor: ProC.alerte,
           ),
         );
       }
@@ -208,18 +209,9 @@ class _CompanyProfileScreenState extends ConsumerState<CompanyProfileScreen> {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      backgroundColor: const Color(0xFFF5F5F2),
-      appBar: AppBar(
-        title: const Text(
-          'Profil Entreprise',
-          style: TextStyle(
-            fontWeight: FontWeight.bold,
-            color: Color(0xFF171B1E),
-          ),
-        ),
-        backgroundColor: Theme.of(context).scaffoldBackgroundColor,
-        elevation: 0,
-        iconTheme: const IconThemeData(color: Color(0xFF171B1E)),
+      backgroundColor: ProC.page,
+      appBar: ProEnTete(
+        titre: "Profil de l'entreprise",
       ),
       body: _isLoading
           ? const Center(child: CircularProgressIndicator())
@@ -242,7 +234,7 @@ class _CompanyProfileScreenState extends ConsumerState<CompanyProfileScreen> {
                               decoration: BoxDecoration(
                                 shape: BoxShape.circle,
                                 border: Border.all(
-                                  color: const Color(0xFF171B1E),
+                                  color: ProC.encre,
                                   width: 3,
                                 ),
                                 color: Theme.of(context).colorScheme.surface,
@@ -264,7 +256,7 @@ class _CompanyProfileScreenState extends ConsumerState<CompanyProfileScreen> {
                                   ? const Icon(
                                       Icons.add_photo_alternate_outlined,
                                       size: 50,
-                                      color: Color(0xFF171B1E),
+                                      color: ProC.encre,
                                     )
                                   : null,
                             ),
@@ -275,7 +267,7 @@ class _CompanyProfileScreenState extends ConsumerState<CompanyProfileScreen> {
                                 width: 40,
                                 height: 40,
                                 decoration: BoxDecoration(
-                                  color: const Color(0xFF171B1E),
+                                  color: ProC.encre,
                                   shape: BoxShape.circle,
                                   border:
                                       Border.all(color: Theme.of(context).colorScheme.surface, width: 3),
@@ -297,7 +289,7 @@ class _CompanyProfileScreenState extends ConsumerState<CompanyProfileScreen> {
                         'Changer le logo',
                         style: TextStyle(
                           fontSize: 14,
-                          color: Color(0xFF5B5F66),
+                          color: ProC.gris,
                         ),
                       ),
                     ),
@@ -324,8 +316,8 @@ class _CompanyProfileScreenState extends ConsumerState<CompanyProfileScreen> {
                     // Save Button
                     ElevatedButton(
                       style: ElevatedButton.styleFrom(
-                        backgroundColor: const Color(0xFF171B1E),
-                        foregroundColor: Colors.white,
+                        backgroundColor: ProC.jaune,
+                        foregroundColor: ProC.encre,
                         padding: const EdgeInsets.symmetric(vertical: 16),
                         shape: RoundedRectangleBorder(
                           borderRadius: BorderRadius.circular(4),
@@ -339,7 +331,7 @@ class _CompanyProfileScreenState extends ConsumerState<CompanyProfileScreen> {
                               child: CircularProgressIndicator(
                                 strokeWidth: 2,
                                 valueColor:
-                                    AlwaysStoppedAnimation<Color>(Colors.white),
+                                    AlwaysStoppedAnimation<Color>(ProC.encre),
                               ),
                             )
                           : const Text(
@@ -365,7 +357,7 @@ class _CompanyProfileScreenState extends ConsumerState<CompanyProfileScreen> {
         style: const TextStyle(
           fontSize: 18,
           fontWeight: FontWeight.bold,
-          color: Color(0xFF171B1E),
+          color: ProC.encre,
         ),
       ),
     );
@@ -373,7 +365,7 @@ class _CompanyProfileScreenState extends ConsumerState<CompanyProfileScreen> {
 
   Widget _buildPricingCard() {
     return Card(
-      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(4), side: const BorderSide(color: Color(0xFFCFCFC9))),
+      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(4), side: const BorderSide(color: ProC.cadre)),
       elevation: 0,
       child: Padding(
         padding: const EdgeInsets.all(20),
@@ -386,7 +378,7 @@ class _CompanyProfileScreenState extends ConsumerState<CompanyProfileScreen> {
               inputFormatters: [FilteringTextInputFormatter.digitsOnly],
               decoration: InputDecoration(
                 labelText: 'Tarif journalier (€ HT / jour)',
-                prefixIcon: const Icon(Icons.euro, color: Color(0xFF171B1E)),
+                prefixIcon: const Icon(Icons.euro, color: ProC.encre),
                 border:
                     OutlineInputBorder(borderRadius: BorderRadius.circular(4)),
                 filled: true,
@@ -412,7 +404,7 @@ class _CompanyProfileScreenState extends ConsumerState<CompanyProfileScreen> {
               decoration: InputDecoration(
                 labelText: 'Heures par jour',
                 prefixIcon:
-                    const Icon(Icons.access_time, color: Color(0xFF171B1E)),
+                    const Icon(Icons.access_time, color: ProC.encre),
                 border:
                     OutlineInputBorder(borderRadius: BorderRadius.circular(4)),
                 filled: true,
@@ -435,17 +427,17 @@ class _CompanyProfileScreenState extends ConsumerState<CompanyProfileScreen> {
             Container(
               padding: const EdgeInsets.all(16),
               decoration: BoxDecoration(
-                color: const Color(0xFF171B1E).withValues(alpha: 0.1),
+                color: ProC.encre.withValues(alpha: 0.1),
                 borderRadius: BorderRadius.circular(4),
                 border: Border.all(
-                    color: const Color(0xFF171B1E).withValues(alpha: 0.3)),
+                    color: ProC.encre.withValues(alpha: 0.3)),
               ),
               child: Row(
                 mainAxisAlignment: MainAxisAlignment.spaceBetween,
                 children: [
                   const Row(
                     children: [
-                      Icon(Icons.calculate, color: Color(0xFF171B1E)),
+                      Icon(Icons.calculate, color: ProC.encre),
                       SizedBox(width: 8),
                       Text(
                         'Coût horaire',
@@ -460,7 +452,7 @@ class _CompanyProfileScreenState extends ConsumerState<CompanyProfileScreen> {
                     style: const TextStyle(
                       fontSize: 16,
                       fontWeight: FontWeight.bold,
-                      color: Color(0xFF171B1E),
+                      color: ProC.encre,
                     ),
                   ),
                 ],
@@ -485,7 +477,7 @@ class _CompanyProfileScreenState extends ConsumerState<CompanyProfileScreen> {
 
   Widget _buildProfessionsCard() {
     return Card(
-      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(4), side: const BorderSide(color: Color(0xFFCFCFC9))),
+      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(4), side: const BorderSide(color: ProC.cadre)),
       elevation: 0,
       child: Padding(
         padding: const EdgeInsets.all(20),
@@ -494,7 +486,7 @@ class _CompanyProfileScreenState extends ConsumerState<CompanyProfileScreen> {
           children: [
             const Text(
               'Sélectionnez un ou plusieurs métiers',
-              style: TextStyle(fontSize: 13, color: Color(0xFF5B5F66)),
+              style: TextStyle(fontSize: 13, color: ProC.gris),
             ),
             const SizedBox(height: 12),
             Wrap(
@@ -515,22 +507,22 @@ class _CompanyProfileScreenState extends ConsumerState<CompanyProfileScreen> {
                   avatar: Icon(
                     p['icon'] as IconData,
                     size: 18,
-                    color: selected ? Colors.white : const Color(0xFF171B1E),
+                    color: selected ? Colors.white : ProC.encre,
                   ),
                   label: Text(name),
                   labelStyle: TextStyle(
-                    color: selected ? Colors.white : const Color(0xFF171B1E),
+                    color: selected ? Colors.white : ProC.encre,
                     fontWeight: FontWeight.w600,
                   ),
                   backgroundColor: Colors.white,
-                  selectedColor: const Color(0xFF171B1E),
+                  selectedColor: ProC.encre,
                   showCheckmark: false,
                   shape: RoundedRectangleBorder(
                     borderRadius: BorderRadius.circular(4),
                     side: BorderSide(
                       color: selected
-                          ? const Color(0xFF171B1E)
-                          : const Color(0xFFCFCFC9),
+                          ? ProC.encre
+                          : ProC.cadre,
                     ),
                   ),
                 );
@@ -544,7 +536,7 @@ class _CompanyProfileScreenState extends ConsumerState<CompanyProfileScreen> {
 
   Widget _buildBusinessInfoCard() {
     return Card(
-      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(4), side: const BorderSide(color: Color(0xFFCFCFC9))),
+      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(4), side: const BorderSide(color: ProC.cadre)),
       elevation: 0,
       child: Padding(
         padding: const EdgeInsets.all(20),
@@ -649,7 +641,7 @@ class _CompanyProfileScreenState extends ConsumerState<CompanyProfileScreen> {
       validator: validator,
       decoration: InputDecoration(
         labelText: label,
-        prefixIcon: Icon(icon, color: const Color(0xFF171B1E)),
+        prefixIcon: Icon(icon, color: ProC.encre),
         border: OutlineInputBorder(borderRadius: BorderRadius.circular(4)),
         filled: true,
         fillColor: Colors.white,
