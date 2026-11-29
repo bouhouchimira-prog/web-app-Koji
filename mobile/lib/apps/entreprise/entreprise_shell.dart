@@ -52,7 +52,7 @@ class EntrepriseShell extends ConsumerWidget {
   static const _sansKoji = [
     '/quote/', '/demarrage', '/signature', '/business-info', '/profession',
     '/chantier/create', '/chantier/facturation/create',
-    '/fournitures/article', '/interventions/new',
+    '/fournitures/article',
   ];
   static const _sections = {'chantiers': 'Chantiers', 'facturation': 'Factures', 'depenses': 'Dépenses', 'equipe': 'Équipe', 'contacts': 'Contacts', 'calendrier': 'Calendrier', 'kojipage': 'KojiPage', 'reseau-pro': 'Réseau pro', 'intervention-rapide': 'Intervention', 'fournitures': 'Fournitures', 'bibliotheque': 'Bibliothèque'};
 

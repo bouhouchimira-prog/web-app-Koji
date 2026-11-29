@@ -1,6 +1,5 @@
 import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
-import 'package:koji/features/synchronization/data/project_model.dart';
 import 'data/calendar_event_model.dart';
 import 'data/calendar_repository.dart';
 import 'package:koji/apps/entreprise/pro_home/pro_da.dart';
@@ -38,22 +37,14 @@ class _DetailPlanningScreenState extends State<DetailPlanningScreen> {
     }
   }
 
-  void _openTeamAssignment(CalendarEvent event) {
-    if (event.projectId != null) {
-      // Build a minimal Project from the event data and go to assignment screen
-      final project = Project(
-        id: event.projectId!,
-        title: event.title,
-        clientName: event.clientName ?? '',
-        address: event.address,
-        status: event.status,
-      );
-      context.push('/projects/assign/${event.projectId}', extra: project);
-    } else {
-      // No linked project — let the user pick one
-      context.push('/projects');
-    }
+  // Ajouter des compagnons = modifier l'événement : le formulaire a son
+  // propre choix des compagnons (T-53 ; l'ancien parcours Projets › Ouvriers
+  // › Planning est retiré).
+  Future<void> _openTeamAssignment(CalendarEvent event) async {
+    await context.push('/calendrier/new-event', extra: event);
+    _load();
   }
+
 
   Color get _statusColor {
     switch (_event?.status) {
