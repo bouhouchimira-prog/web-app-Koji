@@ -25,10 +25,6 @@ import 'package:koji/features/fournitures/pro/fournitures_extra_screens.dart';
 import 'package:koji/features/fournitures/pro/fournitures_pro_screen.dart';
 import 'package:koji/features/help/aide_pro.dart';
 import 'package:koji/features/home/home_screen.dart';
-import 'package:koji/features/interventions/intervention_detail_screen.dart';
-import 'package:koji/features/interventions/intervention_form_screen.dart';
-import 'package:koji/features/interventions/intervention_list_screen.dart';
-import 'package:koji/features/planning/planning_screen.dart';
 import 'package:koji/features/profile/company_profile_screen.dart';
 import 'package:koji/features/profile/my_signature_screen.dart';
 import 'package:koji/apps/entreprise/chantiers/pro_nouveau_chantier_screen.dart';
@@ -53,24 +49,7 @@ import 'package:koji/features/quote/quote_messages_screen.dart';
 import 'package:koji/features/quote/quote_success_screen.dart';
 import 'package:koji/features/quote/room_selection_screen.dart';
 import 'package:koji/features/splash/splash_screen.dart';
-import 'package:koji/features/synchronization/ajouter_rdv_screen.dart';
-import 'package:koji/features/synchronization/assignment_success_screen.dart';
-import 'package:koji/features/synchronization/attendance_weekly_screen.dart';
-import 'package:koji/features/synchronization/chantier_task_planning_screen.dart';
-import 'package:koji/features/synchronization/create_worker_screen.dart';
-import 'package:koji/features/synchronization/data/project_model.dart';
-import 'package:koji/features/synchronization/data/worker_model.dart';
-import 'package:koji/features/synchronization/nouveau_contact_screen.dart';
-import 'package:koji/features/synchronization/pointage_heures_screen.dart';
-import 'package:koji/features/synchronization/project_detail_screen.dart';
-import 'package:koji/features/synchronization/project_selection_screen.dart';
-import 'package:koji/features/synchronization/schedule_task_screen.dart';
-import 'package:koji/features/synchronization/synchronization_screen.dart';
-import 'package:koji/features/synchronization/worker_assignment_screen.dart';
-import 'package:koji/features/synchronization/worker_detail_screen.dart';
-import 'package:koji/features/synchronization/worker_list_screen.dart';
 import 'package:koji/features/notifications_pro/notifications_pro.dart';
-import 'package:koji/features/synchronization/worker_success_screen.dart';
 
 // Routes of the entreprise app (Koji Pro). Start / onboarding pages are
 // full-screen; every signed-in page is wrapped by [EntrepriseShell], which adds
@@ -625,33 +604,6 @@ GoRouter buildEntrepriseRouter({bool requireSession = true}) => GoRouter(
             ),
             // Interventions Routes
             GoRoute(
-              path: '/interventions',
-              pageBuilder: (context, state) => _buildPageWithTransition(
-                context,
-                state,
-                const InterventionListScreen(),
-              ),
-            ),
-            GoRoute(
-              path: '/interventions/new',
-              pageBuilder: (context, state) => _buildPageWithTransition(
-                context,
-                state,
-                const InterventionFormScreen(),
-              ),
-            ),
-            GoRoute(
-              path: '/interventions/detail',
-              pageBuilder: (context, state) {
-                final id = state.extra as String? ?? '';
-                return _buildPageWithTransition(
-                  context,
-                  state,
-                  InterventionDetailScreen(interventionId: id),
-                );
-              },
-            ),
-            GoRoute(
               path: '/signature',
               pageBuilder: (context, state) => _buildPageWithTransition(
                 context,
@@ -660,195 +612,8 @@ GoRouter buildEntrepriseRouter({bool requireSession = true}) => GoRouter(
               ),
             ),
             // Synchronization Routes
-            GoRoute(
-              path: '/synchronization',
-              pageBuilder: (context, state) => _buildPageWithTransition(
-                context,
-                state,
-                const SynchronizationScreen(),
-              ),
-            ),
-            GoRoute(
-              path: '/synchronization/pointage',
-              pageBuilder: (context, state) => _buildPageWithTransition(
-                context,
-                state,
-                const PointageHeuresScreen(),
-              ),
-            ),
-            GoRoute(
-              path: '/synchronization/pointage/new-contact',
-              pageBuilder: (context, state) => _buildPageWithTransition(
-                context,
-                state,
-                const NouveauContactScreen(),
-              ),
-            ),
-            GoRoute(
-              path: '/synchronization/pointage/rdv',
-              pageBuilder: (context, state) {
-                final worker = state.extra as Worker?;
-                return _buildPageWithTransition(
-                  context,
-                  state,
-                  AjouterRdvScreen(worker: worker),
-                );
-              },
-            ),
-            GoRoute(
-              path: '/synchronization/pointage/attendance',
-              pageBuilder: (context, state) {
-                final worker = state.extra as Worker;
-                return _buildPageWithTransition(
-                  context,
-                  state,
-                  AttendanceWeeklyScreen(worker: worker),
-                );
-              },
-            ),
-            GoRoute(
-              path: '/synchronization/plan-tasks',
-              pageBuilder: (context, state) {
-                final args = state.extra as Map<String, dynamic>?;
-                return _buildPageWithTransition(
-                  context,
-                  state,
-                  ChantierTaskPlanningScreen(
-                    initialChantierId: args?['chantierId'] as String?,
-                  ),
-                );
-              },
-            ),
-            GoRoute(
-              path: '/synchronization/schedule-task',
-              pageBuilder: (context, state) {
-                final args = state.extra as Map<String, dynamic>?;
-                return _buildPageWithTransition(
-                  context,
-                  state,
-                  ScheduleTaskScreen(
-                    chantierId: args?['chantierId'] as String?,
-                    chantierTaskId: args?['chantierTaskId'] as String?,
-                    editingTaskId: args?['editingTaskId'] as String?,
-                    initialDate: args?['initialDate'] as DateTime?,
-                    initialTitle: args?['initialTitle'] as String?,
-                    initialWorkerId: args?['initialWorkerId'] as String?,
-                  ),
-                );
-              },
-            ),
             // Worker Routes
-            GoRoute(
-              path: '/workers',
-              pageBuilder: (context, state) => _buildPageWithTransition(
-                context,
-                state,
-                const WorkerListScreen(),
-              ),
-            ),
-            GoRoute(
-              path: '/workers/create',
-              pageBuilder: (context, state) {
-                final worker = state.extra as Worker?;
-                return _buildPageWithTransition(
-                  context,
-                  state,
-                  CreateWorkerScreen(worker: worker),
-                );
-              },
-            ),
-            GoRoute(
-              path: '/workers/success',
-              pageBuilder: (context, state) {
-                final worker = state.extra as Worker?;
-                return _buildPageWithTransition(
-                  context,
-                  state,
-                  WorkerSuccessScreen(worker: worker),
-                );
-              },
-            ),
-            GoRoute(
-              path: '/workers/detail',
-              pageBuilder: (context, state) {
-                // SAFETY FIX: the old code did `state.extra as Worker` (non-nullable).
-                // If the caller forgot to pass a Worker, this would throw a ClassCastException
-                // at runtime with no helpful error. We now do a safe nullable cast and log a
-                // warning instead of crashing.
-                final worker = state.extra as Worker?;
-                assert(worker != null,
-                    '/workers/detail was pushed without a Worker argument');
-                if (worker == null) {
-                  // Graceful fallback: pop back instead of crashing.
-                  return _buildPageWithTransition(
-                    context,
-                    state,
-                    const SizedBox.shrink(),
-                  );
-                }
-                return _buildPageWithTransition(
-                  context,
-                  state,
-                  WorkerDetailScreen(worker: worker),
-                );
-              },
-            ),
             // Project Assignment Routes
-            GoRoute(
-              path: '/projects',
-              pageBuilder: (context, state) => _buildPageWithTransition(
-                context,
-                state,
-                const ProjectSelectionScreen(),
-              ),
-            ),
-            GoRoute(
-              path: '/projects/detail/:projectId',
-              pageBuilder: (context, state) {
-                final projectId = state.pathParameters['projectId']!;
-                final project = state.extra as Project?;
-                return _buildPageWithTransition(
-                  context,
-                  state,
-                  ProjectDetailScreen(projectId: projectId, project: project),
-                );
-              },
-            ),
-            GoRoute(
-              path: '/projects/assign/:projectId',
-              pageBuilder: (context, state) {
-                final extra = state.extra;
-                if (extra is! Project) {
-                  return _buildPageWithTransition(
-                    context,
-                    state,
-                    const ProjectSelectionScreen(),
-                  );
-                }
-                final project = extra;
-                return _buildPageWithTransition(
-                  context,
-                  state,
-                  WorkerAssignmentScreen(project: project),
-                );
-              },
-            ),
-            GoRoute(
-              path: '/projects/success',
-              pageBuilder: (context, state) => _buildPageWithTransition(
-                context,
-                state,
-                const AssignmentSuccessScreen(),
-              ),
-            ),
-            GoRoute(
-              path: '/planning',
-              pageBuilder: (context, state) => _buildPageWithTransition(
-                context,
-                state,
-                const PlanningScreen(),
-              ),
-            ),
             // ── Calendar routes ──────────────────────────────────────
             // Calendrier (maquettes PRO-11 à 11.4), sur l'API du site.
             GoRoute(

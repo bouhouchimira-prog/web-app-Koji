@@ -26,9 +26,7 @@ const _routes = {
   'urgences': '/urgences',
   'bibliotheque': '/bibliotheque',
   'calendrier': '/calendrier',
-  'planning': '/planning',
   'equipe': '/equipe',
-  'interventions': '/interventions',
   'archives': '/archives',
   'profil': '/profile/company',
   'signature': '/signature',
@@ -121,8 +119,7 @@ String? entrepriseActiveNav(String path, int homeTab) {
   if (starts('/urgences')) return 'urgences';
   if (starts('/ouvrage-library') || starts('/bibliotheque')) return 'bibliotheque';
   if (starts('/calendrier')) return 'calendrier';
-  if (starts('/planning')) return 'planning';
-  if (starts('/equipe') || starts('/synchronization') || starts('/workers') || starts('/projects')) {
+  if (starts('/equipe')) {
     return 'equipe';
   }
   if (starts('/interventions') || starts('/intervention-rapide')) return 'interventions';
