@@ -1,24 +1,28 @@
 import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'data/calendar_event_model.dart';
 import 'data/calendar_repository.dart';
+import 'data/compagnons_evenement.dart';
 import 'package:koji/apps/entreprise/pro_home/pro_da.dart';
 
-class DetailPlanningScreen extends StatefulWidget {
+class DetailPlanningScreen extends ConsumerStatefulWidget {
   final String eventId;
   const DetailPlanningScreen({super.key, required this.eventId});
 
   @override
-  State<DetailPlanningScreen> createState() => _DetailPlanningScreenState();
+  ConsumerState<DetailPlanningScreen> createState() => _DetailPlanningScreenState();
 }
 
-class _DetailPlanningScreenState extends State<DetailPlanningScreen> {
+class _DetailPlanningScreenState extends ConsumerState<DetailPlanningScreen> {
   static const _darkNavy = ProC.encre;
   static const _bg = ProC.page;
   static const _blue = ProC.encre;
 
   final _repo = CalendarRepository();
   CalendarEvent? _event;
+  // Compagnons de la page Équipe choisis pour l'événement (T-54).
+  List<CalendarEventWorker> _compagnons = const [];
   bool _isLoading = true;
 
   @override
@@ -31,7 +35,11 @@ class _DetailPlanningScreenState extends State<DetailPlanningScreen> {
     setState(() => _isLoading = true);
     try {
       final event = await _repo.fetchEventById(widget.eventId);
-      if (mounted) setState(() { _event = event; _isLoading = false; });
+      var compagnons = const <CalendarEventWorker>[];
+      try {
+        compagnons = await ref.read(compagnonsEvenementProvider).duEvenement(widget.eventId);
+      } catch (_) {}
+      if (mounted) setState(() { _event = event; _compagnons = compagnons; _isLoading = false; });
     } catch (_) {
       if (mounted) setState(() => _isLoading = false);
     }
@@ -195,12 +203,11 @@ class _DetailPlanningScreenState extends State<DetailPlanningScreen> {
                 const SizedBox(height: 24),
               ],
 
-              // Team
-              if (event.workers.isNotEmpty) ...[
-                _sectionTitle('Équipe Affectée'),
-                const SizedBox(height: 14),
-                _buildTeamRow(event),
-              ],
+              // Compagnons de la page Équipe (T-54), toujours visibles : le
+              // bouton « Ajouter » est dans cette rangée.
+              _sectionTitle('Compagnons'),
+              const SizedBox(height: 14),
+              _buildTeamRow(event),
             ],
           ),
         ),
@@ -547,7 +554,8 @@ class _DetailPlanningScreenState extends State<DetailPlanningScreen> {
       spacing: 16,
       runSpacing: 16,
       children: [
-        ...event.workers.map((w) => _workerChip(w)),
+        // Anciens événements : la liste d'avant, s'ils n'ont qu'elle.
+        ...(_compagnons.isNotEmpty ? _compagnons : event.workers).map((w) => _workerChip(w)),
         // Add button
         GestureDetector(
           onTap: () => _openTeamAssignment(event),

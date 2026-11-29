@@ -1,9 +1,14 @@
 import { badRequest, ok } from "../../../lib/http";
-import { getAuth, isUuid } from "../../../lib/server-auth";
+import { getAuth, getVerifiedAuth, isUuid } from "../../../lib/server-auth";
+import { readDb, writeDb } from "../../../lib/db";
+import { enrichirEvenements, oublierEvenement, poserCompagnons } from "../../../lib/calendrier-compagnons";
 import { fixText } from "../../../lib/text";
 
 // Events live in the shared `calendar_events` table used by the koji-main
 // Flutter app, so the planning is the same on web and mobile.
+// Compagnons d'un événement (T-54) : ceux de la page Équipe, gardés dans la
+// base du site (lib/calendrier-compagnons.js). Écriture avec une session
+// vérifiée (getVerifiedAuth), car elle touche le stockage partagé.
 
 function mapEvent(row) {
   return {
@@ -66,6 +71,9 @@ export async function GET(request) {
   if (error) return badRequest(`Lecture du planning impossible: ${error.message}`, 500);
 
   let events = (data || []).map(mapEvent);
+  try {
+    events = enrichirEvenements(events, await readDb(), auth.userId);
+  } catch { /* les événements restent lisibles sans leurs compagnons */ }
   if (day) events = events.filter((event) => String(event.startAt || "").slice(0, 10) === day);
   if (month) events = events.filter((event) => String(event.startAt || "").slice(0, 7) === month);
   return ok({ calendarEvents: events });
@@ -73,7 +81,7 @@ export async function GET(request) {
 
 export async function POST(request) {
   const body = await request.json();
-  const auth = getAuth(request, body);
+  const auth = await getVerifiedAuth(request, body);
   if (!auth) return badRequest("Session expirée. Reconnectez-vous.", 401);
 
   const { data, error } = await auth.supabase
@@ -82,12 +90,21 @@ export async function POST(request) {
     .select()
     .single();
   if (error) return badRequest(`Création de l'évènement impossible: ${error.message}`, 500);
-  return ok({ calendarEvent: mapEvent(data) }, 201);
+  let calendarEvent = mapEvent(data);
+  if (Array.isArray(body.workerIds)) calendarEvent = await enregistrerCompagnons(calendarEvent, body, auth.userId);
+  return ok({ calendarEvent }, 201);
+}
+
+async function enregistrerCompagnons(calendarEvent, body, userId) {
+  const db = await readDb();
+  poserCompagnons(db, userId, calendarEvent.id, body.workerIds, body.chefWorkerId || body.chefId || "");
+  await writeDb(db);
+  return enrichirEvenements([calendarEvent], db, userId)[0];
 }
 
 export async function PATCH(request) {
   const body = await request.json();
-  const auth = getAuth(request, body);
+  const auth = await getVerifiedAuth(request, body);
   if (!auth) return badRequest("Session expirée. Reconnectez-vous.", 401);
   if (!body.id) return badRequest("Identifiant de l'évènement manquant.");
 
@@ -100,6 +117,9 @@ export async function PATCH(request) {
       .maybeSingle();
     if (error) return badRequest(`Suppression impossible: ${error.message}`, 500);
     if (!data) return ok({ error: "Evenement introuvable." }, 404);
+    const db = await readDb();
+    oublierEvenement(db, body.id);
+    await writeDb(db);
     return ok({ calendarEvent: { ...mapEvent(data), deleted: true } });
   }
 
@@ -125,15 +145,17 @@ export async function PATCH(request) {
     updates.status = "Termine";
     updates.progress = 100;
   }
-  if (Object.keys(updates).length === 0) return badRequest("Aucune modification fournie.");
+  const compagnons = Array.isArray(body.workerIds);
+  if (Object.keys(updates).length === 0 && !compagnons) return badRequest("Aucune modification fournie.");
 
-  const { data, error } = await auth.supabase
-    .from("calendar_events")
-    .update(updates)
-    .eq("id", body.id)
-    .select()
-    .maybeSingle();
+  // Sans autre changement, on relit l'événement : la session ne voit que les
+  // siens (RLS), ce qui vérifie qu'il appartient bien à l'entreprise.
+  const { data, error } = Object.keys(updates).length
+    ? await auth.supabase.from("calendar_events").update(updates).eq("id", body.id).select().maybeSingle()
+    : await auth.supabase.from("calendar_events").select("*").eq("id", body.id).maybeSingle();
   if (error) return badRequest(`Mise à jour impossible: ${error.message}`, 500);
   if (!data) return ok({ error: "Evenement introuvable." }, 404);
-  return ok({ calendarEvent: mapEvent(data) });
+  let calendarEvent = mapEvent(data);
+  if (compagnons) calendarEvent = await enregistrerCompagnons(calendarEvent, body, auth.userId);
+  return ok({ calendarEvent });
 }

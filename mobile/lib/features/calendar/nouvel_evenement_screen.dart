@@ -1,22 +1,24 @@
 import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:koji/core/message_erreur.dart';
 import 'package:go_router/go_router.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 import 'data/calendar_event_model.dart';
 import 'data/calendar_repository.dart';
+import 'data/compagnons_evenement.dart';
 import 'package:koji/apps/entreprise/pro_home/pro_da.dart';
 
-class NouvelEvenementScreen extends StatefulWidget {
+class NouvelEvenementScreen extends ConsumerStatefulWidget {
   /// When provided, the form is pre-filled and saves via updateEvent (edit mode).
   final CalendarEvent? initialEvent;
 
   const NouvelEvenementScreen({super.key, this.initialEvent});
 
   @override
-  State<NouvelEvenementScreen> createState() => _NouvelEvenementScreenState();
+  ConsumerState<NouvelEvenementScreen> createState() => _NouvelEvenementScreenState();
 }
 
-class _NouvelEvenementScreenState extends State<NouvelEvenementScreen> {
+class _NouvelEvenementScreenState extends ConsumerState<NouvelEvenementScreen> {
   static const _darkNavy = ProC.encre;
   static const _bg = ProC.page;
   static const _blue = ProC.encre;
@@ -78,17 +80,28 @@ class _NouvelEvenementScreenState extends State<NouvelEvenementScreen> {
     super.dispose();
   }
 
+  // Compagnons de la page Équipe (T-54), et ceux déjà choisis pour
+  // l'événement quand on le modifie.
   Future<void> _fetchWorkers() async {
+    final compagnons = ref.read(compagnonsEvenementProvider);
     try {
-      final userId = _client.auth.currentUser?.id;
-      if (userId == null) return;
-      final data = await _client
-          .from('workers')
-          .select('id, first_name, last_name, profession, profile_picture_url')
-          .order('first_name');
-      if (mounted) setState(() => _workers = List<Map<String, dynamic>>.from(data as List));
+      final equipe = await compagnons.equipe();
+      if (mounted) setState(() => _workers = equipe);
+    } catch (_) {}
+    final event = widget.initialEvent;
+    if (event == null || event.id.isEmpty) return;
+    try {
+      final choisis = await compagnons.duEvenement(event.id);
+      if (!mounted) return;
+      setState(() {
+        _selectedWorkerIds
+          ..clear()
+          ..addAll(choisis.map((w) => w.workerId));
+        _chefWorkerId = choisis.where((w) => w.isChef).map((w) => w.workerId).firstOrNull;
+      });
     } catch (_) {}
   }
+
 
   Future<void> _pickDate({required bool isStart}) async {
     final initial = isStart ? _startDate : _endDate;
@@ -165,6 +178,7 @@ class _NouvelEvenementScreenState extends State<NouvelEvenementScreen> {
         _endTime.hour, _endTime.minute,
       );
 
+      final compagnons = ref.read(compagnonsEvenementProvider);
       if (_isEditing) {
         // Update existing event
         await _repo.updateEvent(widget.initialEvent!.id, {
@@ -175,6 +189,7 @@ class _NouvelEvenementScreenState extends State<NouvelEvenementScreen> {
           'start_at': startAt.toIso8601String(),
           'end_at': endAt.toIso8601String(),
         });
+        await compagnons.enregistrer(widget.initialEvent!.id, List.of(_selectedWorkerIds), chefId: _chefWorkerId);
       } else {
         // Create new event
         final userId = _client.auth.currentUser!.id;
@@ -190,7 +205,11 @@ class _NouvelEvenementScreenState extends State<NouvelEvenementScreen> {
           status: 'En Cours',
           createdAt: DateTime.now(),
         );
-        await _repo.createEvent(event, _selectedWorkerIds, chefWorkerId: _chefWorkerId);
+        // Compagnons de la page Équipe, enregistrés par l'API du site (T-54).
+        final cree = await _repo.createEvent(event, const []);
+        if (cree != null && _selectedWorkerIds.isNotEmpty) {
+          await compagnons.enregistrer(cree.id, List.of(_selectedWorkerIds), chefId: _chefWorkerId);
+        }
       }
 
       if (mounted) {
@@ -499,7 +518,7 @@ class _NouvelEvenementScreenState extends State<NouvelEvenementScreen> {
               ),
             ),
             const SizedBox(height: 16),
-            const Text('Choisir un ouvrier',
+            const Text('Choisir un compagnon',
                 style: TextStyle(
                     fontSize: 16,
                     fontWeight: FontWeight.w700,
