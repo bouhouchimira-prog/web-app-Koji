@@ -1289,7 +1289,7 @@ class _QuoteDetailScreenState extends ConsumerState<QuoteDetailScreen> {
           ScaffoldMessenger.of(context).showSnackBar(
             const SnackBar(
               content: Text('Devis mis à jour'),
-              backgroundColor: Color(0xFF15803D),
+              backgroundColor: ProC.encre,
             ),
           );
         }
@@ -1617,65 +1617,32 @@ class _QuoteDetailScreenState extends ConsumerState<QuoteDetailScreen> {
         if (!didPop) setState(() => _vueDetaillee = false);
       },
       child: Scaffold(
-      backgroundColor: const Color(0xFFF8F9FA),
-      appBar: AppBar(
-        backgroundColor: Theme.of(context).scaffoldBackgroundColor,
-        elevation: 0,
-        leading: Container(
-          margin: const EdgeInsets.all(8),
-          decoration: const BoxDecoration(
-              color: Color(0xFFF1F5F9), shape: BoxShape.circle),
-          child: IconButton(
-            icon: const Icon(Icons.arrow_back,
-                color: Color(0xFF0F172A), size: 20),
-            onPressed: () => _vueDetaillee
-                ? setState(() => _vueDetaillee = false)
-                : context.pop(),
-          ),
-        ),
-        centerTitle: true,
-        title: const Text(
-          'Récapitulatif de votre devis',
-          style: TextStyle(
-              fontWeight: FontWeight.bold,
-              fontSize: 17,
-              color: Color(0xFF0F172A)),
-        ),
+      backgroundColor: ProC.page,
+      appBar: ProEnTete(
+        titre: 'Récapitulatif du devis',
+        sousTitre: 'Client, dates, provisions et mentions',
+        onRetour: () => _vueDetaillee
+            ? setState(() => _vueDetaillee = false)
+            : context.pop(),
         actions: [
           // Aperçu PDF — voir le devis tel qu'il sera, avant de le générer.
-          Container(
-            margin: const EdgeInsets.all(8),
-            decoration: const BoxDecoration(
-                color: Color(0xFFF1F5F9), shape: BoxShape.circle),
-            child: IconButton(
-              icon: const Icon(Icons.visibility_outlined,
-                  color: Color(0xFF0F172A), size: 20),
-              tooltip: 'Aperçu PDF',
-              onPressed: _previewPdf,
-            ),
+          IconButton(
+            icon: const Icon(Icons.visibility_outlined, color: ProC.encre, size: 22),
+            tooltip: 'Aperçu PDF',
+            onPressed: _previewPdf,
           ),
           // Discussion with the client — only meaningful once the devis exists
           // (has an id), since messages are keyed by quote id.
           if ((widget.data['id'] as String?)?.isNotEmpty == true)
-            Container(
-              margin: const EdgeInsets.all(8),
-              decoration: const BoxDecoration(
-                  color: Color(0xFFF1F5F9), shape: BoxShape.circle),
-              child: IconButton(
-                icon: const Icon(Icons.forum_outlined,
-                    color: Color(0xFF0F172A), size: 20),
-                tooltip: 'Discussion',
-                onPressed: () => context.push('/quote/messages', extra: {
-                  'quoteId': widget.data['id'],
-                  'clientName': _clientName,
-                }),
-              ),
+            IconButton(
+              icon: const Icon(Icons.forum_outlined, color: ProC.encre, size: 22),
+              tooltip: 'Discussion',
+              onPressed: () => context.push('/quote/messages', extra: {
+                'quoteId': widget.data['id'],
+                'clientName': _clientName,
+              }),
             ),
         ],
-        bottom: PreferredSize(
-          preferredSize: const Size.fromHeight(1),
-          child: Container(height: 1, color: const Color(0xFFE2E8F0)),
-        ),
       ),
       body: _isLoadingDetails
           ? const Center(child: CircularProgressIndicator())
@@ -1703,7 +1670,7 @@ class _QuoteDetailScreenState extends ConsumerState<QuoteDetailScreen> {
                       child: Center(
                         child: Text(
                             'Aucun lot. Ajoutez un lot pour commencer.',
-                            style: TextStyle(color: Color(0xFF9CA3AF))),
+                            style: TextStyle(color: ProC.gris)),
                       ),
                     )
                   else
@@ -1736,27 +1703,27 @@ class _QuoteDetailScreenState extends ConsumerState<QuoteDetailScreen> {
       padding: const EdgeInsets.all(16),
       decoration: BoxDecoration(
         color: Theme.of(context).colorScheme.surface,
-        borderRadius: BorderRadius.circular(14),
-        border: Border.all(color: const Color(0xFFE2E8F0)),
+        borderRadius: BorderRadius.circular(2),
+        border: Border.all(color: ProC.trait),
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           const Row(
             children: [
-              Icon(Icons.notes_outlined, size: 18, color: Color(0xFF0F172A)),
+              Icon(Icons.notes_outlined, size: 18, color: ProC.encre),
               SizedBox(width: 8),
               Text('Notes & mentions',
                   style: TextStyle(
                       fontSize: 15,
                       fontWeight: FontWeight.bold,
-                      color: Color(0xFF0F172A))),
+                      color: ProC.encre)),
             ],
           ),
           const SizedBox(height: 4),
           const Text(
             'Conditions de paiement, délais, validité, réserves… Ce texte apparaît sur le devis.',
-            style: TextStyle(fontSize: 12, color: Color(0xFF94A3B8)),
+            style: TextStyle(fontSize: 12, color: ProC.gris),
           ),
           const SizedBox(height: 12),
           TextField(
@@ -1764,19 +1731,19 @@ class _QuoteDetailScreenState extends ConsumerState<QuoteDetailScreen> {
             maxLines: null,
             minLines: 4,
             keyboardType: TextInputType.multiline,
-            style: const TextStyle(fontSize: 13, color: Color(0xFF334155)),
+            style: const TextStyle(fontSize: 13, color: ProC.encre),
             decoration: InputDecoration(
               hintText: 'Saisissez vos mentions personnalisées…',
               filled: true,
-              fillColor: const Color(0xFFF8FAFC),
+              fillColor: ProC.doux,
               contentPadding: const EdgeInsets.all(12),
               enabledBorder: OutlineInputBorder(
-                borderRadius: BorderRadius.circular(10),
-                borderSide: const BorderSide(color: Color(0xFFE2E8F0)),
+                borderRadius: BorderRadius.circular(2),
+                borderSide: const BorderSide(color: ProC.trait),
               ),
               focusedBorder: OutlineInputBorder(
-                borderRadius: BorderRadius.circular(10),
-                borderSide: const BorderSide(color: Color(0xFF0F172A)),
+                borderRadius: BorderRadius.circular(2),
+                borderSide: const BorderSide(color: ProC.encre),
               ),
             ),
           ),
@@ -1790,18 +1757,18 @@ class _QuoteDetailScreenState extends ConsumerState<QuoteDetailScreen> {
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
       decoration: BoxDecoration(
-        color: const Color(0xFFF0FDF4),
-        borderRadius: BorderRadius.circular(10),
-        border: Border.all(color: const Color(0xFF86EFAC)),
+        color: ProC.doux,
+        borderRadius: BorderRadius.circular(2),
+        border: Border.all(color: ProC.trait),
       ),
       child: Row(
         children: [
-          const Icon(Icons.edit_note, size: 16, color: Color(0xFF16A34A)),
+          const Icon(Icons.edit_note, size: 16, color: ProC.encre),
           const SizedBox(width: 8),
           const Expanded(
             child: Text(
               'Choisissez le mode de chaque ligne : « Calculé » (Qté × Temps × tarif) ou « Forfait » (prix fixe saisi dans Prix HT). Les totaux se recalculent en temps réel.',
-              style: TextStyle(fontSize: 12, color: Color(0xFF15803D)),
+              style: TextStyle(fontSize: 12, color: ProC.encre),
             ),
           ),
           if (_hourlyRate > 0) ...[
@@ -1809,15 +1776,15 @@ class _QuoteDetailScreenState extends ConsumerState<QuoteDetailScreen> {
             Container(
               padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
               decoration: BoxDecoration(
-                color: const Color(0xFFDCFCE7),
-                borderRadius: BorderRadius.circular(6),
+                color: ProC.doux,
+                borderRadius: BorderRadius.circular(2),
               ),
               child: Text(
-                '${_hourlyRate.toStringAsFixed(2)} €/h',
+                '${montant(_hourlyRate)} €/h',
                 style: const TextStyle(
                     fontSize: 11,
                     fontWeight: FontWeight.bold,
-                    color: Color(0xFF166534)),
+                    color: ProC.encre),
               ),
             ),
           ],
@@ -1853,7 +1820,7 @@ class _QuoteDetailScreenState extends ConsumerState<QuoteDetailScreen> {
               labelText: label,
               isDense: true,
               border: OutlineInputBorder(
-                  borderRadius: BorderRadius.circular(8)),
+                  borderRadius: BorderRadius.circular(2)),
             ),
           ),
         );
@@ -1863,7 +1830,7 @@ class _QuoteDetailScreenState extends ConsumerState<QuoteDetailScreen> {
       isScrollControlled: true,
       backgroundColor: Colors.white,
       shape: const RoundedRectangleBorder(
-        borderRadius: BorderRadius.vertical(top: Radius.circular(20)),
+        borderRadius: BorderRadius.vertical(top: Radius.circular(2)),
       ),
       builder: (ctx) => StatefulBuilder(
         builder: (ctx, setLocal) => Padding(
@@ -1895,8 +1862,8 @@ class _QuoteDetailScreenState extends ConsumerState<QuoteDetailScreen> {
                         width: 48,
                         height: 48,
                         decoration: BoxDecoration(
-                          color: const Color(0xFFF1F5F9),
-                          borderRadius: BorderRadius.circular(10),
+                          color: ProC.doux,
+                          borderRadius: BorderRadius.circular(2),
                           image: _logoPath != null
                               ? DecorationImage(
                                   image: NetworkImage(_logoPath!),
@@ -1905,7 +1872,7 @@ class _QuoteDetailScreenState extends ConsumerState<QuoteDetailScreen> {
                         ),
                         child: _logoPath == null
                             ? const Icon(Icons.add_a_photo_outlined,
-                                size: 20, color: Color(0xFF64748B))
+                                size: 20, color: ProC.gris)
                             : null,
                       ),
                     ),
@@ -1916,7 +1883,7 @@ class _QuoteDetailScreenState extends ConsumerState<QuoteDetailScreen> {
                     style: TextStyle(
                         fontSize: 11,
                         fontWeight: FontWeight.w800,
-                        color: Color(0xFF64748B))),
+                        color: ProC.gris)),
                 const SizedBox(height: 8),
                 field('Nom de l\'entreprise', nameC),
                 field('Adresse', addrC),
@@ -1930,7 +1897,7 @@ class _QuoteDetailScreenState extends ConsumerState<QuoteDetailScreen> {
                     style: TextStyle(
                         fontSize: 11,
                         fontWeight: FontWeight.w800,
-                        color: Color(0xFF64748B))),
+                        color: ProC.gris)),
                 const SizedBox(height: 8),
                 field('Nom du client', clientNameC),
                 field('Adresse du client', clientAddrC),
@@ -1941,7 +1908,7 @@ class _QuoteDetailScreenState extends ConsumerState<QuoteDetailScreen> {
                     style: TextStyle(
                         fontSize: 11,
                         fontWeight: FontWeight.w800,
-                        color: Color(0xFF64748B))),
+                        color: ProC.gris)),
                 const SizedBox(height: 8),
                 field('Lieu d\'exécution', siteC),
                 field('Validité', validityC),
@@ -1957,8 +1924,8 @@ class _QuoteDetailScreenState extends ConsumerState<QuoteDetailScreen> {
                     Expanded(
                       child: ElevatedButton(
                         style: ElevatedButton.styleFrom(
-                          backgroundColor: const Color(0xFF0F172A),
-                          foregroundColor: Colors.white,
+                          backgroundColor: ProC.jaune,
+                          foregroundColor: ProC.encre,
                         ),
                         onPressed: () => Navigator.pop(ctx, true),
                         child: const Text('Enregistrer'),
@@ -2016,21 +1983,13 @@ class _QuoteDetailScreenState extends ConsumerState<QuoteDetailScreen> {
   Widget _buildHeaderCard() {
     return InkWell(
       onTap: _editHeader,
-      borderRadius: BorderRadius.circular(16),
+      borderRadius: BorderRadius.circular(2),
       child: Container(
       padding: const EdgeInsets.all(16),
       decoration: BoxDecoration(
         color: Theme.of(context).colorScheme.surface,
-        borderRadius: BorderRadius.circular(16),
-        boxShadow: [
-          BoxShadow(
-              color: Theme.of(context)
-                  .colorScheme
-                  .onSurface
-                  .withValues(alpha: 0.05),
-              blurRadius: 10,
-              offset: const Offset(0, 4)),
-        ],
+        borderRadius: BorderRadius.circular(2),
+        
       ),
       child: Column(
         children: [
@@ -2038,7 +1997,7 @@ class _QuoteDetailScreenState extends ConsumerState<QuoteDetailScreen> {
           const Row(
             children: [
               Spacer(),
-              Icon(Icons.edit_outlined, size: 15, color: Color(0xFF94A3B8)),
+              Icon(Icons.edit_outlined, size: 15, color: ProC.gris),
             ],
           ),
           Row(
@@ -2051,8 +2010,8 @@ class _QuoteDetailScreenState extends ConsumerState<QuoteDetailScreen> {
                 decoration: BoxDecoration(
                   color: _logoPath != null
                       ? Colors.white
-                      : const Color(0xFF0F172A),
-                  borderRadius: BorderRadius.circular(10),
+                      : ProC.encre,
+                  borderRadius: BorderRadius.circular(2),
                   image: _logoPath != null
                       ? DecorationImage(
                           image: NetworkImage(_logoPath!), fit: BoxFit.cover)
@@ -2075,14 +2034,14 @@ class _QuoteDetailScreenState extends ConsumerState<QuoteDetailScreen> {
                         style: const TextStyle(
                             fontWeight: FontWeight.bold,
                             fontSize: 15,
-                            color: Color(0xFF0F172A))),
+                            color: ProC.encre)),
                     const SizedBox(height: 2),
                     Text(_companyAddress,
                         style: const TextStyle(
-                            fontSize: 11, color: Color(0xFF6B7280))),
+                            fontSize: 11, color: ProC.gris)),
                     Text(_companyPhone,
                         style: const TextStyle(
-                            fontSize: 11, color: Color(0xFF6B7280))),
+                            fontSize: 11, color: ProC.gris)),
                   ],
                 ),
               ),
@@ -2091,26 +2050,26 @@ class _QuoteDetailScreenState extends ConsumerState<QuoteDetailScreen> {
                 padding:
                     const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
                 decoration: BoxDecoration(
-                  color: const Color(0xFFF3E5D8),
-                  borderRadius: BorderRadius.circular(8),
+                  color: ProC.doux,
+                  borderRadius: BorderRadius.circular(2),
                 ),
                 child: Column(
                   children: [
                     const Text('DEVIS N°',
                         style:
-                            TextStyle(fontSize: 8, color: Color(0xFFA18B73))),
+                            TextStyle(fontSize: 8, color: ProC.gris)),
                     Text(_quoteNumber,
                         style: const TextStyle(
                             fontWeight: FontWeight.bold,
                             fontSize: 11,
-                            color: Color(0xFF0F172A))),
+                            color: ProC.encre)),
                   ],
                 ),
               ),
             ],
           ),
           const SizedBox(height: 12),
-          const Divider(height: 1, color: Color(0xFFF3F4F6)),
+          const Divider(height: 1, color: ProC.doux),
           const SizedBox(height: 12),
           Row(
             mainAxisAlignment: MainAxisAlignment.spaceBetween,
@@ -2122,17 +2081,17 @@ class _QuoteDetailScreenState extends ConsumerState<QuoteDetailScreen> {
                       style: TextStyle(
                           fontSize: 9,
                           fontWeight: FontWeight.bold,
-                          color: Color(0xFFA18B73))),
+                          color: ProC.gris)),
                   const SizedBox(height: 4),
                   Text(_clientName,
                       style: const TextStyle(
                           fontWeight: FontWeight.bold,
                           fontSize: 13,
-                          color: Color(0xFF0F172A))),
+                          color: ProC.encre)),
                   if (_clientAddress.isNotEmpty)
                     Text(_clientAddress,
                         style: const TextStyle(
-                            fontSize: 11, color: Color(0xFF6B7280))),
+                            fontSize: 11, color: ProC.gris)),
                 ],
               ),
               Column(
@@ -2142,21 +2101,21 @@ class _QuoteDetailScreenState extends ConsumerState<QuoteDetailScreen> {
                       style: TextStyle(
                           fontSize: 9,
                           fontWeight: FontWeight.bold,
-                          color: Color(0xFFA18B73))),
+                          color: ProC.gris)),
                   Text(_quoteDate,
                       style: const TextStyle(
                           fontSize: 12,
                           fontWeight: FontWeight.w600,
-                          color: Color(0xFF0F172A))),
+                          color: ProC.encre)),
                   const SizedBox(height: 4),
                   const Text('VALIDITÉ',
                       style: TextStyle(
                           fontSize: 9,
                           fontWeight: FontWeight.bold,
-                          color: Color(0xFFA18B73))),
+                          color: ProC.gris)),
                   Text(_quoteValidity,
                       style: const TextStyle(
-                          fontSize: 12, color: Color(0xFF0F172A))),
+                          fontSize: 12, color: ProC.encre)),
                 ],
               ),
             ],
@@ -2166,21 +2125,21 @@ class _QuoteDetailScreenState extends ConsumerState<QuoteDetailScreen> {
             Container(
               padding: const EdgeInsets.all(10),
               decoration: BoxDecoration(
-                color: const Color(0xFFFFFBF6),
-                borderRadius: BorderRadius.circular(8),
-                border: Border.all(color: const Color(0xFFF3E5D8)),
+                color: ProC.doux,
+                borderRadius: BorderRadius.circular(2),
+                border: Border.all(color: ProC.doux),
               ),
               child: Row(
                 children: [
                   const Icon(Icons.location_on_outlined,
-                      size: 14, color: Color(0xFFA18B73)),
+                      size: 14, color: ProC.gris),
                   const SizedBox(width: 8),
                   Expanded(
                     child: Text(_siteAddress,
                         style: const TextStyle(
                             fontSize: 12,
                             fontWeight: FontWeight.w600,
-                            color: Color(0xFF0F172A))),
+                            color: ProC.encre)),
                   ),
                 ],
               ),
@@ -2199,16 +2158,8 @@ class _QuoteDetailScreenState extends ConsumerState<QuoteDetailScreen> {
       padding: const EdgeInsets.all(16),
       decoration: BoxDecoration(
         color: Theme.of(context).colorScheme.surface,
-        borderRadius: BorderRadius.circular(16),
-        boxShadow: [
-          BoxShadow(
-              color: Theme.of(context)
-                  .colorScheme
-                  .onSurface
-                  .withValues(alpha: 0.05),
-              blurRadius: 10,
-              offset: const Offset(0, 4)),
-        ],
+        borderRadius: BorderRadius.circular(2),
+        
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
@@ -2217,12 +2168,12 @@ class _QuoteDetailScreenState extends ConsumerState<QuoteDetailScreen> {
               style: TextStyle(
                   fontSize: 9,
                   fontWeight: FontWeight.bold,
-                  color: Color(0xFFA18B73))),
+                  color: ProC.gris)),
           const SizedBox(height: 8),
           Row(
             children: [
               const Icon(Icons.place_outlined,
-                  size: 14, color: Color(0xFF6B7280)),
+                  size: 14, color: ProC.gris),
               const SizedBox(width: 6),
               Expanded(
                 child: Text(
@@ -2230,7 +2181,7 @@ class _QuoteDetailScreenState extends ConsumerState<QuoteDetailScreen> {
                       ? 'Lieu d\'exécution : $lieu'
                       : 'Lieu d\'exécution : —',
                   style:
-                      const TextStyle(fontSize: 12, color: Color(0xFF0F172A)),
+                      const TextStyle(fontSize: 12, color: ProC.encre),
                 ),
               ),
             ],
@@ -2248,7 +2199,7 @@ class _QuoteDetailScreenState extends ConsumerState<QuoteDetailScreen> {
                     hintText: 'jj/mm/aaaa',
                     isDense: true,
                     border: OutlineInputBorder(
-                        borderRadius: BorderRadius.circular(10)),
+                        borderRadius: BorderRadius.circular(2)),
                   ),
                 ),
               ),
@@ -2262,7 +2213,7 @@ class _QuoteDetailScreenState extends ConsumerState<QuoteDetailScreen> {
                     hintText: 'ex : 3 semaines',
                     isDense: true,
                     border: OutlineInputBorder(
-                        borderRadius: BorderRadius.circular(10)),
+                        borderRadius: BorderRadius.circular(2)),
                   ),
                 ),
               ),
@@ -2313,7 +2264,7 @@ class _QuoteDetailScreenState extends ConsumerState<QuoteDetailScreen> {
     if (!mounted) return;
     ScaffoldMessenger.of(context).showSnackBar(SnackBar(
       content: Text(message),
-      backgroundColor: error ? const Color(0xFFB91C1C) : const Color(0xFF15803D),
+      backgroundColor: error ? ProC.alerte : ProC.encre,
     ));
   }
 
@@ -2330,7 +2281,7 @@ class _QuoteDetailScreenState extends ConsumerState<QuoteDetailScreen> {
           children: [
             const Text(
               'Un lot peut regrouper un type de travaux, une pièce, une zone ou une phase de chantier.',
-              style: TextStyle(fontSize: 12, color: Color(0xFF64748B)),
+              style: TextStyle(fontSize: 12, color: ProC.gris),
             ),
             const SizedBox(height: 12),
             TextField(
@@ -2464,7 +2415,7 @@ class _QuoteDetailScreenState extends ConsumerState<QuoteDetailScreen> {
             const Text(
               'Ajustez le coefficient et la réduction pour ce chantier. '
               'Le temps de base reste celui de la bibliothèque.',
-              style: TextStyle(fontSize: 12, color: Color(0xFF64748B)),
+              style: TextStyle(fontSize: 12, color: ProC.gris),
             ),
             const SizedBox(height: 12),
             TextField(
@@ -2705,7 +2656,7 @@ class _QuoteDetailScreenState extends ConsumerState<QuoteDetailScreen> {
       context: context,
       backgroundColor: Colors.white,
       shape: const RoundedRectangleBorder(
-        borderRadius: BorderRadius.vertical(top: Radius.circular(20)),
+        borderRadius: BorderRadius.vertical(top: Radius.circular(2)),
       ),
       builder: (ctx) {
         // Inclure une éventuelle unité personnalisée déjà saisie sur la ligne.
@@ -2815,11 +2766,11 @@ class _QuoteDetailScreenState extends ConsumerState<QuoteDetailScreen> {
       child: OutlinedButton.icon(
         onPressed: _addLot,
         style: OutlinedButton.styleFrom(
-          foregroundColor: const Color(0xFF0F172A),
-          side: const BorderSide(color: Color(0xFFCBD5E1)),
+          foregroundColor: ProC.encre,
+          side: const BorderSide(color: ProC.trait),
           padding: const EdgeInsets.symmetric(vertical: 14),
           shape:
-              RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+              RoundedRectangleBorder(borderRadius: BorderRadius.circular(2)),
         ),
         icon: const Icon(Icons.add, size: 18),
         label: const Text('Ajouter un lot',
@@ -2842,7 +2793,7 @@ class _QuoteDetailScreenState extends ConsumerState<QuoteDetailScreen> {
           TextButton(
               onPressed: () => Navigator.pop(ctx, true),
               child: const Text('Supprimer',
-                  style: TextStyle(color: Color(0xFFB91C1C)))),
+                  style: TextStyle(color: ProC.alerte))),
         ],
       ),
     );
@@ -2862,7 +2813,7 @@ class _QuoteDetailScreenState extends ConsumerState<QuoteDetailScreen> {
         child: TextButton.icon(
           onPressed: onTap,
           style: TextButton.styleFrom(
-            foregroundColor: const Color(0xFF2563EB),
+            foregroundColor: ProC.encre,
             padding: const EdgeInsets.symmetric(vertical: 10),
             visualDensity: VisualDensity.compact,
           ),
@@ -2896,14 +2847,14 @@ class _QuoteDetailScreenState extends ConsumerState<QuoteDetailScreen> {
       margin: const EdgeInsets.fromLTRB(12, 6, 12, 2),
       padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
       decoration: BoxDecoration(
-        color: const Color(0xFFFFFBEB),
-        borderRadius: BorderRadius.circular(10),
-        border: Border.all(color: const Color(0xFFFDE68A)),
+        color: ProC.doux,
+        borderRadius: BorderRadius.circular(2),
+        border: Border.all(color: ProC.doux),
       ),
       child: Row(
         children: [
           const Icon(Icons.chat_bubble_outline,
-              size: 14, color: Color(0xFFB45309)),
+              size: 14, color: ProC.encre),
           const SizedBox(width: 8),
           Expanded(
             child: Text(
@@ -2911,7 +2862,7 @@ class _QuoteDetailScreenState extends ConsumerState<QuoteDetailScreen> {
               style: const TextStyle(
                   fontSize: 12,
                   fontStyle: FontStyle.italic,
-                  color: Color(0xFF92400E)),
+                  color: ProC.encre),
             ),
           ),
           InkWell(
@@ -2919,7 +2870,7 @@ class _QuoteDetailScreenState extends ConsumerState<QuoteDetailScreen> {
             child: const Padding(
               padding: EdgeInsets.all(4),
               child: Icon(Icons.edit_outlined,
-                  size: 15, color: Color(0xFFB45309)),
+                  size: 15, color: ProC.encre),
             ),
           ),
           InkWell(
@@ -2927,7 +2878,7 @@ class _QuoteDetailScreenState extends ConsumerState<QuoteDetailScreen> {
             child: const Padding(
               padding: EdgeInsets.all(4),
               child:
-                  Icon(Icons.close, size: 15, color: Color(0xFFB45309)),
+                  Icon(Icons.close, size: 15, color: ProC.encre),
             ),
           ),
         ],
@@ -2971,16 +2922,8 @@ class _QuoteDetailScreenState extends ConsumerState<QuoteDetailScreen> {
       margin: const EdgeInsets.only(bottom: 20),
       decoration: BoxDecoration(
         color: Theme.of(context).colorScheme.surface,
-        borderRadius: BorderRadius.circular(16),
-        boxShadow: [
-          BoxShadow(
-              color: Theme.of(context)
-                  .colorScheme
-                  .onSurface
-                  .withValues(alpha: 0.04),
-              blurRadius: 8,
-              offset: const Offset(0, 2)),
-        ],
+        borderRadius: BorderRadius.circular(2),
+        
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -2989,8 +2932,8 @@ class _QuoteDetailScreenState extends ConsumerState<QuoteDetailScreen> {
           Container(
             padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
             decoration: const BoxDecoration(
-              color: Color(0xFF0F172A),
-              borderRadius: BorderRadius.vertical(top: Radius.circular(16)),
+              color: ProC.encre,
+              borderRadius: BorderRadius.vertical(top: Radius.circular(2)),
             ),
             child: Row(
               children: [
@@ -3009,7 +2952,7 @@ class _QuoteDetailScreenState extends ConsumerState<QuoteDetailScreen> {
                   padding: EdgeInsets.zero,
                   constraints: const BoxConstraints(),
                   icon: const Icon(Icons.edit_outlined,
-                      size: 16, color: Color(0xFFEAD8B1)),
+                      size: 16, color: ProC.jaune),
                   onPressed: () =>
                       _editLot(roomId, _roomOrder.indexOf(roomId) + 1),
                 ),
@@ -3018,17 +2961,17 @@ class _QuoteDetailScreenState extends ConsumerState<QuoteDetailScreen> {
                   padding: EdgeInsets.zero,
                   constraints: const BoxConstraints(),
                   icon: const Icon(Icons.delete_outline,
-                      size: 16, color: Color(0xFFFCA5A5)),
+                      size: 16, color: ProC.trait),
                   tooltip: 'Supprimer le lot',
                   onPressed: () => _confirmRemoveLot(roomId),
                 ),
                 const Spacer(),
                 Text(
-                  '${roomTotal.toStringAsFixed(2)} €',
+                  '${montant(roomTotal)} €',
                   style: const TextStyle(
                       fontWeight: FontWeight.bold,
                       fontSize: 16,
-                      color: Color(0xFFEAD8B1)),
+                      color: ProC.jaune),
                 ),
               ],
             ),
@@ -3098,10 +3041,10 @@ class _QuoteDetailScreenState extends ConsumerState<QuoteDetailScreen> {
                           padding: const EdgeInsets.symmetric(
                               horizontal: 12, vertical: 10),
                           decoration: BoxDecoration(
-                            color: const Color(0xFFEFF6FF),
-                            borderRadius: BorderRadius.circular(10),
+                            color: ProC.doux,
+                            borderRadius: BorderRadius.circular(2),
                             border:
-                                Border.all(color: const Color(0xFFBFDBFE)),
+                                Border.all(color: ProC.trait),
                           ),
                           child: Row(
                             mainAxisAlignment: MainAxisAlignment.spaceBetween,
@@ -3115,15 +3058,15 @@ class _QuoteDetailScreenState extends ConsumerState<QuoteDetailScreen> {
                                       fontSize: 11,
                                       fontWeight: FontWeight.bold,
                                       letterSpacing: 0.3,
-                                      color: Color(0xFF1E3A8A)),
+                                      color: ProC.encre),
                                 ),
                               ),
                               Text(
-                                '${ouvrageTotal.toStringAsFixed(2)} €',
+                                '${montant(ouvrageTotal)} €',
                                 style: const TextStyle(
                                     fontSize: 14,
                                     fontWeight: FontWeight.bold,
-                                    color: Color(0xFF1E3A8A)),
+                                    color: ProC.encre),
                               ),
                             ],
                           ),
@@ -3152,17 +3095,9 @@ class _QuoteDetailScreenState extends ConsumerState<QuoteDetailScreen> {
       margin: const EdgeInsets.fromLTRB(12, 0, 12, 10),
       decoration: BoxDecoration(
         color: Theme.of(context).colorScheme.surface,
-        borderRadius: BorderRadius.circular(12),
-        border: Border.all(color: const Color(0xFFE2E8F0)),
-        boxShadow: [
-          BoxShadow(
-              color: Theme.of(context)
-                  .colorScheme
-                  .onSurface
-                  .withValues(alpha: 0.03),
-              blurRadius: 4,
-              offset: const Offset(0, 2)),
-        ],
+        borderRadius: BorderRadius.circular(2),
+        border: Border.all(color: ProC.trait),
+        
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -3178,7 +3113,7 @@ class _QuoteDetailScreenState extends ConsumerState<QuoteDetailScreen> {
                         const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
                     decoration: BoxDecoration(
                       color: famColor.withValues(alpha: 0.1),
-                      borderRadius: BorderRadius.circular(6),
+                      borderRadius: BorderRadius.circular(2),
                     ),
                     child: Text(line.code,
                         style: TextStyle(
@@ -3195,7 +3130,7 @@ class _QuoteDetailScreenState extends ConsumerState<QuoteDetailScreen> {
                     style: const TextStyle(
                         fontSize: 13,
                         fontWeight: FontWeight.bold,
-                        color: Color(0xFF0F172A)),
+                        color: ProC.encre),
                   ),
                 ),
                 // Price chip — for charge/attente lines there is no billed total.
@@ -3204,20 +3139,20 @@ class _QuoteDetailScreenState extends ConsumerState<QuoteDetailScreen> {
                       const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
                   decoration: BoxDecoration(
                     color: line.isBillable
-                        ? const Color(0xFF0F172A)
-                        : const Color(0xFFE2E8F0),
-                    borderRadius: BorderRadius.circular(8),
+                        ? ProC.encre
+                        : ProC.trait,
+                    borderRadius: BorderRadius.circular(2),
                   ),
                   child: Text(
                     line.isBillable
-                        ? '${displayTotal.toStringAsFixed(2)} €${line.isVariante ? ' · variante' : ''}'
+                        ? '${montant(displayTotal)} €${line.isVariante ? ' · variante' : ''}'
                         : (line.isCharge ? 'À charge' : 'En attente'),
                     style: TextStyle(
                       fontSize: 12,
                       fontWeight: FontWeight.bold,
                       color: line.isBillable
                           ? Theme.of(context).colorScheme.surface
-                          : const Color(0xFF475569),
+                          : ProC.gris,
                     ),
                   ),
                 ),
@@ -3226,7 +3161,7 @@ class _QuoteDetailScreenState extends ConsumerState<QuoteDetailScreen> {
                 PopupMenuButton<String>(
                   padding: EdgeInsets.zero,
                   icon: const Icon(Icons.more_vert,
-                      size: 18, color: Color(0xFF94A3B8)),
+                      size: 18, color: ProC.gris),
                   onSelected: (v) {
                     switch (v) {
                       case 'normal':
@@ -3275,7 +3210,7 @@ class _QuoteDetailScreenState extends ConsumerState<QuoteDetailScreen> {
                     const PopupMenuItem(
                         value: 'delete',
                         child: Text('Supprimer',
-                            style: TextStyle(color: Color(0xFFB91C1C)))),
+                            style: TextStyle(color: ProC.alerte))),
                   ],
                 ),
               ],
@@ -3289,7 +3224,7 @@ class _QuoteDetailScreenState extends ConsumerState<QuoteDetailScreen> {
               child: Row(
                 children: [
                   const Icon(Icons.store_outlined,
-                      size: 13, color: Color(0xFF64748B)),
+                      size: 13, color: ProC.gris),
                   const SizedBox(width: 4),
                   Expanded(
                     child: Text(
@@ -3297,7 +3232,7 @@ class _QuoteDetailScreenState extends ConsumerState<QuoteDetailScreen> {
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
                       style: const TextStyle(
-                          fontSize: 11, color: Color(0xFF64748B)),
+                          fontSize: 11, color: ProC.gris),
                     ),
                   ),
                 ],
@@ -3313,7 +3248,7 @@ class _QuoteDetailScreenState extends ConsumerState<QuoteDetailScreen> {
                 style: const TextStyle(
                     fontSize: 12,
                     fontStyle: FontStyle.italic,
-                    color: Color(0xFF64748B)),
+                    color: ProC.gris),
               ),
             ),
 
@@ -3325,9 +3260,9 @@ class _QuoteDetailScreenState extends ConsumerState<QuoteDetailScreen> {
                 padding:
                     const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
                 decoration: BoxDecoration(
-                  color: const Color(0xFFFFF7ED),
-                  borderRadius: BorderRadius.circular(8),
-                  border: Border.all(color: const Color(0xFFFED7AA)),
+                  color: ProC.doux,
+                  borderRadius: BorderRadius.circular(2),
+                  border: Border.all(color: ProC.doux),
                 ),
                 child: Text(
                   line.isCharge
@@ -3336,13 +3271,13 @@ class _QuoteDetailScreenState extends ConsumerState<QuoteDetailScreen> {
                   style: const TextStyle(
                       fontSize: 11,
                       fontWeight: FontWeight.w600,
-                      color: Color(0xFFB45309)),
+                      color: ProC.encre),
                 ),
               ),
             ),
 
           if (line.isBillable)
-            Container(height: 1, color: const Color(0xFFF1F5F9)),
+            Container(height: 1, color: ProC.doux),
 
           // ── Editable inputs row ──────────────────────────────────────
           if (line.isBillable)
@@ -3440,9 +3375,9 @@ class _QuoteDetailScreenState extends ConsumerState<QuoteDetailScreen> {
             Container(
               padding: const EdgeInsets.fromLTRB(12, 10, 12, 12),
               decoration: const BoxDecoration(
-                color: Color(0xFFF8FAFC),
+                color: ProC.doux,
                 borderRadius:
-                    BorderRadius.vertical(bottom: Radius.circular(12)),
+                    BorderRadius.vertical(bottom: Radius.circular(2)),
               ),
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
@@ -3455,16 +3390,16 @@ class _QuoteDetailScreenState extends ConsumerState<QuoteDetailScreen> {
                           fontSize: 11,
                           fontWeight: FontWeight.w600,
                           letterSpacing: 0.2,
-                          color: Color(0xFF64748B),
+                          color: ProC.gris,
                         ),
                       ),
                       const Spacer(),
                       Text(
-                        '${displayTotal.toStringAsFixed(2)} €',
+                        '${montant(displayTotal)} €',
                         style: const TextStyle(
                           fontSize: 16,
                           fontWeight: FontWeight.bold,
-                          color: Color(0xFF0F172A),
+                          color: ProC.encre,
                         ),
                       ),
                     ],
@@ -3541,7 +3476,7 @@ class _QuoteDetailScreenState extends ConsumerState<QuoteDetailScreen> {
                   style: const TextStyle(
                     fontSize: 11,
                     height: 1.3,
-                    color: Color(0xFF94A3B8),
+                    color: ProC.gris,
                     fontWeight: FontWeight.w500,
                   ),
                 ),
@@ -3565,11 +3500,11 @@ class _QuoteDetailScreenState extends ConsumerState<QuoteDetailScreen> {
     // Champ grisé et non éditable quand il n'est pas pertinent dans le mode
     // courant (ex. Temps en mode forfait, Prix HT en mode calculé).
     final bgColor =
-        enabled ? const Color(0xFFF6FCF8) : const Color(0xFFF1F5F9);
+        enabled ? ProC.doux : ProC.doux;
     final borderColor =
-        enabled ? const Color(0xFFCFEAD9) : const Color(0xFFE2E8F0);
+        enabled ? ProC.doux : ProC.trait;
     final textColor =
-        enabled ? const Color(0xFF15803D) : const Color(0xFF94A3B8);
+        enabled ? ProC.encre : ProC.gris;
     return Expanded(
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
@@ -3581,13 +3516,13 @@ class _QuoteDetailScreenState extends ConsumerState<QuoteDetailScreen> {
                   fontSize: 10,
                   fontWeight: FontWeight.w700,
                   letterSpacing: 0.3,
-                  color: Color(0xFF94A3B8))),
+                  color: ProC.gris)),
           const SizedBox(height: 6),
           Container(
             height: 42,
             decoration: BoxDecoration(
               color: bgColor,
-              borderRadius: BorderRadius.circular(10),
+              borderRadius: BorderRadius.circular(2),
               border: Border.all(color: borderColor),
             ),
             child: Row(
@@ -3622,7 +3557,7 @@ class _QuoteDetailScreenState extends ConsumerState<QuoteDetailScreen> {
                 // (champ Qté) → ouvre la liste d'unités type Odoo.
                 InkWell(
                   onTap: onSublabelTap,
-                  borderRadius: BorderRadius.circular(6),
+                  borderRadius: BorderRadius.circular(2),
                   child: Padding(
                     padding: EdgeInsets.only(
                         right: onSublabelTap != null ? 6 : 10,
@@ -3636,12 +3571,12 @@ class _QuoteDetailScreenState extends ConsumerState<QuoteDetailScreen> {
                             style: TextStyle(
                                 fontSize: 11,
                                 color: onSublabelTap != null
-                                    ? const Color(0xFF2563EB)
-                                    : const Color(0xFF94A3B8),
+                                    ? ProC.encre
+                                    : ProC.gris,
                                 fontWeight: FontWeight.w600)),
                         if (onSublabelTap != null)
                           const Icon(Icons.arrow_drop_down,
-                              size: 16, color: Color(0xFF2563EB)),
+                              size: 16, color: ProC.encre),
                       ],
                     ),
                   ),
@@ -3669,15 +3604,15 @@ class _QuoteDetailScreenState extends ConsumerState<QuoteDetailScreen> {
             height: 32,
             alignment: Alignment.center,
             decoration: BoxDecoration(
-              color: selected ? const Color(0xFF15803D) : Colors.transparent,
-              borderRadius: BorderRadius.circular(7),
+              color: selected ? ProC.encre : Colors.transparent,
+              borderRadius: BorderRadius.circular(2),
             ),
             child: Text(
               text,
               style: TextStyle(
                 fontSize: 12,
                 fontWeight: FontWeight.w700,
-                color: selected ? Colors.white : const Color(0xFF64748B),
+                color: selected ? Colors.white : ProC.gris,
               ),
             ),
           ),
@@ -3693,14 +3628,14 @@ class _QuoteDetailScreenState extends ConsumerState<QuoteDetailScreen> {
                 fontSize: 10,
                 fontWeight: FontWeight.w700,
                 letterSpacing: 0.3,
-                color: Color(0xFF94A3B8))),
+                color: ProC.gris)),
         const SizedBox(width: 10),
         Expanded(
           child: Container(
             padding: const EdgeInsets.all(3),
             decoration: BoxDecoration(
-              color: const Color(0xFFF1F5F9),
-              borderRadius: BorderRadius.circular(10),
+              color: ProC.doux,
+              borderRadius: BorderRadius.circular(2),
             ),
             child: Row(
               children: [
@@ -3777,16 +3712,8 @@ class _QuoteDetailScreenState extends ConsumerState<QuoteDetailScreen> {
     return Container(
       decoration: BoxDecoration(
         color: Theme.of(context).colorScheme.surface,
-        borderRadius: BorderRadius.circular(16),
-        boxShadow: [
-          BoxShadow(
-              color: Theme.of(context)
-                  .colorScheme
-                  .onSurface
-                  .withValues(alpha: 0.05),
-              blurRadius: 10,
-              offset: const Offset(0, 4)),
-        ],
+        borderRadius: BorderRadius.circular(2),
+        
       ),
       child: Column(
         children: [
@@ -3798,14 +3725,14 @@ class _QuoteDetailScreenState extends ConsumerState<QuoteDetailScreen> {
                   style: TextStyle(
                       fontSize: 12,
                       fontWeight: FontWeight.bold,
-                      color: Color(0xFF94A3B8))),
+                      color: ProC.gris)),
             ),
           ),
           // One row per LOT with its HT.
           ..._roomOrder.asMap().entries.map((e) => _totalRow(
               _lotLabel(e.value, e.key + 1),
               _lotTotalHT(e.value),
-              const Color(0xFF334155))),
+              ProC.encre)),
           const Divider(height: 1, indent: 16, endIndent: 16),
           // Frais du devis, comme les « Frais additionnels » du site.
           for (final l in _calculFrais.lignes) _majorationRow(l),
@@ -3819,7 +3746,7 @@ class _QuoteDetailScreenState extends ConsumerState<QuoteDetailScreen> {
           ),
           const Divider(height: 1, indent: 16, endIndent: 16),
           _totalRow('TOTAL GÉNÉRAL H.T.', _grandTotalGeneralHT,
-              const Color(0xFF0F172A),
+              ProC.encre,
               bold: true, bigger: true),
           // TVA with selectable rate (10 % rénovation / 20 %).
           Padding(
@@ -3832,13 +3759,13 @@ class _QuoteDetailScreenState extends ConsumerState<QuoteDetailScreen> {
                       style: TextStyle(
                           fontSize: 13,
                           fontWeight: FontWeight.w500,
-                          color: Color(0xFF6B7280))),
+                          color: ProC.gris)),
                   const SizedBox(width: 8),
                   Container(
                     padding: const EdgeInsets.symmetric(horizontal: 6),
                     decoration: BoxDecoration(
-                      border: Border.all(color: const Color(0xFFE2E8F0)),
-                      borderRadius: BorderRadius.circular(8),
+                      border: Border.all(color: ProC.trait),
+                      borderRadius: BorderRadius.circular(2),
                     ),
                     child: DropdownButton<num>(
                       value: _tvaRate,
@@ -3855,11 +3782,11 @@ class _QuoteDetailScreenState extends ConsumerState<QuoteDetailScreen> {
                     ),
                   ),
                 ]),
-                Text('${_tvaAmount.toStringAsFixed(2)} €',
+                Text('${montant(_tvaAmount)} €',
                     style: const TextStyle(
                         fontSize: 13,
                         fontWeight: FontWeight.bold,
-                        color: Color(0xFF6B7280))),
+                        color: ProC.gris)),
               ],
             ),
           ),
@@ -3867,8 +3794,8 @@ class _QuoteDetailScreenState extends ConsumerState<QuoteDetailScreen> {
             margin: const EdgeInsets.all(16),
             padding: const EdgeInsets.all(16),
             decoration: BoxDecoration(
-              color: const Color(0xFF0F172A),
-              borderRadius: BorderRadius.circular(12),
+              color: ProC.encre,
+              borderRadius: BorderRadius.circular(2),
             ),
             child: Row(
               mainAxisAlignment: MainAxisAlignment.spaceBetween,
@@ -3880,11 +3807,11 @@ class _QuoteDetailScreenState extends ConsumerState<QuoteDetailScreen> {
                       color: Theme.of(context).colorScheme.surface,
                     )),
                 Text(
-                  '${_grandTotalTTC.toStringAsFixed(2)} €',
+                  '${montant(_grandTotalTTC)} €',
                   style: const TextStyle(
                       fontWeight: FontWeight.w900,
                       fontSize: 22,
-                      color: Color(0xFFEAD8B1)),
+                      color: ProC.jaune),
                 ),
               ],
             ),
@@ -3906,70 +3833,72 @@ class _QuoteDetailScreenState extends ConsumerState<QuoteDetailScreen> {
   // nom, taux ou montant, prise en compte, base de calcul, suppression.
   Widget _majorationRow(LigneMajoration l) {
     final m = l.majoration;
-    const gris = Color(0xFF334155);
+    const carre = RoundedRectangleBorder(borderRadius: BorderRadius.all(Radius.circular(2)));
     Widget choix(String mode, String libelle) => ChoiceChip(
           label: Text(libelle, style: const TextStyle(fontSize: 12)),
           selected: m.mode == mode,
+          shape: carre,
           visualDensity: VisualDensity.compact,
           onSelected: (_) => _changerMajoration(m.id, (x) => x.copyWith(mode: mode)),
         );
-    return Padding(
+    return Container(
       key: ValueKey('majoration-${m.id}'),
-      padding: const EdgeInsets.fromLTRB(16, 6, 4, 6),
+      padding: const EdgeInsets.fromLTRB(16, 8, 4, 8),
+      decoration: const BoxDecoration(border: Border(bottom: BorderSide(color: ProC.regle))),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
+          // Nom du frais sur toute la largeur, son montant, et de quoi le supprimer.
           Row(children: [
             Expanded(
               child: TextFormField(
                 initialValue: m.label,
                 decoration: const InputDecoration(isDense: true, contentPadding: EdgeInsets.symmetric(vertical: 6)),
-                style: TextStyle(fontSize: 13, fontWeight: FontWeight.w500, color: m.comptee ? gris : const Color(0xFF94A3B8)),
+                style: TextStyle(fontSize: 13.5, fontWeight: FontWeight.w600, color: m.comptee ? ProC.encre : ProC.gris),
                 onChanged: (v) => _changerMajoration(m.id, (x) => x.copyWith(label: v)),
               ),
             ),
-            const SizedBox(width: 6),
+            const SizedBox(width: 8),
+            Text('${montant(l.montant)} €',
+                style: TextStyle(
+                    fontSize: 13.5,
+                    fontWeight: FontWeight.bold,
+                    color: m.comptee ? ProC.encre : ProC.gris,
+                    decoration: m.comptee ? null : TextDecoration.lineThrough)),
+            IconButton(
+              tooltip: 'Supprimer ${m.label}',
+              visualDensity: VisualDensity.compact,
+              icon: const Icon(Icons.close, size: 18, color: ProC.encre),
+              onPressed: () => setState(() => _majorations = _majorations.where((x) => x.id != m.id).toList()),
+            ),
+          ]),
+          const SizedBox(height: 6),
+          // Taux ou montant, prise en compte et base de calcul.
+          Wrap(spacing: 6, runSpacing: 6, crossAxisAlignment: WrapCrossAlignment.center, children: [
             SizedBox(
-              width: 58,
+              width: 72,
               child: TextFormField(
                 initialValue: _fmtNombre(m.auMontant ? m.montant : m.percent),
                 keyboardType: const TextInputType.numberWithOptions(decimal: true),
-                textAlign: TextAlign.center,
-                decoration: InputDecoration(
-                  isDense: true,
-                  suffixText: m.auMontant ? '€' : '%',
-                  contentPadding: const EdgeInsets.symmetric(horizontal: 4, vertical: 6),
-                ),
-                style: const TextStyle(fontSize: 12),
+                textAlign: TextAlign.right,
+                decoration: proChamp(suffix: m.auMontant ? '€' : '%').copyWith(
+                    contentPadding: const EdgeInsets.symmetric(horizontal: 8, vertical: 8)),
+                style: const TextStyle(fontSize: 13),
                 onChanged: (v) {
                   final n = double.tryParse(v.replaceAll(',', '.')) ?? 0;
                   _changerMajoration(m.id, (x) => m.auMontant ? x.copyWith(montant: n) : x.copyWith(percent: n));
                 },
               ),
             ),
-            const SizedBox(width: 8),
-            Text('${l.montant.toStringAsFixed(2)} €',
-                style: TextStyle(
-                    fontSize: 13,
-                    fontWeight: FontWeight.bold,
-                    color: m.comptee ? gris : const Color(0xFF94A3B8),
-                    decoration: m.comptee ? null : TextDecoration.lineThrough)),
-            IconButton(
-              tooltip: 'Supprimer ${m.label}',
-              visualDensity: VisualDensity.compact,
-              icon: const Icon(Icons.close, size: 18),
-              onPressed: () => setState(() => _majorations = _majorations.where((x) => x.id != m.id).toList()),
-            ),
-          ]),
-          const SizedBox(height: 4),
-          Wrap(spacing: 6, runSpacing: 4, children: [
             choix('excluded', 'Non compté'),
             choix('internal', 'Compté, caché'),
             choix('client', 'Montré au client'),
             if (!m.auMontant)
               FilterChip(
-                label: const Text('Sur le cumul', style: TextStyle(fontSize: 12)),
+                label: Text('Sur le cumul', style: TextStyle(fontSize: 12, color: m.surLeCumul ? Colors.white : ProC.encre)),
                 selected: m.surLeCumul,
+                checkmarkColor: Colors.white,
+                shape: carre,
                 visualDensity: VisualDensity.compact,
                 onSelected: (v) => _changerMajoration(m.id, (x) => x.copyWith(base: v ? baseCumul : baseLignes)),
               ),
@@ -3978,6 +3907,7 @@ class _QuoteDetailScreenState extends ConsumerState<QuoteDetailScreen> {
       ),
     );
   }
+
 
   Widget _totalRow(String label, double value, Color color,
       {bool bold = false, bool bigger = false}) {
@@ -3992,7 +3922,7 @@ class _QuoteDetailScreenState extends ConsumerState<QuoteDetailScreen> {
                   fontWeight: bold ? FontWeight.bold : FontWeight.w500,
                   color: color)),
           Text(
-            '${value.toStringAsFixed(2)} €',
+            '${montant(value)} €',
             style: TextStyle(
                 fontSize: bigger ? 16 : 13,
                 fontWeight: FontWeight.bold,
@@ -4009,15 +3939,7 @@ class _QuoteDetailScreenState extends ConsumerState<QuoteDetailScreen> {
       padding: const EdgeInsets.fromLTRB(20, 14, 20, 32),
       decoration: BoxDecoration(
         color: Theme.of(context).colorScheme.surface,
-        boxShadow: [
-          BoxShadow(
-              color: Theme.of(context)
-                  .colorScheme
-                  .onSurface
-                  .withValues(alpha: 0.06),
-              blurRadius: 16,
-              offset: const Offset(0, -4)),
-        ],
+        
       ),
       child: SafeArea(
         top: false,
@@ -4026,11 +3948,11 @@ class _QuoteDetailScreenState extends ConsumerState<QuoteDetailScreen> {
           child: ElevatedButton(
             onPressed: _isSaving ? null : _generateQuote,
             style: ElevatedButton.styleFrom(
-              backgroundColor: const Color(0xFF0F172A),
-              foregroundColor: Colors.white,
+              backgroundColor: ProC.jaune,
+              foregroundColor: ProC.encre,
               padding: const EdgeInsets.symmetric(vertical: 14),
               shape: RoundedRectangleBorder(
-                  borderRadius: BorderRadius.circular(12)),
+                  borderRadius: BorderRadius.circular(2)),
             ),
             child: _isSaving
                 ? SizedBox(
@@ -4078,21 +4000,21 @@ class _QuoteDetailScreenState extends ConsumerState<QuoteDetailScreen> {
   Color _familleColor(String famille) {
     switch (famille.toLowerCase()) {
       case 'carrelage':
-        return const Color(0xFFB45309);
+        return ProC.encre;
       case 'peinture':
-        return const Color(0xFF7C3AED);
+        return ProC.encre;
       case 'plomberie':
-        return const Color(0xFF0369A1);
+        return ProC.encre;
       case 'electricité':
       case 'electricite':
-        return const Color(0xFFD97706);
+        return ProC.encre;
       case 'menuiserie':
-        return const Color(0xFF166534);
+        return ProC.encre;
       case 'démolition':
       case 'demolition':
-        return const Color(0xFFB91C1C);
+        return ProC.alerte;
       default:
-        return const Color(0xFF475569);
+        return ProC.gris;
     }
   }
 }
@@ -4135,7 +4057,7 @@ class _OuvrageHistorySheetState extends ConsumerState<_OuvrageHistorySheet> {
       builder: (context, scrollCtrl) => Container(
         decoration: const BoxDecoration(
           color: Colors.white,
-          borderRadius: BorderRadius.vertical(top: Radius.circular(20)),
+          borderRadius: BorderRadius.vertical(top: Radius.circular(2)),
         ),
         child: Column(
           children: [
@@ -4144,7 +4066,7 @@ class _OuvrageHistorySheetState extends ConsumerState<_OuvrageHistorySheet> {
               width: 40,
               height: 4,
               decoration: BoxDecoration(
-                color: const Color(0xFFE2E8F0),
+                color: ProC.trait,
                 borderRadius: BorderRadius.circular(2),
               ),
             ),
@@ -4174,7 +4096,7 @@ class _OuvrageHistorySheetState extends ConsumerState<_OuvrageHistorySheet> {
                 child: OutlinedButton.icon(
                   onPressed: widget.onOpenLibrary,
                   style: OutlinedButton.styleFrom(
-                    foregroundColor: const Color(0xFFEA580C),
+                    foregroundColor: ProC.encre,
                     side: const BorderSide(color: Color(0x4DEA580C)),
                     padding: const EdgeInsets.symmetric(vertical: 12),
                   ),
@@ -4194,9 +4116,9 @@ class _OuvrageHistorySheetState extends ConsumerState<_OuvrageHistorySheet> {
                   hintText: 'Rechercher un ouvrage…',
                   isDense: true,
                   filled: true,
-                  fillColor: const Color(0xFFF1F5F9),
+                  fillColor: ProC.doux,
                   border: OutlineInputBorder(
-                    borderRadius: BorderRadius.circular(10),
+                    borderRadius: BorderRadius.circular(2),
                     borderSide: BorderSide.none,
                   ),
                 ),
@@ -4211,7 +4133,7 @@ class _OuvrageHistorySheetState extends ConsumerState<_OuvrageHistorySheet> {
                     child: Padding(
                   padding: const EdgeInsets.all(24),
                   child: Text(messageErreur(e),
-                      style: const TextStyle(color: Color(0xFFB91C1C))),
+                      style: const TextStyle(color: ProC.alerte)),
                 )),
                 data: (ouvrages) {
                   final filtered = ouvrages.where((o) {
@@ -4225,7 +4147,7 @@ class _OuvrageHistorySheetState extends ConsumerState<_OuvrageHistorySheet> {
                       child: Padding(
                         padding: EdgeInsets.all(24),
                         child: Text('Aucun ouvrage dans l\'historique.',
-                            style: TextStyle(color: Color(0xFF94A3B8))),
+                            style: TextStyle(color: ProC.gris)),
                       ),
                     );
                   }
@@ -4250,7 +4172,7 @@ class _OuvrageHistorySheetState extends ConsumerState<_OuvrageHistorySheet> {
                           style: const TextStyle(fontSize: 11),
                         ),
                         trailing: const Icon(Icons.add_circle_outline,
-                            color: Color(0xFF15803D)),
+                            color: ProC.encre),
                         onTap: () => Navigator.pop(context, o),
                       );
                     },
@@ -4305,7 +4227,7 @@ class _FourniturePickerSheetState
       builder: (context, scrollCtrl) => Container(
         decoration: const BoxDecoration(
           color: Colors.white,
-          borderRadius: BorderRadius.vertical(top: Radius.circular(20)),
+          borderRadius: BorderRadius.vertical(top: Radius.circular(2)),
         ),
         child: Column(
           children: [
@@ -4314,7 +4236,7 @@ class _FourniturePickerSheetState
               width: 40,
               height: 4,
               decoration: BoxDecoration(
-                color: const Color(0xFFE2E8F0),
+                color: ProC.trait,
                 borderRadius: BorderRadius.circular(2),
               ),
             ),
@@ -4346,9 +4268,9 @@ class _FourniturePickerSheetState
                   hintText: 'Rechercher…',
                   isDense: true,
                   filled: true,
-                  fillColor: const Color(0xFFF1F5F9),
+                  fillColor: ProC.doux,
                   border: OutlineInputBorder(
-                    borderRadius: BorderRadius.circular(10),
+                    borderRadius: BorderRadius.circular(2),
                     borderSide: BorderSide.none,
                   ),
                 ),
@@ -4364,7 +4286,7 @@ class _FourniturePickerSheetState
                     child: Padding(
                   padding: const EdgeInsets.all(24),
                   child: Text(messageErreur(e),
-                      style: const TextStyle(color: Color(0xFFB91C1C))),
+                      style: const TextStyle(color: ProC.alerte)),
                 )),
                 data: (fournitures) {
                   final categories = asyncCategories.maybeWhen(
@@ -4405,7 +4327,7 @@ class _FourniturePickerSheetState
         child: Container(
           width: double.infinity,
           padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 11),
-          color: selected ? const Color(0xFFEFF4FF) : Colors.transparent,
+          color: selected ? ProC.doux : Colors.transparent,
           child: Row(
             children: [
               Expanded(
@@ -4419,10 +4341,10 @@ class _FourniturePickerSheetState
                         ? FontWeight.w800
                         : (selected ? FontWeight.w700 : FontWeight.w500),
                     color: header
-                        ? const Color(0xFF64748B)
+                        ? ProC.gris
                         : (selected
-                            ? const Color(0xFF1D4ED8)
-                            : const Color(0xFF0F172A)),
+                            ? ProC.encre
+                            : ProC.encre),
                     letterSpacing: header ? 0.5 : 0,
                   ),
                 ),
@@ -4433,9 +4355,9 @@ class _FourniturePickerSheetState
                       const EdgeInsets.symmetric(horizontal: 6, vertical: 1),
                   decoration: BoxDecoration(
                     color: selected
-                        ? const Color(0xFF1D4ED8)
-                        : const Color(0xFFE2E8F0),
-                    borderRadius: BorderRadius.circular(8),
+                        ? ProC.encre
+                        : ProC.trait,
+                    borderRadius: BorderRadius.circular(2),
                   ),
                   child: Text('$count',
                       style: TextStyle(
@@ -4443,7 +4365,7 @@ class _FourniturePickerSheetState
                           fontWeight: FontWeight.w700,
                           color: selected
                               ? Colors.white
-                              : const Color(0xFF475569))),
+                              : ProC.gris)),
                 ),
             ],
           ),
@@ -4454,7 +4376,7 @@ class _FourniturePickerSheetState
     return SizedBox(
       width: 132,
       child: Container(
-        color: const Color(0xFFF8FAFC),
+        color: ProC.doux,
         child: ListView(
           padding: EdgeInsets.zero,
           children: [
@@ -4464,7 +4386,7 @@ class _FourniturePickerSheetState
                   style: TextStyle(
                       fontSize: 10,
                       fontWeight: FontWeight.w800,
-                      color: Color(0xFF64748B),
+                      color: ProC.gris,
                       letterSpacing: 0.4)),
             ),
             tile('Tous', '', total),
@@ -4496,14 +4418,14 @@ class _FourniturePickerSheetState
             mainAxisSize: MainAxisSize.min,
             children: [
               const Icon(Icons.inventory_2_outlined,
-                  size: 40, color: Color(0xFFCBD5E1)),
+                  size: 40, color: ProC.trait),
               const SizedBox(height: 8),
               Text(
                 _selectedCategory.isEmpty
                     ? 'Aucun produit'
                     : 'Aucun produit dans « $_selectedCategory »',
                 textAlign: TextAlign.center,
-                style: const TextStyle(color: Color(0xFF94A3B8)),
+                style: const TextStyle(color: ProC.gris),
               ),
               const SizedBox(height: 12),
               TextButton.icon(
@@ -4532,19 +4454,19 @@ class _FourniturePickerSheetState
   Widget _productCard(Fourniture f) {
     return InkWell(
       onTap: () => Navigator.pop(context, f),
-      borderRadius: BorderRadius.circular(12),
+      borderRadius: BorderRadius.circular(2),
       child: Container(
         padding: const EdgeInsets.all(10),
         decoration: BoxDecoration(
           color: Colors.white,
-          borderRadius: BorderRadius.circular(12),
-          border: Border.all(color: const Color(0xFFE2E8F0)),
+          borderRadius: BorderRadius.circular(2),
+          border: Border.all(color: ProC.trait),
         ),
         child: Row(
           children: [
             // Vignette produit (image ou icône).
             ClipRRect(
-              borderRadius: BorderRadius.circular(8),
+              borderRadius: BorderRadius.circular(2),
               child: (f.imageUrl != null && f.imageUrl!.isNotEmpty)
                   ? Image.network(f.imageUrl!,
                       width: 44,
@@ -4566,20 +4488,20 @@ class _FourniturePickerSheetState
                   const SizedBox(height: 3),
                   Row(
                     children: [
-                      Text('${f.prixVenteHT.toStringAsFixed(2)} €',
+                      Text('${montant(f.prixVenteHT)} €',
                           style: const TextStyle(
                               fontWeight: FontWeight.bold,
                               fontSize: 13,
-                              color: Color(0xFF15803D))),
+                              color: ProC.encre)),
                       if ((f.fournisseurName ?? '').isNotEmpty) ...[
                         const Text('  ·  ',
-                            style: TextStyle(color: Color(0xFFCBD5E1))),
+                            style: TextStyle(color: ProC.trait)),
                         Flexible(
                           child: Text(f.fournisseurName!,
                               maxLines: 1,
                               overflow: TextOverflow.ellipsis,
                               style: const TextStyle(
-                                  fontSize: 11, color: Color(0xFF64748B))),
+                                  fontSize: 11, color: ProC.gris)),
                         ),
                       ],
                     ],
@@ -4592,7 +4514,7 @@ class _FourniturePickerSheetState
             TextButton.icon(
               onPressed: () => Navigator.pop(context, f),
               style: TextButton.styleFrom(
-                foregroundColor: const Color(0xFF15803D),
+                foregroundColor: ProC.encre,
                 padding:
                     const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
                 visualDensity: VisualDensity.compact,
@@ -4611,8 +4533,8 @@ class _FourniturePickerSheetState
   Widget _productIcon() => Container(
         width: 44,
         height: 44,
-        color: const Color(0xFFF1F5F9),
+        color: ProC.doux,
         child: const Icon(Icons.inventory_2_outlined,
-            size: 20, color: Color(0xFF94A3B8)),
+            size: 20, color: ProC.gris),
       );
 }
