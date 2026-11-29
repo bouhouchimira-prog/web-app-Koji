@@ -189,7 +189,7 @@ h2 { font-family: var(--titre); font-weight: 700; font-size: 1.5rem; line-height
 <header class="entete">
   <p class="sur">Koji et Koji Pro · liste établie le 20 novembre 2026, mise à jour le 27 novembre</p>
   <h1>Tâches priorisées</h1>
-  <p class="chapo">Tout ce qui reste à faire après la refonte, classé de la tâche la plus urgente à la moins prioritaire. 52 tâches, quatre niveaux de priorité. Les points de décision détaillés restent dans le document des points à valider.</p>
+  <p class="chapo">Tout ce qui reste à faire après la refonte, classé de la tâche la plus urgente à la moins prioritaire. 53 tâches, quatre niveaux de priorité. Les points de décision détaillés restent dans le document des points à valider.</p>
   <p class="etat" id="etat-db" role="status" hidden></p>
 </header>
 
@@ -235,7 +235,7 @@ h2 { font-family: var(--titre); font-weight: 700; font-size: 1.5rem; line-height
     <tbody>
 <tr><td><a class="prio p0" href="#P0">P0</a></td><th scope="row">Critique</th><td>Échéance légale ou sécurité.</td><td>À traiter tout de suite.</td><td class="nb">5</td></tr>
 <tr><td><a class="prio p1" href="#P1">P1</a></td><th scope="row">Important</th><td>Nécessaire pour livrer aux utilisateurs.</td><td>Sprint en cours.</td><td class="nb">21</td></tr>
-<tr><td><a class="prio p2" href="#P2">P2</a></td><th scope="row">À planifier</th><td>Solidité et qualité du service.</td><td>Sprint suivant.</td><td class="nb">14</td></tr>
+<tr><td><a class="prio p2" href="#P2">P2</a></td><th scope="row">À planifier</th><td>Solidité et qualité du service.</td><td>Sprint suivant.</td><td class="nb">15</td></tr>
 <tr><td><a class="prio p3" href="#P3">P3</a></td><th scope="row">Plus tard</th><td>Confort, contenu, évolutions.</td><td>Quand le reste est fait.</td><td class="nb">12</td></tr>
     </tbody>
   </table>
@@ -736,7 +736,7 @@ h2 { font-family: var(--titre); font-weight: 700; font-size: 1.5rem; line-height
       <h2 id="titre-P2">À planifier</h2>
       <p>Solidité et qualité du service. Sprint suivant.</p>
     </div>
-    <p class="compte"><b>14</b> tâches<span class="avance" data-compte="P2" hidden></span></p>
+    <p class="compte"><b>15</b> tâches<span class="avance" data-compte="P2" hidden></span></p>
   </div>
   
 <article class="tache" id="T-22" data-id="T-22" data-prio="P2" data-deps="">
@@ -1189,6 +1189,23 @@ h2 { font-family: var(--titre); font-weight: 700; font-size: 1.5rem; line-height
     <div><dt>Importance</dt><dd><span class="niv niv3"><span class="points" aria-hidden="true"><i class="plein"></i><i class="plein"></i><i class="plein"></i><i class=""></i></span><b>Haute</b></span> <span class="note">Sans lui, aucune mise à jour iPhone ne pourra être envoyée.</span></dd></div>
     <div><dt>Dépend de</dt><dd><span class="rien">Rien, peut commencer tout de suite.</span></dd></div>
     <div class="resultat"><dt>Résultat attendu</dt><dd>Un build iPhone fait avec Xcode 27 passe, et l'e-mail d'Apple ne contient plus l'avertissement ITMS-90725.</dd></div>
+  </dl>
+</article>
+
+<article class="tache" id="T-53" data-id="T-53" data-prio="P2" data-deps="">
+  <header class="tete">
+    <span class="num">T-53</span>
+    <h3>App Koji Pro : passer les derniers écrans à la nouvelle DA</h3>
+    <span class="prio p2">P2</span>
+    <label class="coche" hidden><input type="checkbox" id="fait-T-53" data-fait="T-53"><span>Fait</span></label>
+  </header>
+  <p class="desc">Revue du 29 novembre, demandée par la responsable technique : certains écrans de l'app n'ont pas le même design que le site. L'analyse du code a relevé les écrans encore dans l'ancienne DA (bleu nuit, gris ardoise, cartes arrondies) et qu'un utilisateur peut encore ouvrir. <b>Devis :</b> l'édition détaillée « Client, dates, provisions et mentions », l'écran « Devis enregistré », le choix des pièces (« Plus › Photo »), la bibliothèque d'ouvrages et l'ajout d'une fourniture ouverts depuis le devis, les messages d'un devis. <b>Chantier :</b> « Outils du chantier » (lien en bas de la fiche) et ses écrans Infos, À faire, Budget, Devis, Rendez-vous, Documents, Activité des ouvriers, Ajouter une tâche, qui mènent à l'ancien Planning, aux anciens ouvriers et aux projets. <b>Calendrier :</b> nouvel événement et détail d'un événement. <b>Menu :</b> Profil, Ma signature, Archives. Une vingtaine d'anciens écrans ne sont plus reliés à rien : à supprimer plutôt qu'à refaire. L'app client Koji a sa propre charte et n'est pas comprise ici.</p>
+  <dl class="fiche">
+    <div><dt>Qui</dt><dd>Développement. La responsable technique choisit l'ordre et valide sur téléphone.</dd></div>
+    <div><dt>Urgence</dt><dd><span class="niv niv2"><span class="points" aria-hidden="true"><i class="plein"></i><i class="plein"></i><i class=""></i><i class=""></i></span><b>Moyenne</b></span> <span class="note">Visible des utilisateurs, mais rien n'est bloqué.</span></dd></div>
+    <div><dt>Importance</dt><dd><span class="niv niv3"><span class="points" aria-hidden="true"><i class="plein"></i><i class="plein"></i><i class="plein"></i><i class=""></i></span><b>Haute</b></span> <span class="note">Une app à deux styles paraît inachevée.</span></dd></div>
+    <div><dt>Dépend de</dt><dd><span class="rien">Rien, peut commencer tout de suite.</span></dd></div>
+    <div class="resultat"><dt>Résultat attendu</dt><dd>Tous les écrans que l'on peut ouvrir dans Koji Pro ont le design du site ; les anciens écrans qui ne servent plus sont supprimés ; chaque lot est vérifié sur des captures aux largeurs de téléphone.</dd></div>
   </dl>
 </article>
 </section>
