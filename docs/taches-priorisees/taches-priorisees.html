@@ -189,7 +189,7 @@ h2 { font-family: var(--titre); font-weight: 700; font-size: 1.5rem; line-height
 <header class="entete">
   <p class="sur">Koji et Koji Pro · liste établie le 20 novembre 2026, mise à jour le 27 novembre</p>
   <h1>Tâches priorisées</h1>
-  <p class="chapo">Tout ce qui reste à faire après la refonte, classé de la tâche la plus urgente à la moins prioritaire. 53 tâches, quatre niveaux de priorité. Les points de décision détaillés restent dans le document des points à valider.</p>
+  <p class="chapo">Tout ce qui reste à faire après la refonte, classé de la tâche la plus urgente à la moins prioritaire. 54 tâches, quatre niveaux de priorité. Les points de décision détaillés restent dans le document des points à valider.</p>
   <p class="etat" id="etat-db" role="status" hidden></p>
 </header>
 
@@ -235,7 +235,7 @@ h2 { font-family: var(--titre); font-weight: 700; font-size: 1.5rem; line-height
     <tbody>
 <tr><td><a class="prio p0" href="#P0">P0</a></td><th scope="row">Critique</th><td>Échéance légale ou sécurité.</td><td>À traiter tout de suite.</td><td class="nb">5</td></tr>
 <tr><td><a class="prio p1" href="#P1">P1</a></td><th scope="row">Important</th><td>Nécessaire pour livrer aux utilisateurs.</td><td>Sprint en cours.</td><td class="nb">21</td></tr>
-<tr><td><a class="prio p2" href="#P2">P2</a></td><th scope="row">À planifier</th><td>Solidité et qualité du service.</td><td>Sprint suivant.</td><td class="nb">15</td></tr>
+<tr><td><a class="prio p2" href="#P2">P2</a></td><th scope="row">À planifier</th><td>Solidité et qualité du service.</td><td>Sprint suivant.</td><td class="nb">16</td></tr>
 <tr><td><a class="prio p3" href="#P3">P3</a></td><th scope="row">Plus tard</th><td>Confort, contenu, évolutions.</td><td>Quand le reste est fait.</td><td class="nb">12</td></tr>
     </tbody>
   </table>
@@ -736,7 +736,7 @@ h2 { font-family: var(--titre); font-weight: 700; font-size: 1.5rem; line-height
       <h2 id="titre-P2">À planifier</h2>
       <p>Solidité et qualité du service. Sprint suivant.</p>
     </div>
-    <p class="compte"><b>15</b> tâches<span class="avance" data-compte="P2" hidden></span></p>
+    <p class="compte"><b>16</b> tâches<span class="avance" data-compte="P2" hidden></span></p>
   </div>
   
 <article class="tache" id="T-22" data-id="T-22" data-prio="P2" data-deps="">
@@ -1199,13 +1199,30 @@ h2 { font-family: var(--titre); font-weight: 700; font-size: 1.5rem; line-height
     <span class="prio p2">P2</span>
     <label class="coche" hidden><input type="checkbox" id="fait-T-53" data-fait="T-53"><span>Fait</span></label>
   </header>
-  <p class="desc">Revue du 29 novembre, demandée par la responsable technique : certains écrans de l'app n'ont pas le même design que le site. L'analyse du code a relevé les écrans encore dans l'ancienne DA (bleu nuit, gris ardoise, cartes arrondies) et qu'un utilisateur peut encore ouvrir. <b>Devis :</b> l'édition détaillée « Client, dates, provisions et mentions », l'écran « Devis enregistré », le choix des pièces (« Plus › Photo »), la bibliothèque d'ouvrages et l'ajout d'une fourniture ouverts depuis le devis, les messages d'un devis. <b>Chantier :</b> « Outils du chantier » (lien en bas de la fiche) et ses écrans Infos, À faire, Budget, Devis, Rendez-vous, Documents, Activité des ouvriers, Ajouter une tâche, qui mènent à l'ancien Planning, aux anciens ouvriers et aux projets. <b>Calendrier :</b> nouvel événement et détail d'un événement. <b>Menu :</b> Profil, Ma signature, Archives. Une vingtaine d'anciens écrans ne sont plus reliés à rien : à supprimer plutôt qu'à refaire. L'app client Koji a sa propre charte et n'est pas comprise ici. <b>Avancement au 29 novembre :</b> les cinq lots sont faits (commits 26a38cc et d2933df, vérifiés sur captures ; livrés le 29 novembre dans Android version 90 et iPhone build 75, recette sur téléphone à faire). Devis en DA ; dans la fiche chantier, les anciens « Outils du chantier » sont remplacés par trois lignes (Factures du chantier, Dépenses et coût, Compagnons) ; Calendrier, Profil, Ma signature et Archives en DA ; une quarantaine d'anciens écrans retirés. <b>Reste une décision de la responsable technique :</b> le bouton « Affecter une équipe » du détail d'un événement ouvre encore l'ancien système d'ouvriers (Projets, Ouvriers, Planning, Pointage, en ancienne DA), distinct des compagnons de la page Équipe. Le refaire en DA, ou le remplacer par la page Équipe ?</p>
+  <p class="desc">Revue du 29 novembre, demandée par la responsable technique : certains écrans de l'app n'ont pas le même design que le site. L'analyse du code a relevé les écrans encore dans l'ancienne DA (bleu nuit, gris ardoise, cartes arrondies) et qu'un utilisateur peut encore ouvrir. <b>Devis :</b> l'édition détaillée « Client, dates, provisions et mentions », l'écran « Devis enregistré », le choix des pièces (« Plus › Photo »), la bibliothèque d'ouvrages et l'ajout d'une fourniture ouverts depuis le devis, les messages d'un devis. <b>Chantier :</b> « Outils du chantier » (lien en bas de la fiche) et ses écrans Infos, À faire, Budget, Devis, Rendez-vous, Documents, Activité des ouvriers, Ajouter une tâche, qui mènent à l'ancien Planning, aux anciens ouvriers et aux projets. <b>Calendrier :</b> nouvel événement et détail d'un événement. <b>Menu :</b> Profil, Ma signature, Archives. Une vingtaine d'anciens écrans ne sont plus reliés à rien : à supprimer plutôt qu'à refaire. L'app client Koji a sa propre charte et n'est pas comprise ici. <b>Avancement au 29 novembre :</b> les cinq lots sont faits (commits 26a38cc et d2933df, vérifiés sur captures ; livrés le 29 novembre dans Android version 90 et iPhone build 75, recette sur téléphone à faire). Devis en DA ; dans la fiche chantier, les anciens « Outils du chantier » sont remplacés par trois lignes (Factures du chantier, Dépenses et coût, Compagnons) ; Calendrier, Profil, Ma signature et Archives en DA ; une quarantaine d'anciens écrans retirés. <b>30 novembre :</b> l'ancien système d'ouvriers est retiré (commit d7cf381) : le bouton « Ajouter » du détail d'un événement ouvre le formulaire de l'événement, et les écrans Projets, Ouvriers, Planning, Pointage et Interventions sont supprimés. Tous les écrans que l'on peut ouvrir dans Koji Pro ont maintenant le design du site. Suite : T-54.</p>
   <dl class="fiche">
     <div><dt>Qui</dt><dd>Développement. La responsable technique choisit l'ordre et valide sur téléphone.</dd></div>
     <div><dt>Urgence</dt><dd><span class="niv niv2"><span class="points" aria-hidden="true"><i class="plein"></i><i class="plein"></i><i class=""></i><i class=""></i></span><b>Moyenne</b></span> <span class="note">Visible des utilisateurs, mais rien n'est bloqué.</span></dd></div>
     <div><dt>Importance</dt><dd><span class="niv niv3"><span class="points" aria-hidden="true"><i class="plein"></i><i class="plein"></i><i class="plein"></i><i class=""></i></span><b>Haute</b></span> <span class="note">Une app à deux styles paraît inachevée.</span></dd></div>
     <div><dt>Dépend de</dt><dd><span class="rien">Rien, peut commencer tout de suite.</span></dd></div>
     <div class="resultat"><dt>Résultat attendu</dt><dd>Tous les écrans que l'on peut ouvrir dans Koji Pro ont le design du site ; les anciens écrans qui ne servent plus sont supprimés ; chaque lot est vérifié sur des captures aux largeurs de téléphone.</dd></div>
+  </dl>
+</article>
+
+<article class="tache" id="T-54" data-id="T-54" data-prio="P2" data-deps="T-53">
+  <header class="tete">
+    <span class="num">T-54</span>
+    <h3>Calendrier : affecter aux événements les compagnons de la page Équipe</h3>
+    <span class="prio p2">P2</span>
+    <label class="coche" hidden><input type="checkbox" id="fait-T-54" data-fait="T-54"><span>Fait</span></label>
+  </header>
+  <p class="desc">Constaté le 30 novembre en reprenant le calendrier de l'app. Les compagnons ajoutés à un événement viennent d'une ancienne table de la base (« workers », reliée aux événements par « calendar_event_workers »). Les compagnons de la page Équipe, sur le site comme dans l'app, sont enregistrés ailleurs, avec d'autres identifiants. Conséquence : un compagnon créé dans Équipe n'apparaît pas dans le choix des compagnons d'un événement, et l'app n'a plus d'écran pour créer les anciens ouvriers (supprimé avec l'ancien système, T-53). Deux solutions : (1) les événements enregistrent les compagnons de la page Équipe, par l'API du site (recommandé : une seule liste de compagnons partout) ; (2) recopier les compagnons de la page Équipe dans l'ancienne table. Les deux touchent aux données : rien n'est changé sans accord.</p>
+  <dl class="fiche">
+    <div><dt>Qui</dt><dd>La responsable technique choisit la solution ; le Développement la réalise.</dd></div>
+    <div><dt>Urgence</dt><dd><span class="niv niv2"><span class="points" aria-hidden="true"><i class="plein"></i><i class="plein"></i><i class=""></i><i class=""></i></span><b>Moyenne</b></span> <span class="note">Gênant dès qu'une entreprise planifie avec les compagnons créés dans Équipe.</span></dd></div>
+    <div><dt>Importance</dt><dd><span class="niv niv3"><span class="points" aria-hidden="true"><i class="plein"></i><i class="plein"></i><i class="plein"></i><i class=""></i></span><b>Haute</b></span> <span class="note">Deux listes de compagnons différentes selon l'écran.</span></dd></div>
+    <div><dt>Dépend de</dt><dd>T-53 (fait).</dd></div>
+    <div class="resultat"><dt>Résultat attendu</dt><dd>Les compagnons proposés pour un événement sont ceux de la page Équipe, sur le site comme dans l'app.</dd></div>
   </dl>
 </article>
 </section>
