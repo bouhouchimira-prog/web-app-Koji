@@ -50,3 +50,5 @@
   .ksg-pc{border-width:1px;padding:12px}
   .ksg-next ol{font-size:14px;gap:6px}
 }
+/* « Recevoir un nouveau lien » (CLI-07) */
+.ksg-nl{display:flex;flex-direction:column;gap:10px;text-align:left;width:100%}

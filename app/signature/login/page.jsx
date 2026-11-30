@@ -8,6 +8,7 @@ import { CHARTE_CLIENT } from "../../../components/ClientTopbar";
 import "../../client/cli02.css";
 import "../../client/cli03.css";
 import "../[token]/signature.css";
+import { NouveauLienSignature } from "../../../components/NouveauLienSignature";
 
 // Koji Client · accès au devis à signer par lien (maquette CLI-07, même
 // bandeau « Signature en ligne · sans compte » que la page du devis). Le
@@ -24,6 +25,8 @@ function SignatureLoginScreen() {
   const [password, setPassword] = useState("");
   const [error, setError] = useState("");
   const [loading, setLoading] = useState(false);
+  // Lien expiré ou perdu : « Recevoir un nouveau lien » (maquette CLI-07).
+  const [nouveauLien, setNouveauLien] = useState(false);
 
   const signatureToken = params.get("signatureToken") || "";
 
@@ -50,6 +53,7 @@ function SignatureLoginScreen() {
       const data = await response.json();
       if (!response.ok) {
         setError(data.error || L.signaturePub.errWrong);
+        if (response.status === 410) setNouveauLien(true);
         return;
       }
       router.push(`/signature/${data.signatureToken}`);
@@ -72,6 +76,7 @@ function SignatureLoginScreen() {
       <main className="kc-m">
         <div className="kc2-in">
           <div className="kc3-sp">
+            <div className="kc3-spc">
             <form className="kc3-spc ksg-form" onSubmit={handleSubmit}>
               <div className="kc-d">
                 <span className="kc-ey">{L.signaturePub.clientSig}</span>
@@ -115,7 +120,12 @@ function SignatureLoginScreen() {
               </button>
 
               <p className="kc-s">{L.signaturePub.receivedHint}</p>
+              {!nouveauLien ? (
+                <p className="kc-s"><button type="button" className="kc3-lien" onClick={() => setNouveauLien(true)}>Lien expiré ou perdu ? Recevoir un nouveau lien</button></p>
+              ) : null}
             </form>
+            {nouveauLien ? <div className="ksg-form"><NouveauLienSignature /></div> : null}
+            </div>
 
             <aside className="kc3-a">
               <h3>Sans compte à créer</h3>

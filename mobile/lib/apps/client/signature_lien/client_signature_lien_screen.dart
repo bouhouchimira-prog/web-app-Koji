@@ -43,6 +43,12 @@ class _ClientSignatureLienScreenState
   final _identifiant = TextEditingController();
   final _motDePasse = TextEditingController();
   final _nom = TextEditingController();
+  // « Recevoir un nouveau lien » (CLI-07).
+  final _emailNouveauLien = TextEditingController();
+  bool _nouveauLienOuvert = false;
+  bool _nouveauLienEnvoi = false;
+  String _nouveauLienMessage = '';
+  String _nouveauLienErreur = '';
   bool _envoi = false;
   String _erreur = '';
 
@@ -85,6 +91,7 @@ class _ClientSignatureLienScreenState
     _identifiant.dispose();
     _motDePasse.dispose();
     _nom.dispose();
+    _emailNouveauLien.dispose();
     super.dispose();
   }
 
@@ -129,9 +136,15 @@ class _ClientSignatureLienScreenState
       await _charger();
     } catch (err) {
       if (!mounted) return;
-      setState(() => _erreur = err is KojiWebApiException
-          ? err.message
-          : 'Connexion impossible. Vérifiez votre réseau et réessayez.');
+      setState(() {
+        _erreur = err is KojiWebApiException
+            ? err.message
+            : 'Connexion impossible. Vérifiez votre réseau et réessayez.';
+        // Lien expiré : le formulaire « Recevoir un nouveau lien » s'ouvre.
+        if (err is KojiWebApiException && err.statusCode == 410) {
+          _nouveauLienOuvert = true;
+        }
+      });
     } finally {
       if (mounted) setState(() => _envoi = false);
     }
@@ -159,6 +172,54 @@ class _ClientSignatureLienScreenState
             : "Le devis n'a pas pu être chargé. Vérifiez votre connexion.";
       });
     }
+  }
+
+  Future<void> _demanderNouveauLien() async {
+    final email = _emailNouveauLien.text.trim();
+    if (_nouveauLienEnvoi || email.isEmpty) return;
+    setState(() {
+      _nouveauLienEnvoi = true;
+      _nouveauLienErreur = '';
+    });
+    try {
+      final message = await _api.nouveauLien(email);
+      if (mounted) setState(() => _nouveauLienMessage = message);
+    } catch (err) {
+      if (!mounted) return;
+      setState(() => _nouveauLienErreur = err is KojiWebApiException
+          ? err.message
+          : "La demande n'a pas pu être envoyée. Vérifiez votre connexion.");
+    } finally {
+      if (mounted) setState(() => _nouveauLienEnvoi = false);
+    }
+  }
+
+  /// « Recevoir un nouveau lien · e-mail donné à l'entreprise » (maquette
+  /// CLI-07) : la réponse ne dit jamais si l'adresse existe.
+  List<Widget> _blocNouveauLien() {
+    if (_nouveauLienMessage.isNotEmpty) return [ClInfo(_nouveauLienMessage)];
+    return [
+      ClChamp(
+        label: "Recevoir un nouveau lien · e-mail donné à l'entreprise",
+        controller: _emailNouveauLien,
+        hint: 'vous@exemple.fr',
+        keyboardType: TextInputType.emailAddress,
+        textInputAction: TextInputAction.send,
+        onChanged: (_) => setState(() => _nouveauLienErreur = ''),
+        onSubmitted: (_) => _demanderNouveauLien(),
+      ),
+      if (_nouveauLienErreur.isNotEmpty)
+        Text(_nouveauLienErreur,
+            style: ClCharte.texte(13, couleur: const Color(0xFFA4161A))),
+      ClBouton('Recevoir le lien',
+          secondaire: true,
+          charge: _nouveauLienEnvoi,
+          onPressed: _emailNouveauLien.text.trim().isEmpty
+              ? null
+              : _demanderNouveauLien),
+      const ClNote('Si un devis vous attend, le lien revient par e-mail ; '
+          "sinon rien n'est envoyé et nous ne disons pas si l'adresse existe."),
+    ];
   }
 
   void _seReconnecter() {
@@ -378,6 +439,14 @@ class _ClientSignatureLienScreenState
           "L'identifiant et le mot de passe sont dans l'e-mail du devis. Un "
           'lien vaut 30 jours, comme le devis ; une nouvelle version '
           'remplace le lien précédent.'),
+      if (_nouveauLienOuvert)
+        ..._blocNouveauLien()
+      else
+        Align(
+          alignment: Alignment.centerLeft,
+          child: ClLien('Lien expiré ou perdu ? Recevoir un nouveau lien',
+              onTap: () => setState(() => _nouveauLienOuvert = true)),
+        ),
     ];
   }
 
@@ -586,7 +655,7 @@ class _ClientSignatureLienScreenState
       Text("Ce lien n'ouvre plus de devis", style: ClCharte.titre(24)),
       Text(
           'Déjà signé : votre exemplaire est dans vos e-mails. Expiré ou '
-          'remplacé : demandez un nouveau lien à l\'entreprise.',
+          'remplacé : demandez un nouveau lien ci-dessous.',
           style: ClCharte.texte(14, hauteur: 1.5)),
       const ClRangee(
           titre: 'Déjà signé ?',
@@ -595,11 +664,12 @@ class _ClientSignatureLienScreenState
       const ClRangee(
           titre: 'Lien expiré ?',
           detail: 'Un lien de signature vaut 30 jours, comme le devis. '
-              "L'entreprise peut vous renvoyer le devis."),
+              'Demandez-en un nouveau ci-dessous.'),
       const ClRangee(
           titre: 'Nouvelle version ?',
           detail: 'Utilisez le lien et le mot de passe du dernier e-mail '
               'reçu ; les versions précédentes ne se signent plus.'),
+      ..._blocNouveauLien(),
       const ClInfo('Vous avez un compte Koji Client avec l\'e-mail donné à '
           "l'entreprise ? Le devis à signer y est aussi."),
       if (email.isNotEmpty)

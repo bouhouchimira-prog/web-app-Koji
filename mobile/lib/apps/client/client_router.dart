@@ -125,7 +125,7 @@ GoRouter buildClientRouter({bool requireSession = true}) => GoRouter(
               path: '/client/chantier/:key',
               // Rouvert sans ses données (app restaurée, lien) : la liste,
               // au lieu d'un plantage (revue du 30 nov.).
-              redirect: (context, state) => state.extra is ClientChantier ? null : '/client/chantiers',
+              redirect: (context, state) => state.extra is ClientChantier ? null : '/client-home',
               pageBuilder: (context, state) => _fade(
                 state,
                 ClientChantierDetailScreen(chantier: state.extra as ClientChantier),

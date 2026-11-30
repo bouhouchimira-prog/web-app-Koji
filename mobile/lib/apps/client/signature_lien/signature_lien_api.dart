@@ -17,7 +17,9 @@ import 'package:koji/app/koji_web_api_config.dart';
 ///   valide, 401 → session à refaire ;
 /// - POST /api/signatures/{jeton} → `{ quote, vue, clientAccess, exemplaire }` ;
 /// - POST /api/signatures/{jeton}/retractation → `{ quote }` ;
-/// - GET /api/signatures/{jeton}/pdf → le PDF.
+/// - GET /api/signatures/{jeton}/pdf → le PDF ;
+/// - POST /api/signatures/nouveau-lien { email } → « Recevoir un nouveau
+///   lien » : même réponse qu'un devis existe ou non.
 /// Le cookie est gardé comme celui de la session Koji Client
 /// (KojiWebApiClient) : lu dans `Set-Cookie`, rangé dans le stockage
 /// sécurisé, renvoyé à chaque appel. Rien d'autre n'est gardé.
@@ -173,6 +175,22 @@ class SignatureLienApi {
     final res = await _http.post(_uri('${_devis(jeton)}/retractation'),
         headers: await _entetes(), body: '{}');
     return _verifier(res, "La rétractation n'a pas pu être enregistrée.");
+  }
+
+  /// « Recevoir un nouveau lien » : renvoie le message à montrer.
+  Future<String> nouveauLien(String email) async {
+    final res = await _http.post(
+      _uri('/api/signatures/nouveau-lien'),
+      headers: {'Content-Type': 'application/json'},
+      body: jsonEncode({'email': email}),
+    );
+    final corps = _json(res.body);
+    if (res.statusCode >= 400) {
+      throw KojiWebApiException(res.statusCode,
+          (corps['error'] as String?) ?? "La demande n'a pas pu être envoyée.");
+    }
+    return (corps['message'] as String?) ??
+        'Si un devis vous attend à cette adresse, un nouveau lien vient de partir par e-mail.';
   }
 
   /// Le PDF du devis (signé ou à signer).

@@ -85,11 +85,11 @@ void main() {
     },
   );
 
-  testWidgets('pages hors onglets (devis, chantiers…) : plein écran, sans barre',
+  testWidgets('pages hors onglets (devis, propositions) : plein écran, sans barre',
       (tester) async {
     await tester.binding.setSurfaceSize(const Size(400, 800));
     addTearDown(() => tester.binding.setSurfaceSize(null));
-    for (final location in ['/client/devis', '/client/chantiers']) {
+    for (final location in ['/client/devis/q1', '/client/projet/o1']) {
       await tester.pumpWidget(
         _wrapClientShell(
           ClientShell(

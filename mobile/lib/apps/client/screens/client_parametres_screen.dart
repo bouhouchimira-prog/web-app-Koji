@@ -1,5 +1,7 @@
 import 'dart:io';
 
+import 'package:firebase_core/firebase_core.dart';
+import 'package:firebase_messaging/firebase_messaging.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
@@ -61,11 +63,29 @@ final clientDemandeSuppressionProvider =
           return false;
         });
 
-/// « Paramètres » (maquette CLI-06) avec ce qui existe : affichage (thème),
-/// Mes données (télécharger : /api/account/export ; supprimer :
-/// /api/account/deletion-request), déconnexion, pages légales. Pas de
-/// réglage des notifications ni de langue : ils n'existent pas encore.
-/// « Supprimer mon compte » est le second écran de la maquette.
+/// Notifications du téléphone autorisées pour Koji ? Nulle quand on ne sait
+/// pas (Firebase absent, tests).
+final clientNotificationsTelephoneProvider =
+    FutureProvider.autoDispose<bool?>((ref) async {
+  try {
+    if (Firebase.apps.isEmpty) return null;
+    final reglages = await FirebaseMessaging.instance.getNotificationSettings();
+    return switch (reglages.authorizationStatus) {
+      AuthorizationStatus.authorized || AuthorizationStatus.provisional => true,
+      AuthorizationStatus.denied => false,
+      _ => null,
+    };
+  } catch (_) {
+    return null;
+  }
+});
+
+/// « Paramètres » (maquette CLI-06) avec ce qui existe : notifications (ce
+/// que Koji envoie vraiment, comme la page du site : pas d'interrupteur qui
+/// ne réglerait rien), langue, affichage (thème), Mes données (télécharger :
+/// /api/account/export ; supprimer : /api/account/deletion-request),
+/// déconnexion, pages légales. « Supprimer mon compte » est le second écran
+/// de la maquette.
 class ClientParametresScreen extends ConsumerStatefulWidget {
   const ClientParametresScreen({super.key});
 
@@ -197,6 +217,28 @@ class _ClientParametresScreenState
       sousTitre: nom,
       onRetour: _retour,
       corps: ClCorps(children: [
+        const ClSection('Notifications'),
+        ClRangee(
+          titre: 'Dans Koji',
+          detail: "ici et sur la cloche, en haut de l'écran Projets",
+          onTap: () => context.push('/client/notifications'),
+        ),
+        ClRangee(
+          titre: 'Sur ce téléphone',
+          detail: switch (ref.watch(clientNotificationsTelephoneProvider).valueOrNull) {
+            true => "autorisées · pour une urgence : l'artisan qui accepte et son arrivée",
+            false => 'désactivées : à autoriser dans les réglages du téléphone',
+            null => "pour une urgence : l'artisan qui accepte et son arrivée",
+          },
+        ),
+        const ClInfo('Les autres notifications (devis, messages, paiements, '
+            'chantier) sont dans Koji ; elles ne partent pas encore sur le '
+            'téléphone ni par e-mail. Jamais de publicité.'),
+        const ClSection('Langue'),
+        const ClRangee(
+          titre: 'Français',
+          detail: 'les messages des compagnons vous arrivent en français',
+        ),
         const ClSection('Affichage'),
         theme(ThemeMode.light, 'Clair'),
         theme(ThemeMode.dark, 'Sombre'),

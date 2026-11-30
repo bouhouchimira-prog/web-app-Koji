@@ -6,6 +6,7 @@ import KojiWordmark from "../../../components/KojiWordmark";
 import { CHARTE_CLIENT } from "../../../components/ClientTopbar";
 import { SignatureDevisClient } from "../../../components/SignatureDevisClient";
 import { RetractationDevis } from "../../../components/RetractationDevis";
+import { NouveauLienSignature } from "../../../components/NouveauLienSignature";
 import { formulaireRetractation } from "../../../lib/signature-lieu";
 import "../../client/cli02.css";
 import "./signature.css";
@@ -166,9 +167,10 @@ export default function SignatureParLien() {
           <p className="kc-p">Il a déjà servi, il a expiré, ou l'entreprise a envoyé une nouvelle version.</p>
           <div className="ksg-why">
             <div><b>Déjà signé ?</b><span>Votre exemplaire vous a été envoyé par e-mail au moment de la signature.</span></div>
-            <div><b>Lien expiré ?</b><span>Un lien de signature vaut 30 jours, comme le devis. L'entreprise peut vous renvoyer le devis.</span></div>
+            <div><b>Lien expiré ?</b><span>Un lien de signature vaut 30 jours, comme le devis. Demandez-en un nouveau ci-dessous.</span></div>
             <div><b>Nouvelle version ?</b><span>Utilisez le lien et le mot de passe du dernier e-mail reçu ; les versions précédentes ne se signent plus.</span></div>
           </div>
+          <NouveauLienSignature />
           <div className="kc-info">Vous avez un compte Koji Client avec l'e-mail donné à l'entreprise ? Le devis à signer y est aussi.</div>
           <a className="kc-sec" href="/login?type=particulier">Se connecter à Koji Client</a>
           <p className="kc-n">Une question ?{" "}

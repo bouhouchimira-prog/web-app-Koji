@@ -173,6 +173,21 @@ class _ApiLien extends SignatureLienApi {
 
   @override
   Future<Uint8List> pdf(String jeton) async => Uint8List(0);
+
+  @override
+  Future<String> nouveauLien(String email) async {
+    appels.add('nouveau-lien:$email');
+    return 'Si un devis vous attend à cette adresse, un nouveau lien vient de partir par e-mail.';
+  }
+}
+
+/// Connexion refusée parce que le lien a expiré (410 du site).
+class _ApiLienExpire extends _ApiLien {
+  @override
+  Future<String> connexion({required String identifiant, required String motDePasse}) async {
+    appels.add('connexion:$identifiant');
+    throw KojiWebApiException(410, 'Ce lien a expiré. Demandez un nouveau lien à votre artisan.');
+  }
 }
 
 Map<String, dynamic> _vueLien({bool signe = false}) => {
@@ -482,6 +497,44 @@ void main() {
     await tester.tap(find.text('Ouvrir le devis'));
     await tester.pumpAndSettle();
     expect(find.textContaining('Session de signature expirée'), findsOneWidget);
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets("lien non valide : « Recevoir un nouveau lien » à l'e-mail donné à l'entreprise",
+      (tester) async {
+    cadreTelephone(tester);
+    final api = _ApiLien(invalide: true);
+    await tester.pumpWidget(_appLien(api, lien: 'Koji-AB12CD'));
+    await tester.pumpAndSettle();
+    await tester.enterText(find.byType(TextField).at(2), 'bon');
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Ouvrir le devis'));
+    await tester.pumpAndSettle();
+    final champ = find.widgetWithText(ClChamp, "Recevoir un nouveau lien · e-mail donné à l'entreprise");
+    expect(champ, findsOneWidget);
+    await tester.enterText(find.descendant(of: champ, matching: find.byType(TextField)), 'marie@exemple.fr');
+    await tester.pumpAndSettle();
+    await tester.ensureVisible(find.text('Recevoir le lien'));
+    await tester.tap(find.text('Recevoir le lien'));
+    await tester.pumpAndSettle();
+    expect(api.appels, contains('nouveau-lien:marie@exemple.fr'));
+    expect(find.textContaining('un nouveau lien vient de partir'), findsOneWidget);
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets("connexion à un lien expiré : le formulaire du nouveau lien s'ouvre",
+      (tester) async {
+    cadreTelephone(tester);
+    final api = _ApiLienExpire();
+    await tester.pumpWidget(_appLien(api, lien: 'Koji-AB12CD'));
+    await tester.pumpAndSettle();
+    expect(find.text('Lien expiré ou perdu ? Recevoir un nouveau lien'), findsOneWidget);
+    await tester.enterText(find.byType(TextField).at(2), 'bon');
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Ouvrir le devis'));
+    await tester.pumpAndSettle();
+    expect(find.textContaining('Ce lien a expiré'), findsOneWidget);
+    expect(find.widgetWithText(ClChamp, "Recevoir un nouveau lien · e-mail donné à l'entreprise"), findsOneWidget);
     expect(tester.takeException(), isNull);
   });
 

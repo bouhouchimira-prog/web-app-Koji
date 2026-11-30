@@ -62,7 +62,7 @@ List<Map<String, dynamic>> _notifications() => [
       },
     ];
 
-/// Fil existant avec Rénov Est (pour « Écrire à l'entreprise »).
+/// Fil existant avec Rénov Est (pour « Poser une question à l'entreprise »).
 const _filEst = {
   'offerId': 'radar-17',
   'entrepriseUserId': 'ent-est',
@@ -181,7 +181,7 @@ void main() {
         find.widgetWithText(ClBouton, 'Voir les propositions'));
     expect(principal.secondaire, isFalse);
     final ecrire = tester.widget<ClBouton>(
-        find.widgetWithText(ClBouton, "Écrire à l'entreprise"));
+        find.widgetWithText(ClBouton, "Poser une question à l'entreprise"));
     expect(ecrire.secondaire, isTrue);
 
     await tester.tap(find.text('Supprimer cette notification'));
@@ -202,14 +202,16 @@ void main() {
     expect(
         find.widgetWithText(ClBouton, 'Voir les propositions'), findsOneWidget);
     expect(
-        find.widgetWithText(ClBouton, "Écrire à l'entreprise"), findsNothing);
+        find.widgetWithText(ClBouton, "Poser une question à l'entreprise"), findsNothing);
 
-    // Sans demande liée : aucun bouton.
+    // Sans demande liée : « Voir mes projets », comme le site
+    // (lib/notifications-client.js), jamais une impasse.
     await tester.tap(find.bySemanticsLabel('Retour'));
     await tester.pumpAndSettle();
     await tester.tap(find.text('Bienvenue sur Koji'));
     await tester.pumpAndSettle();
-    expect(find.byType(ClBouton), findsNothing);
+    expect(find.widgetWithText(ClBouton, 'Voir mes projets'), findsOneWidget);
+    expect(find.byType(ClBouton), findsOneWidget);
   });
 
   testWidgets('les actions mènent au fil et aux propositions', (tester) async {
@@ -232,7 +234,7 @@ void main() {
     await ouvrir("Rénov Est s'est positionnée sur votre chantier",
         'Voir les propositions', '/client/projet/radar-17');
     await ouvrir("Rénov Est s'est positionnée sur votre chantier",
-        "Écrire à l'entreprise", '/client/messages?fil=radar-17%3Aent-est');
+        "Poser une question à l'entreprise", '/client/messages?fil=radar-17%3Aent-est');
   });
 
   testWidgets('image de référence : Notifications, cadre téléphone',

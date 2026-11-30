@@ -71,9 +71,17 @@ String _titre(Map<String, dynamic> n) {
     return ('Voir les propositions', '/client/projet/${Uri.encodeComponent(offerId)}');
   }
   if (offerId.isNotEmpty) {
-    return ('Voir la demande', '/client/marketplace/${Uri.encodeComponent(offerId)}');
+    return ('Voir le projet', '/client/projet/${Uri.encodeComponent(offerId)}');
   }
-  return null;
+  // Devis ou chantier du site (même règle que lib/notifications-client.js).
+  final quoteId = _s(n['quoteId']);
+  if (quoteId.isNotEmpty) {
+    return (
+      n['type'] == 'task.pending_validation' ? "Voir l'ouvrage à valider" : 'Voir le chantier',
+      '/client/devis/${Uri.encodeComponent(quoteId)}',
+    );
+  }
+  return ('Voir mes projets', '/client-home');
 }
 
 String _lienFil(String offerId, String entreprise) =>
@@ -81,8 +89,8 @@ String _lienFil(String offerId, String entreprise) =>
 
 /// « Notifications » (maquette CLI-04) : liste par jour, non lue en gras avec
 /// un point marine, « Tout marquer lu » ; le détail donne le fait en serif,
-/// une action marine (la vraie : fil, propositions, demande) et « Écrire à
-/// l'entreprise » quand un fil existe. Données : /api/notifications.
+/// une action marine (la vraie : fil, propositions, projet, chantier) et
+/// « Poser une question à l'entreprise » quand un fil existe. Données : /api/notifications.
 class ClientNotificationsScreen extends ConsumerStatefulWidget {
   const ClientNotificationsScreen({super.key, this.maintenant});
 
@@ -313,7 +321,7 @@ class _ClientNotificationsScreenState
             }
           }),
         if (filExiste)
-          ClBouton("Écrire à l'entreprise",
+          ClBouton("Poser une question à l'entreprise",
               secondaire: true,
               onPressed: () =>
                   context.go(_lienFil(offerId, entrepriseUserId))),

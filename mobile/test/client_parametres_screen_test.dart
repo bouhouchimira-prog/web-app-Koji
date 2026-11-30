@@ -49,7 +49,7 @@ void main() {
   setUpAll(chargerPolicesClient);
   setUp(() => SharedPreferences.setMockInitialValues({}));
 
-  testWidgets('sections réelles : affichage, données, compte, pages légales',
+  testWidgets('sections réelles : notifications, langue, affichage, données, compte',
       (tester) async {
     cadreTelephone(tester);
     await tester.pumpWidget(_ecran());
@@ -58,6 +58,11 @@ void main() {
     expect(find.text('Paramètres'), findsOneWidget);
     expect(find.text('Sophie Lefèvre'), findsOneWidget);
     for (final texte in [
+      'Notifications',
+      'Dans Koji',
+      'Sur ce téléphone',
+      'Langue',
+      'Français',
       'Affichage',
       'Mes données',
       'Télécharger mes données',
@@ -67,11 +72,13 @@ void main() {
       'Se déconnecter',
       'pages légales',
     ]) {
+      // La page dépasse l'écran : on fait défiler jusqu'à chaque ligne.
+      await tester.scrollUntilVisible(find.text(texte), 120,
+          scrollable: find.byType(Scrollable).first);
       expect(find.text(texte), findsOneWidget, reason: texte);
     }
-    // Pas de réglage qui n'existe pas encore.
-    expect(find.text('Notifications'), findsNothing);
-    expect(find.text('Langue'), findsNothing);
+    // Ce que Koji envoie vraiment : pas d'interrupteur qui ne réglerait rien.
+    expect(find.byType(Switch), findsNothing);
     expect(find.text('Par e-mail aussi'), findsNothing);
     expect(pagesLegalesUrl, 'https://getkoji.io/legal/confidentialite');
     expect(tester.takeException(), isNull);
