@@ -111,7 +111,7 @@ footer { color: var(--muted); font-size: 13px; }
   <div class="wrap">
     <p class="eyebrow">Koji Pro · version affectée : build 64 (iPhone)</p>
     <h1>Anomalies et backlog de correction</h1>
-    <p class="lead">Les retours de la recette du build 64, ramenés à leurs causes, puis le backlog des tickets de correction et le rapport de chaque sprint livré. Dernière mise à jour : 29 novembre 2026. Sprint 0 validé, sprints 1 à 4 livrés dans un build, recette à faire. Dernier build : Android version 91, iPhone build 77. Tout ce qui reste ouvert est rassemblé dans « Points ouverts ».</p>
+    <p class="lead">Les retours de la recette du build 64, ramenés à leurs causes, puis le backlog des tickets de correction et le rapport de chaque sprint livré. Dernière mise à jour : 29 novembre 2026. Sprint 0 validé, sprints 1 à 4 livrés dans un build, recette à faire. Dernier build : Android version 93, iPhone build 80. Tout ce qui reste ouvert est rassemblé dans « Points ouverts ».</p>
     <div class="stats" id="stats">
       <div class="stat"><b id="n-total">61</b><span>tickets au backlog</span></div>
       <div class="stat"><b id="n-valider">40</b><span>corrigés, à livrer ou à valider</span></div>
@@ -142,6 +142,8 @@ footer { color: var(--muted); font-size: 13px; }
   <p class="intro">Les dernières nouvelles en premier.</p>
   <div class="box">
     <div class="log">
+      <time datetime="2026-11-30">30 nov. 2026</time>
+      <p>Android version 93 et iPhone build 80 de Koji Pro et de Koji (release 50e4961). iPhone à nouveau construit avec Xcode 27, avec le mode de démarrage UIScene qui corrige le plantage du build 76, et le manifeste de confidentialité. Aussi : suppression du compte avec révocation de « Se connecter avec Apple », mot de passe de 8 caractères. Hors des tickets de ce rapport (tâches T-52 et T-55). Recette : vérifier que l'app s'ouvre sur un iPhone en iOS 27.</p>
       <time datetime="2026-11-30">30 nov. 2026</time>
       <p>iPhone build 76 : plante à chaque ouverture chez le Testeur. Cause probable : construit avec Xcode 27, qui exige un mode de démarrage (UIScene) que l'app n'a pas encore (tâche T-52 rouverte). iPhone build 77 refait avec Xcode 26, même code (run n° 21) : c'est le build iPhone à utiliser pour la recette. Android version 91 n'est pas concerné.</p>
       <time datetime="2026-11-30">30 nov. 2026</time>
@@ -286,7 +288,7 @@ footer { color: var(--muted); font-size: 13px; }
     <h3>Actions en attente</h3>
     <ul class="plain">
       <li><b>Déployer Android.</b> Koji Pro version 91 est sur Google Play en test interne, à l'état de brouillon. Elle contient les sprints 1 à 4, toutes les livraisons du 27 novembre et celle du 29 novembre (frais du devis, design de l'app), dont la fiche chantier en une seule requête (KPRO-47) et les signatures du PDF (KPRO-49), et se déploie depuis la Play Console. Les versions 86 à 90 n'ont plus besoin d'être déployées. Responsable : Responsable technique.</li>
-      <li><b>Recette des sprints 1 à 4.</b> Les 40 tickets « À valider » attendent d'être rejoués sur Android version 91 ou iPhone build 77 pour passer à « Terminé ». Responsable : Responsable technique, Testeur.</li>
+      <li><b>Recette des sprints 1 à 4.</b> Les 40 tickets « À valider » attendent d'être rejoués sur Android version 93 ou iPhone build 80 pour passer à « Terminé ». Responsable : Responsable technique, Testeur.</li>
       <li><b>Décisions D-1 à D-9.</b> D-5 (calcul du site) et D-7 (aucun frais par défaut) tranchées ; les sept autres attendent une réponse. Responsable : Direction.</li>
     </ul>
   </div>
