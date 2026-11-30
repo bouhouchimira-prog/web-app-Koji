@@ -189,7 +189,7 @@ h2 { font-family: var(--titre); font-weight: 700; font-size: 1.5rem; line-height
 <header class="entete">
   <p class="sur">Koji et Koji Pro · liste établie le 20 novembre 2026, mise à jour le 27 novembre</p>
   <h1>Tâches priorisées</h1>
-  <p class="chapo">Tout ce qui reste à faire après la refonte, classé de la tâche la plus urgente à la moins prioritaire. 54 tâches, quatre niveaux de priorité. Les points de décision détaillés restent dans le document des points à valider.</p>
+  <p class="chapo">Tout ce qui reste à faire après la refonte, classé de la tâche la plus urgente à la moins prioritaire. 55 tâches, quatre niveaux de priorité. Les points de décision détaillés restent dans le document des points à valider.</p>
   <p class="etat" id="etat-db" role="status" hidden></p>
 </header>
 
@@ -234,7 +234,7 @@ h2 { font-family: var(--titre); font-weight: 700; font-size: 1.5rem; line-height
     <thead><tr><th scope="col">Niveau</th><th scope="col">Nom</th><th scope="col">Ce qu'on y range</th><th scope="col">Quand</th><th scope="col" class="nb">Tâches</th></tr></thead>
     <tbody>
 <tr><td><a class="prio p0" href="#P0">P0</a></td><th scope="row">Critique</th><td>Échéance légale ou sécurité.</td><td>À traiter tout de suite.</td><td class="nb">5</td></tr>
-<tr><td><a class="prio p1" href="#P1">P1</a></td><th scope="row">Important</th><td>Nécessaire pour livrer aux utilisateurs.</td><td>Sprint en cours.</td><td class="nb">21</td></tr>
+<tr><td><a class="prio p1" href="#P1">P1</a></td><th scope="row">Important</th><td>Nécessaire pour livrer aux utilisateurs.</td><td>Sprint en cours.</td><td class="nb">22</td></tr>
 <tr><td><a class="prio p2" href="#P2">P2</a></td><th scope="row">À planifier</th><td>Solidité et qualité du service.</td><td>Sprint suivant.</td><td class="nb">16</td></tr>
 <tr><td><a class="prio p3" href="#P3">P3</a></td><th scope="row">Plus tard</th><td>Confort, contenu, évolutions.</td><td>Quand le reste est fait.</td><td class="nb">12</td></tr>
     </tbody>
@@ -368,7 +368,7 @@ h2 { font-family: var(--titre); font-weight: 700; font-size: 1.5rem; line-height
       <h2 id="titre-P1">Important</h2>
       <p>Nécessaire pour livrer aux utilisateurs. Sprint en cours.</p>
     </div>
-    <p class="compte"><b>21</b> tâches<span class="avance" data-compte="P1" hidden></span></p>
+    <p class="compte"><b>22</b> tâches<span class="avance" data-compte="P1" hidden></span></p>
   </div>
   
 <article class="tache" id="T-06" data-id="T-06" data-prio="P1" data-deps="">
@@ -1223,6 +1223,23 @@ h2 { font-family: var(--titre); font-weight: 700; font-size: 1.5rem; line-height
     <div><dt>Importance</dt><dd><span class="niv niv3"><span class="points" aria-hidden="true"><i class="plein"></i><i class="plein"></i><i class="plein"></i><i class=""></i></span><b>Haute</b></span> <span class="note">Deux listes de compagnons différentes selon l'écran.</span></dd></div>
     <div><dt>Dépend de</dt><dd>T-53 (fait).</dd></div>
     <div class="resultat"><dt>Résultat attendu</dt><dd>Les compagnons proposés pour un événement sont ceux de la page Équipe, sur le site comme dans l'app.</dd></div>
+  </dl>
+</article>
+
+<article class="tache" id="T-55" data-id="T-55" data-prio="P1" data-deps="">
+  <header class="tete">
+    <span class="num">T-55</span>
+    <h3>Koji : corriger les bloquants avant la vérification d'Apple</h3>
+    <span class="prio p1">P1</span>
+    <label class="coche" hidden><input type="checkbox" id="fait-T-55" data-fait="T-55"><span>Fait</span></label>
+  </header>
+  <p class="desc">Revue complète de l'app Koji le 30 novembre (<a href="https://claude.ai/artifact/3zaAevjR6MHnYEp5teEf7m">rapport « Koji · Revue complète avant envoi à Apple »</a>) : pas prête pour Apple. Bloquants : deux comptes non reliés (le compte de l'app ne voit ni projets, ni messages, ni notifications, qui sont sur le compte du site ; impasse « Retrouver mon projet ») ; déconnexion qui laisse les données du compte précédent ; pages légales en gabarit ; révocation du jeton Apple, règles de contenu à l'inscription et textes d'autorisation iOS manquants ; démarrage iOS 27 à confirmer sur iPhone (Koji Pro 78, Koji 79). Ensuite : assistant IA (ne plus promettre d'estimation, toujours relancer, limite de coût), écrans encore dans l'ancien design, push vers le bon identifiant. Décisions à prendre : adresse demandée seulement à l'acceptation d'un devis, budget facultatif, prix recommandé jamais montré au particulier. Les textes légaux attendent l'avocat. <b>Avancement :</b> lot 1 fait le 30 novembre (commit 1dfa4cf, site en ligne, pas encore dans un build) : un seul compte — à chaque connexion, l'app ouvre l'espace Koji du site qui correspond au compte (relié, ou retrouvé par l'adresse confirmée, ou créé) ; la déconnexion ferme aussi le site ; les push des urgences vont au bon téléphone ; « Retrouver mon projet » a un bouton retour.</p>
+  <dl class="fiche">
+    <div><dt>Qui</dt><dd>Développement pour les corrections ; la responsable technique pour les décisions, la recette sur iPhone et le lien avec l'avocat.</dd></div>
+    <div><dt>Urgence</dt><dd><span class="niv niv3"><span class="points" aria-hidden="true"><i class="plein"></i><i class="plein"></i><i class="plein"></i><i class=""></i></span><b>Haute</b></span> <span class="note">Condition pour envoyer Koji à Apple.</span></dd></div>
+    <div><dt>Importance</dt><dd><span class="niv niv4"><span class="points" aria-hidden="true"><i class="plein"></i><i class="plein"></i><i class="plein"></i><i class="plein"></i></span><b>Très haute</b></span> <span class="note">Sans correction, rejet probable et données visibles d'un compte à l'autre sur un même téléphone.</span></dd></div>
+    <div><dt>Dépend de</dt><dd><span class="rien">Rien pour les corrections ; l'avocat pour les textes.</span></dd></div>
+    <div class="resultat"><dt>Résultat attendu</dt><dd>Un nouveau compte créé dans l'app voit et crée ses projets ; la déconnexion vide tout ; les exigences d'Apple sont remplies ; l'app s'ouvre sur un iPhone en iOS 27 ; Koji est soumise à Apple.</dd></div>
   </dl>
 </article>
 </section>

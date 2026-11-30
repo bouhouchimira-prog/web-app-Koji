@@ -51,11 +51,16 @@ class KojiWebApiClient {
   static const _cookieName = 'koji_portal_session';
   static const _storageKey = 'koji_web_portal_cookie';
   static const _accountNameKey = 'koji_web_portal_account_name';
+  // Compte de l'app (Supabase) pour lequel la session du site a été ouverte
+  // par [sessionDepuisApp] (T-55) : un autre compte qui se connecte sur le
+  // même téléphone ne doit jamais hériter de cette session.
+  static const _ownerKey = 'koji_web_portal_app_user';
 
   final http.Client _http;
   final FlutterSecureStorage _storage;
   String? _cachedCookie;
   String? _cachedAccountName;
+  String? _cachedOwner;
 
   Uri _uri(String path, [Map<String, dynamic>? query]) => Uri.parse(
     '${KojiWebApiConfig.baseUrl}$path',
@@ -98,6 +103,31 @@ class KojiWebApiClient {
   Future<void> restoreSession() async {
     _cachedCookie = await _storage.read(key: _storageKey);
     _cachedAccountName = await _storage.read(key: _accountNameKey);
+    _cachedOwner = await _storage.read(key: _ownerKey);
+  }
+
+  /// Compte de l'app auquel appartient la session du site en cours, s'il
+  /// a été relié par [sessionDepuisApp].
+  String? get compteAppRelie => _cachedOwner;
+
+  /// Un seul compte (T-55) : POST /api/auth/particulier-depuis-app avec la
+  /// session de l'app. Le site la fait vérifier par Supabase, retrouve ou
+  /// crée l'espace Koji de ce compte et ouvre sa session (même cookie que
+  /// [login]). [appUserId] = l'identifiant Supabase, gardé pour savoir à qui
+  /// appartient la session.
+  Future<Map<String, dynamic>> sessionDepuisApp({
+    required String accessToken,
+    required String appUserId,
+  }) async {
+    final res = await _http.post(
+      _uri('/api/auth/particulier-depuis-app'),
+      headers: {'Content-Type': 'application/json', 'Authorization': 'Bearer $accessToken'},
+      body: '{}',
+    );
+    final body = await _garderSession(res, 'Votre espace Koji ne peut pas être ouvert.');
+    _cachedOwner = appUserId;
+    await _storage.write(key: _ownerKey, value: appUserId);
+    return body;
   }
 
   void dispose() => _http.close();
@@ -176,8 +206,10 @@ class KojiWebApiClient {
   Future<void> logout() async {
     _cachedCookie = null;
     _cachedAccountName = null;
+    _cachedOwner = null;
     await _storage.delete(key: _storageKey);
     await _storage.delete(key: _accountNameKey);
+    await _storage.delete(key: _ownerKey);
   }
 
   Map<String, dynamic>? _decodeJson(String body) {

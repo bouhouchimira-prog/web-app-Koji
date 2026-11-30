@@ -25,6 +25,9 @@ import 'package:koji/features/demarrage/demarrage_logic.dart';
 import 'package:koji/features/quote/chantier_client_screen.dart';
 import 'package:koji/features/worker/worker_shell.dart';
 import 'package:koji/features/equipe/compagnon_app.dart';
+import 'package:koji/apps/client/lien_compte_site.dart';
+import 'package:koji/app/koji_web_api_client.dart';
+import 'package:flutter/gestures.dart';
 
 enum KojiAuthTab { login, signup }
 
@@ -121,9 +124,10 @@ class _KojiAuthScreenState extends ConsumerState<KojiAuthScreen> {
 
   Future<void> _signup() async {
     if (!_emailFormValid) return;
-    // Koji Pro : mêmes règles que le site (8 caractères, SIREN de 9 chiffres
-    // s'il est donné, conditions acceptées).
-    final minLength = _isClient ? 6 : 8;
+    // Mêmes règles que le site (8 caractères ; Koji Pro : SIREN de 9
+    // chiffres s'il est donné, conditions acceptées). Koji acceptait 6
+    // caractères alors que la réinitialisation en exige 8 (revue du 30 nov.).
+    const minLength = 8;
     if (_password.text.length < minLength) {
       _snack('Le mot de passe doit contenir au moins $minLength caractères.');
       return;
@@ -133,7 +137,7 @@ class _KojiAuthScreenState extends ConsumerState<KojiAuthScreen> {
       _snack('Le SIREN fait 9 chiffres. Vous pouvez aussi le laisser vide.');
       return;
     }
-    if (!_isClient && !_acceptedTerms) {
+    if (!_acceptedTerms) {
       _snack("Cochez la case pour accepter les conditions d'utilisation.");
       return;
     }
@@ -181,6 +185,9 @@ class _KojiAuthScreenState extends ConsumerState<KojiAuthScreen> {
     if (!_isClient && user != null) await _enregistrerFicheEntreprise(siren);
     if (!mounted) return;
     if (user != null) {
+      // Un seul compte (T-55) : l'espace Koji du site s'ouvre avant l'accueil.
+      if (_isClient) await relierCompteSite(ref.read(kojiWebApiClientProvider), apresConnexion: true);
+      if (!mounted) return;
       context.go(_isClient ? '/client-home' : '/demarrage');
     }
   }
@@ -254,7 +261,9 @@ class _KojiAuthScreenState extends ConsumerState<KojiAuthScreen> {
     _navigating = true;
     try {
       if (_isClient) {
-        context.go('/client-home');
+        // Un seul compte (T-55) : l'espace Koji du site s'ouvre avant l'accueil.
+        await relierCompteSite(ref.read(kojiWebApiClientProvider), apresConnexion: true);
+        if (mounted) context.go('/client-home');
         return;
       }
       final data = await ref.read(userRepositoryProvider).getUser(user.id);
@@ -959,10 +968,44 @@ class _KojiAuthScreenState extends ConsumerState<KojiAuthScreen> {
           ),
         ),
       ] else ...[
-        const SizedBox(height: 14),
-        Text(
-          "En créant un compte, vous acceptez les conditions d'utilisation de Koji.",
-          style: TextStyle(fontSize: 13, color: p.muted, height: 1.4),
+        const SizedBox(height: 10),
+        // Conditions acceptées, case obligatoire (revue du 30 nov., règle
+        // Apple 1.2 sur les contenus publiés par les utilisateurs).
+        Row(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Checkbox(
+              value: _acceptedTerms,
+              onChanged: (v) => setState(() => _acceptedTerms = v ?? false),
+            ),
+            Expanded(
+              child: Padding(
+                padding: const EdgeInsets.only(top: 12),
+                child: Text.rich(
+                  TextSpan(children: [
+                    const TextSpan(text: "J'accepte les "),
+                    TextSpan(
+                      text: "conditions d'utilisation",
+                      style: const TextStyle(decoration: TextDecoration.underline, fontWeight: FontWeight.w700),
+                      recognizer: TapGestureRecognizer()
+                        ..onTap = () => _openUrl('${KojiWebApiConfig.baseUrl}/legal/conditions-particuliers'),
+                    ),
+                    const TextSpan(text: " et j'ai lu la "),
+                    TextSpan(
+                      text: 'politique de confidentialité',
+                      style: const TextStyle(decoration: TextDecoration.underline, fontWeight: FontWeight.w700),
+                      recognizer: TapGestureRecognizer()
+                        ..onTap = () => _openUrl('${KojiWebApiConfig.baseUrl}/legal/confidentialite'),
+                    ),
+                    const TextSpan(
+                        text: '. Les contenus abusifs ou illicites sont interdits : '
+                            'chacun peut les signaler, et leur auteur peut être suspendu.'),
+                  ]),
+                  style: TextStyle(fontSize: 13, color: p.muted, height: 1.4),
+                ),
+              ),
+            ),
+          ],
         ),
       ],
       const SizedBox(height: 22),

@@ -319,7 +319,19 @@ class _Bandeau extends StatelessWidget {
         padding: EdgeInsets.fromLTRB(
             16, MediaQuery.paddingOf(context).top + 18, 16, 18),
         alignment: Alignment.centerLeft,
-        child: const KojiWordmark(height: 13, color: ClCharte.sable),
+        // Retour (T-55) : l'écran était une impasse, sans bouton ni geste
+        // pour revenir. Revient à l'écran précédent, sinon à l'accueil.
+        child: Row(children: [
+          IconButton(
+            tooltip: 'Retour',
+            padding: EdgeInsets.zero,
+            constraints: const BoxConstraints(minWidth: 40, minHeight: 32),
+            icon: const Icon(Icons.chevron_left, color: ClCharte.sable, size: 28),
+            onPressed: () => context.canPop() ? context.pop() : context.go('/client-home'),
+          ),
+          const SizedBox(width: 4),
+          const KojiWordmark(height: 13, color: ClCharte.sable),
+        ]),
       ),
     );
   }

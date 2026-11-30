@@ -73,7 +73,7 @@ void main() {
     expect(find.text('Notifications'), findsNothing);
     expect(find.text('Langue'), findsNothing);
     expect(find.text('Par e-mail aussi'), findsNothing);
-    expect(pagesLegalesUrl, 'https://getkoji.io/legal/conditions-particuliers');
+    expect(pagesLegalesUrl, 'https://getkoji.io/legal/confidentialite');
     expect(tester.takeException(), isNull);
   });
 

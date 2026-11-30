@@ -9,6 +9,7 @@ import { buildRadarSystemPrompt } from "../../../lib/radar-chat-prompt";
 import { readDb } from "../../../lib/db";
 import { ADMIN_INSTRUCTION_TOOL, requesterIsAdmin } from "../../../lib/ai-assistant-instructions";
 import { logConversationSafely } from "../../../lib/ai-chat-logs";
+import { historiqueBorne, limiteurIA, messageLimiteIA } from "../../../lib/limite-ia";
 
 // Nouveau moteur conversationnel Radar des Chantiers (9-10 oct) — PAS
 // ENCORE branche a l'ecran client en production (app/client/radar/new/
@@ -78,7 +79,10 @@ export async function POST(request) {
   if (!portalUserId) return badRequest("Session expirée. Reconnectez-vous.", 401);
   if (!process.env.ANTHROPIC_API_KEY) return badRequest("L'assistant IA n'est pas configuré (clé API manquante).", 500);
 
-  const turns = Array.isArray(body.turns) ? body.turns : [];
+  // Limite d'appels et historique borné (revue du 30 nov.).
+  const limite = limiteurIA.autoriser(`radar:${portalUserId}`);
+  if (!limite.ok) return badRequest(messageLimiteIA(limite.reessayerDansS), 429);
+  const turns = historiqueBorne(body.turns);
   if (turns.length === 0 || turns[turns.length - 1].role !== "user") {
     return badRequest("Message manquant.");
   }
@@ -143,7 +147,9 @@ export async function POST(request) {
           const system = buildRadarSystemPrompt({ draft, prenom, db, isAdmin });
           const claudeStream = anthropic.messages.stream({
             model: "claude-sonnet-5",
-            max_tokens: 1024,
+            // 1 024 coupait une réponse complète au milieu d'un appel
+            // d'outil (revue du 30 nov.) : deux informations perdues.
+            max_tokens: 4096,
             thinking: { type: "disabled" },
             system,
             tools,
@@ -154,7 +160,9 @@ export async function POST(request) {
 
           const response = await claudeStream.finalMessage();
 
-          const toolUseBlocks = response.content.filter((b) => b.type === "tool_use");
+          // Réponse coupée : un appel d'outil inachevé (sans contenu) est ignoré.
+          const toolUseBlocks = response.content.filter((b) => b.type === "tool_use"
+            && !(response.stop_reason === "max_tokens" && Object.keys(b.input || {}).length === 0));
           const textBlocks = response.content.filter((b) => b.type === "text");
           // Accumule le texte de CHAQUE aller-retour (ne garder que le
           // dernier faisait parfois perdre la vraie question posee avant un
@@ -203,7 +211,10 @@ export async function POST(request) {
           // Deja une reponse pour le client ET rien de nouveau a apprendre
           // d'un outil ecriture-seule : inutile (et contre-productif) de
           // rappeler Claude pour ce tour.
-          if (roundText && allNonReactive) break;
+          // ... mais seulement si cette réponse pose bien une question :
+          // sinon le client restait sur un simple « merci, c'est noté »
+          // (4 réponses sur 10 en test, revue du 30 nov.).
+          if (roundText && allNonReactive && roundText.includes("?")) break;
           if (response.stop_reason !== "tool_use") break;
         }
 

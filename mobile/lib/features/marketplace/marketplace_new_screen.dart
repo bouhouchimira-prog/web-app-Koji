@@ -762,7 +762,8 @@ class _MarketplaceNewScreenState extends ConsumerState<MarketplaceNewScreen> {
                                 }
                               }),
                               label: '${c['label']}',
-                              detail: '-${c['discountPercent']}% estimé',
+                              // Pas de pourcentage d'économie : il venait de
+                              // l'IA, sans base réelle (revue du 30 nov.).
                             ),
                         ],
                       ),

@@ -367,7 +367,7 @@ class _ClientDevisChantierScreenState
             'chantier.',
             style: ClCharte.texte(14, hauteur: 1.5)),
         ClBouton('Se connecter',
-            onPressed: () => context.go('/client/marketplace/login')),
+            onPressed: () => context.push('/client/marketplace/login')),
       ];
     }
     return [

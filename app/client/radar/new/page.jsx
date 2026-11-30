@@ -708,7 +708,7 @@ export default function NewRadarOffrePage() {
               <span className="radar-chat-header-icon"><SparkleIcon /></span>
               <div>
                 <strong>Assistant koji</strong>
-                <small>Répondez à ses questions pour préparer l'estimation</small>
+                <small>Répondez à ses questions pour préparer votre demande</small>
               </div>
               <button type="button" className="radar-chat-restart-top" onClick={restart} disabled={sending}>
                 Recommencer
@@ -828,7 +828,7 @@ export default function NewRadarOffrePage() {
               <span className="radar-step-icon"><SparkleIcon /></span>
               <div>
                 <h3>Voici le récapitulatif de votre projet</h3>
-                <p>Modifiez directement ce qui ne convient pas avant l'estimation.</p>
+                <p>Modifiez directement ce qui ne convient pas avant de publier.</p>
               </div>
             </div>
 
@@ -1020,7 +1020,7 @@ export default function NewRadarOffrePage() {
           <div className="radar-expertise-loading">
             <div className="radar-expertise-spinner" />
             <strong>Un architecte koji analyse votre projet…</strong>
-            <p>Chiffrage à partir de la bibliothèque de prix koji, ça ne prend que quelques instants.</p>
+            <p>Koji prépare votre demande pour les entreprises, ça ne prend que quelques instants.</p>
           </div>
         ) : null}
 
@@ -1049,7 +1049,7 @@ export default function NewRadarOffrePage() {
                   <label key={c.id} className="kc-ck">
                     <input type="checkbox" checked={selectedConseils.has(c.id)} onChange={() => toggleConseil(c.id)} />
                     <span>{selectedConseils.has(c.id) ? <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 12l5 5L20 6" /></svg> : null}</span>
-                    {c.label} (−{c.discountPercent} %)
+                    {c.label}
                   </label>
                 ))}
               </>

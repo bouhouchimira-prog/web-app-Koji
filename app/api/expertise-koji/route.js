@@ -11,6 +11,7 @@ import { getSupabaseAdmin } from "../../../lib/supabase";
 import { resolveAdminUserId } from "../../../lib/admin-account";
 import { fixText } from "../../../lib/text";
 import { parseAiJson } from "../../../lib/ai-json";
+import { limiteurIA, messageLimiteIA } from "../../../lib/limite-ia";
 
 // "Expertise koji" — decisions du 4 septembre : plus de budget demande au
 // client, c'est koji qui chiffre. L'IA chiffre a partir de la conversation
@@ -128,6 +129,8 @@ export async function POST(request) {
   const body = await request.json().catch(() => ({}));
   const portalUserId = getVerifiedPortalUserId(request, body);
   if (!portalUserId) return badRequest("Session expirée. Reconnectez-vous.", 401);
+  const limite = limiteurIA.autoriser(`expertise:${portalUserId}`);
+  if (!limite.ok) return badRequest(messageLimiteIA(limite.reessayerDansS), 429);
 
   const answers = body.answers && typeof body.answers === "object" ? body.answers : {};
   if (!answers.intro) return badRequest("Pas assez d'informations pour lancer l'expertise.");
@@ -278,7 +281,9 @@ export async function POST(request) {
     expertiseId: inserted.id,
     metier: fixText(parsed.metier || ""),
     description: fixText(parsed.description || ""),
-    breakdown: buildBreakdown(computed.calculatedItems),
+    // Les montants restent internes : le particulier ne voit aucun prix
+    // (décision du 10 nov.), seulement les lots prévus (revue du 30 nov.).
+    breakdown: buildBreakdown(computed.calculatedItems).map(({ room }) => ({ room })),
     delaiEstimeJours: Math.max(1, Math.round(Number(parsed.delaiEstimeJours) || 7)),
     conseils,
     missingPriceItems
