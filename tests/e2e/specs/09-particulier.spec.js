@@ -37,15 +37,15 @@ describe("Espace particulier", function () {
 
   it("'/client/radar/new' : les 2 modes (IA/manuel) sont selectionnables sans jamais publier", async function () {
     await h.goto(driver, "/client/radar/new");
-    const tabs = await driver.findElements(By.css(".radar-mode-tab"));
+    const tabs = await driver.findElements(By.css(".kcr .kc3-list .kc3-row"));
     assert.strictEqual(tabs.length, 2, "Les 2 onglets de mode (IA/manuel) devraient etre presents.");
 
     await tabs[1].click(); // manuel
-    await h.waitVisible(driver, By.css(".radar-form-card"));
+    await h.waitVisible(driver, By.css(".kcr"));
     await h.assertNoAppError(driver);
 
     await tabs[0].click(); // ia
-    await h.waitVisible(driver, By.css(".radar-form-card"));
+    await h.waitVisible(driver, By.css(".kcr"));
     await h.assertNoAppError(driver);
   });
 });

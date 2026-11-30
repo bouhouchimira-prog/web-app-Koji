@@ -48,7 +48,7 @@ class _MarketplaceLoginScreenState
           .read(kojiWebApiClientProvider)
           .login(identifier: _identifier.text.trim(), password: _password.text);
       if (!mounted) return;
-      context.go('/client/marketplace');
+      context.go('/client-home');
     } on KojiWebApiException catch (e) {
       setState(() => _error = e.message);
     } catch (_) {
@@ -61,7 +61,7 @@ class _MarketplaceLoginScreenState
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      appBar: AppBar(title: const Text('Connexion — Marketplace')),
+      appBar: AppBar(title: const Text('Se connecter')),
       body: KojiPage(
         title: 'Publiez votre chantier',
         subtitle:

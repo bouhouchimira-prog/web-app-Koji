@@ -9,9 +9,7 @@ import 'package:koji/apps/client/screens/client_accueil_screen.dart';
 import 'package:koji/apps/client/client_widgets.dart';
 import 'package:koji/apps/client/screens/client_aide_screen.dart';
 import 'package:koji/apps/client/screens/client_chantier_detail_screen.dart';
-import 'package:koji/apps/client/screens/client_chantiers_screen.dart';
 import 'package:koji/apps/client/screens/client_devis_chantier_screen.dart';
-import 'package:koji/apps/client/screens/client_devis_screen.dart';
 import 'package:koji/apps/client/screens/client_messages_inbox_screen.dart';
 import 'package:koji/apps/client/screens/client_notifications_screen.dart';
 import 'package:koji/apps/client/screens/client_paiements_screen.dart';
@@ -22,8 +20,6 @@ import 'package:koji/apps/client/screens/client_retrouver_screen.dart';
 import 'package:koji/apps/client/screens/client_urgence_screen.dart';
 import 'package:koji/features/auth/koji_auth_screen.dart';
 import 'package:koji/features/client/client_messages_screen.dart';
-import 'package:koji/features/client/client_tasks_screen.dart';
-import 'package:koji/features/marketplace/marketplace_home_screen.dart';
 import 'package:koji/features/marketplace/marketplace_login_screen.dart';
 import 'package:koji/features/marketplace/marketplace_new_screen.dart';
 import 'package:koji/features/marketplace/marketplace_offer_detail_screen.dart';
@@ -125,8 +121,6 @@ GoRouter buildClientRouter({bool requireSession = true}) => GoRouter(
           ),
           routes: [
             _page('/client-home', (_) => const ClientAccueilScreen()),
-            _page('/client/devis', (_) => const ClientDevisScreen()),
-            _page('/client/chantiers', (_) => const ClientChantiersScreen()),
             GoRoute(
               path: '/client/chantier/:key',
               // Rouvert sans ses données (app restaurée, lien) : la liste,
@@ -137,7 +131,6 @@ GoRouter buildClientRouter({bool requireSession = true}) => GoRouter(
                 ClientChantierDetailScreen(chantier: state.extra as ClientChantier),
               ),
             ),
-            _page('/client/tasks', (_) => const ClientTasksScreen()),
             // /client/messages is the Radar des Chantiers inbox on the site
             // (app/client/messages/page.jsx) — a different feature from the
             // per-devis chat below (ClientChatScreen, Supabase
@@ -164,8 +157,6 @@ GoRouter buildClientRouter({bool requireSession = true}) => GoRouter(
             _page('/client/aide', (_) => const ClientAideScreen()),
             _page('/client/notifications',
                 (_) => const ClientNotificationsScreen()),
-            _page('/client/marketplace',
-                (_) => const MarketplaceHomeScreen()),
             _page(
               '/client/marketplace/:offerId',
               (state) => MarketplaceOfferDetailScreen(

@@ -9,7 +9,6 @@ import 'package:image_picker/image_picker.dart';
 import 'package:koji/app/koji_web_api_client.dart';
 import 'package:koji/design/koji_client_charte.dart';
 import 'package:koji/design/koji_icons.dart';
-import 'package:koji/design/koji_page.dart';
 import 'package:koji/design/koji_tokens.dart';
 import 'package:koji/design/koji_widgets.dart';
 import 'package:koji/features/marketplace/marketplace_address.dart';
@@ -422,86 +421,143 @@ class _MarketplaceNewScreenState extends ConsumerState<MarketplaceNewScreen> {
     };
   }
 
+  /// Accueil de « Publier un chantier », comme la page du site
+  /// (app/client/radar/new) : deux façons de décrire le projet, puis
+  /// l'assistant ou le formulaire. Aucun chiffrage promis (revue du 30 nov.).
   Widget _buildHero(BuildContext context) {
-    return Scaffold(
-      appBar: AppBar(title: const Text('Publier un chantier')),
-      body: KojiPage(
-        title: 'Décrivez votre projet',
-        subtitle:
-            "L'assistant koji vous pose quelques questions, puis chiffre et"
-            ' publie votre chantier auprès des entreprises.',
-        main: [
-          KojiSegmented<_Mode>(
-            options: const {_Mode.ia: 'Offre IA', _Mode.manuel: 'Saisie libre'},
-            value: _mode,
-            onChanged: (m) => setState(() {
+    void quitter() {
+      if (context.canPop()) {
+        context.pop();
+      } else {
+        context.go('/client-home');
+      }
+    }
+
+    Widget choix(_Mode m, String titre, String detail, String icone) {
+      final actif = _mode == m;
+      return Semantics(
+        selected: actif,
+        child: Material(
+          color: actif ? ClCharte.sable : ClCharte.blanc,
+          child: InkWell(
+            onTap: () => setState(() {
               _mode = m;
               _error = null;
             }),
-          ),
-          const SizedBox(height: 16),
-          if (_mode == _Mode.ia)
-            KojiCard(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
+            child: Container(
+              padding: const EdgeInsets.all(12),
+              decoration: BoxDecoration(
+                border: Border.all(color: actif ? ClCharte.marine : ClCharte.ligne),
+              ),
+              child: Row(
                 children: [
-                  const KojiSectionTitle('Offre IA'),
-                  const SizedBox(height: 10),
+                  KojiIcon(icone, size: 20, color: ClCharte.marine),
+                  const SizedBox(width: 12),
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(titre, style: ClCharte.texte(14, graisse: FontWeight.w700)),
+                        Text(detail, style: ClCharte.texte(12, couleur: ClCharte.gris)),
+                      ],
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ),
+        ),
+      );
+    }
+
+    return ClEcran(
+      titre: 'Publier un chantier',
+      sousTitre: "avec l'assistant Koji ou vous-même",
+      onRetour: quitter,
+      corps: ClCorps(
+        children: [
+          Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text("Avec l'assistant Koji, ou en remplissant vous-même.",
+                  style: ClCharte.texte(12, couleur: ClCharte.gris)),
+              const SizedBox(height: 4),
+              const ClTitre('Publier un chantier'),
+            ],
+          ),
+          Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              choix(_Mode.ia, "Avec l'assistant Koji",
+                  'Description + photos, puis quelques questions', KojiIcons.sparkle),
+              const SizedBox(height: 6),
+              choix(_Mode.manuel, 'Je remplis moi-même',
+                  'Un formulaire à remplir vous-même', KojiIcons.devis),
+            ],
+          ),
+          if (_mode == _Mode.ia)
+            Container(
+              padding: const EdgeInsets.all(16),
+              decoration: BoxDecoration(
+                color: ClCharte.blanc,
+                border: Border.all(color: ClCharte.ligne),
+              ),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  Text.rich(
+                    TextSpan(children: [
+                      const TextSpan(text: 'Votre projet, '),
+                      TextSpan(
+                        text: 'simplement.',
+                        style: ClCharte.titre(22).copyWith(fontStyle: FontStyle.italic),
+                      ),
+                    ]),
+                    style: ClCharte.titre(22),
+                  ),
+                  const SizedBox(height: 8),
                   Text(
-                    "Discutez avec l'assistant koji comme avec un conseiller :"
-                    ' décrivez vos travaux, répondez à ses questions, ajoutez des'
-                    ' photos si besoin.',
-                    style: TextStyle(color: context.koji.muted, height: 1.45),
+                    "Décrivez vos travaux, l'assistant Koji vous pose quelques"
+                    ' questions, puis votre demande part aux artisans près de'
+                    ' chez vous.',
+                    style: ClCharte.texte(14, hauteur: 1.45),
                   ),
-                  const SizedBox(height: 16),
-                  KojiButton(
-                    label: 'Commencer',
-                    leadingIcon: KojiIcons.sparkle,
-                    expand: true,
-                    onPressed: _openChat,
-                  ),
+                  const SizedBox(height: 14),
+                  ClBouton('Démarrer mon projet', onPressed: _openChat),
+                  const SizedBox(height: 8),
+                  Text("C'est gratuit, et c'est vous qui choisissez votre artisan.",
+                      style: ClCharte.texte(12, couleur: ClCharte.gris)),
                 ],
               ),
             )
           else
-            KojiCard(
+            Container(
+              padding: const EdgeInsets.all(16),
+              decoration: BoxDecoration(
+                color: ClCharte.blanc,
+                border: Border.all(color: ClCharte.ligne),
+              ),
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
-                  const KojiSectionTitle('Saisie libre'),
-                  const SizedBox(height: 4),
-                  Text(
-                    'Décrivez vous-même les travaux, sans passer par le chat.',
-                    style: TextStyle(color: context.koji.muted, height: 1.4),
-                  ),
-                  const SizedBox(height: 14),
-                  KojiField(
+                  ClChamp(
                     label: 'Description des travaux',
                     controller: _manualDescriptionController,
                     hint: 'Ex : rénovation complète de salle de bain…',
                     maxLines: 4,
                   ),
-                  const SizedBox(height: 14),
-                  KojiField(
+                  const SizedBox(height: 12),
+                  ClChamp(
                     label: 'Adresse du chantier',
                     controller: _manualAddressController,
                     hint: '12 rue de la Paix, Paris',
                   ),
-                  const SizedBox(height: 16),
-                  KojiButton(
-                    label: 'Continuer',
-                    trailingIcon: KojiIcons.arrowRight,
-                    expand: true,
-                    onPressed: _startManual,
-                  ),
+                  const SizedBox(height: 14),
+                  ClBouton('Continuer', onPressed: _startManual),
                 ],
               ),
             ),
-          if (_error != null) ...[
-            const SizedBox(height: 12),
-            KojiAlertBox(
-                title: 'Erreur', message: _error!, tone: KojiTone.amber),
-          ],
+          if (_error != null) ClInfo(_error!),
         ],
       ),
     );

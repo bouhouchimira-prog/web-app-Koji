@@ -12,7 +12,6 @@ import 'package:koji/apps/client/client_shell.dart';
 import 'package:koji/apps/client/client_signature_pad.dart';
 import 'package:koji/design/koji_client_charte.dart';
 import 'package:koji/design/koji_icons.dart';
-import 'package:koji/design/koji_tokens.dart';
 import 'package:koji/features/marketplace/providers/marketplace_providers.dart';
 import 'package:koji/features/marketplace/repository/marketplace_repository.dart';
 
@@ -338,8 +337,8 @@ class _ClientDevisChantierScreenState
     );
 
     // Téléphone : la barre du bas, sauf pendant la signature (maquette).
-    final telephone = MediaQuery.sizeOf(context).width < KojiBreakpoints.wide;
-    if (!telephone || sansBarre) return page;
+    // Tablette comme téléphone (revue du 30 nov.).
+    if (sansBarre) return page;
     return ClientPageAvecBarre(
       onglet: onglet == 'paiements' ? '/client/paiements' : '/client-home',
       child: page,

@@ -7,6 +7,15 @@ import { ClientTopbar, CHARTE_CLIENT } from "../../../../components/ClientTopbar
 import { RadarAddressAutocomplete } from "../../../../components/RadarAddressAutocomplete";
 import { normesFor } from "../../../../lib/renovation-question-bank";
 import ChoiceList from "../../../../components/ChoiceList";
+import "../../cli02.css";
+import "../../cli03.css";
+import "../../cli-complements.css";
+import "../radar-client.css";
+
+// Charte Koji Client (30 nov.) : tout le parcours reprend les classes des
+// écrans déjà convertis (kc- de client.css, kc2- de cli02.css, kc3- de
+// cli03.css) ; radar-client.css n'ajoute que ce qui manquait (kcr-).
+// Comportement, appels et états inchangés.
 
 // Creer une offre — deux onglets ("Offre IA" / "Saisie libre").
 //
@@ -44,11 +53,16 @@ function UploadIcon() {
     </svg>
   );
 }
-function CheckIcon() {
+// Champ modifiable du récapitulatif (kc-fld) : une ligne, ou un texte sur
+// plusieurs lignes quand `rows` est donné.
+function Champ({ id, label, value, onChange, rows }) {
   return (
-    <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" strokeWidth="3" strokeLinecap="round" strokeLinejoin="round">
-      <polyline points="20 6 9 17 4 12" />
-    </svg>
+    <div className="kc-fld">
+      <label htmlFor={id}>{label}</label>
+      {rows
+        ? <textarea id={id} rows={rows} value={value || ""} onChange={(e) => onChange(e.target.value)} />
+        : <input id={id} type="text" value={value || ""} onChange={(e) => onChange(e.target.value)} />}
+    </div>
   );
 }
 function SendIcon() {
@@ -636,464 +650,397 @@ export default function NewRadarOffrePage() {
   }
 
   const iaStepIndex = IA_PHASES.indexOf(phase);
+  const enCours = mode === "ia" && iaStepIndex > 0 && phase !== "loading" && phase !== "result";
 
-  if (loadingDraft) {
-    return (
-      <main className="client-space">
-        <ClientTopbar showBack backHref="/client" />
-        <div className="radar-expertise-loading">
-          <div className="radar-expertise-spinner" />
-          <strong>Chargement de votre projet…</strong>
+  const cadre = (contenu) => (
+    <div className={`${CHARTE_CLIENT} kc`}>
+      <ClientTopbar titre="Publier un chantier" sousTitre="avec l'assistant Koji ou vous-même" backHref="/client" />
+      <main className="kc-m">
+        <div className="kc2-in kcr">
+          <div className="kc-d kcr-hd">
+            <span className="kc-ey">Avec l'assistant Koji, ou en remplissant vous-même.</span>
+            <h1 className="kc-h">Publier un chantier</h1>
+          </div>
+          {contenu}
         </div>
       </main>
+    </div>
+  );
+
+  if (loadingDraft) {
+    return cadre(
+      <div className="kc3-pan kcr-charge" role="status">
+        <span className="kcr-roue" aria-hidden="true" />
+        <p className="kc-p">Chargement de votre projet…</p>
+      </div>
     );
   }
 
-  return (
-    <main className="client-space">
-      <ClientTopbar showBack backHref="/client" />
-
-      <div className="ct-welcome">
-        <strong>Publier un chantier</strong>
-        <small>Avec l'assistant Koji, ou en remplissant vous-même.</small>
-      </div>
-
+  return cadre(
+    <>
       {phase === "form" || phase === "hero" ? (
-        <section className="radar-mode-tabs">
-          <button type="button" className={`radar-mode-tab ${mode === "ia" ? "active" : ""}`} onClick={() => switchMode("ia")}>
-            {mode === "ia" ? <span className="radar-mode-tab-check"><CheckIcon /></span> : null}
-            <span className="radar-mode-tab-icon ia"><SparkleIcon /></span>
+        <div className="kc3-list" role="group" aria-label="Comment décrire votre projet">
+          <button type="button" className={`kc3-row${mode === "ia" ? " on" : ""}`} aria-pressed={mode === "ia"} onClick={() => switchMode("ia")}>
+            <span className="ic"><SparkleIcon /></span>
             <div>
               <strong>Avec l'assistant Koji</strong>
               <small>Description + photos, puis quelques questions</small>
             </div>
           </button>
-          <button type="button" className={`radar-mode-tab ${mode === "manuel" ? "active" : ""}`} onClick={() => switchMode("manuel")}>
-            {mode === "manuel" ? <span className="radar-mode-tab-check"><CheckIcon /></span> : null}
-            <span className="radar-mode-tab-icon manuel"><PencilIcon /></span>
+          <button type="button" className={`kc3-row${mode === "manuel" ? " on" : ""}`} aria-pressed={mode === "manuel"} onClick={() => switchMode("manuel")}>
+            <span className="ic"><PencilIcon /></span>
             <div>
               <strong>Je remplis moi-même</strong>
               <small>Un formulaire à remplir vous-même</small>
             </div>
           </button>
-        </section>
-      ) : null}
-
-      {mode === "ia" && iaStepIndex > 0 && phase !== "loading" && phase !== "result" ? (
-        <div className="radar-progress-dots" aria-hidden="true">
-          {IA_PHASES.slice(1, -1).map((step) => (
-            <span key={step} className={`radar-progress-dot ${IA_PHASES.indexOf(step) <= iaStepIndex ? "done" : ""}`} />
-          ))}
         </div>
       ) : null}
 
-      <section className="radar-form-card radar-form-card-flush">
-        {phase === "hero" && mode === "ia" ? (
-          <div className="radar-hero-screen">
-            <span className="radar-hero-screen-badge" aria-hidden="true"><SparkleIcon /></span>
-            <h1>Votre projet, <em>simplement.</em></h1>
-            <p className="radar-hero-screen-sub">
-              Décrivez vos travaux, l'assistant Koji vous pose quelques questions, puis votre demande part aux artisans près de chez vous.
-            </p>
-            <button type="button" className="radar-hero-screen-btn" onClick={openChat}>
-              Démarrer mon projet <span aria-hidden="true">→</span>
-            </button>
-            <p className="radar-hero-screen-trust">C'est gratuit, et c'est vous qui choisissez votre artisan.</p>
-          </div>
-        ) : null}
+      {enCours ? (
+        <div className="kcr-etape">
+          <span className="kc-s">{phase === "chat" ? "Étape 1 sur 2 · vos réponses" : "Étape 2 sur 2 · récapitulatif"}</span>
+          <div className="kc2-prog" aria-hidden="true"><i style={{ width: phase === "chat" ? "50%" : "100%" }} /></div>
+        </div>
+      ) : null}
 
-        {phase === "chat" ? (
-          <div className="radar-field radar-form-card-pad">
-            <div className="radar-chat-header">
-              <span className="radar-chat-header-icon"><SparkleIcon /></span>
-              <div>
-                <strong>Assistant koji</strong>
-                <small>Répondez à ses questions pour préparer votre demande</small>
-              </div>
-              <button type="button" className="radar-chat-restart-top" onClick={restart} disabled={sending}>
-                Recommencer
-              </button>
+      {phase === "hero" && mode === "ia" ? (
+        <section className="kc3-pan kcr-hero">
+          <h2>Votre projet, <em>simplement.</em></h2>
+          <p className="kc-p">
+            Décrivez vos travaux, l'assistant Koji vous pose quelques questions, puis votre demande part aux artisans près de chez vous.
+          </p>
+          <button type="button" className="kc-btn" onClick={openChat}>Démarrer mon projet</button>
+          <p className="kc-s">C'est gratuit, et c'est vous qui choisissez votre artisan.</p>
+        </section>
+      ) : null}
+
+      {phase === "chat" ? (
+        <section className="kc3-pan" aria-label="Assistant Koji">
+          <div className="kc3-mh kcr-mh">
+            <div>
+              <b>Assistant Koji</b>
+              <small>Répondez à ses questions pour préparer votre demande</small>
             </div>
+            <button type="button" className="kc3-lien" onClick={restart} disabled={sending}>Recommencer</button>
+          </div>
 
-            <div className="radar-chat-messages">
-              {turns.map((t, index) => (
-                <div key={index} className={`radar-chat-row ${t.role === "user" ? "user" : "assistant"}`}>
-                  {t.role === "assistant" ? <span className="radar-chat-avatar"><img src="/koji-logo.svg" alt="" /></span> : null}
-                  <div className="radar-chat-bubble-wrap">
-                    <div className={`radar-chat-bubble ${t.role === "user" ? "user" : "assistant"}`}>
-                      {t.photos && t.photos.length > 0 ? (
-                        <div className="radar-chat-bubble-photos">
-                          {t.photos.map((photo, photoIndex) => (
-                            <img key={photoIndex} src={photo} alt={`Photo ${photoIndex + 1}`} onClick={() => setLightboxPhoto(photo)} />
-                          ))}
-                        </div>
-                      ) : null}
-                      {t.text ? <p>{t.text}</p> : null}
-                    </div>
-                    <span className="radar-chat-meta">
-                      {t.time}
-                      {t.role === "user" ? <CheckIcon /> : null}
-                    </span>
-                  </div>
+          <div className="kc3-chat" role="log" aria-live="polite">
+            {turns.map((t, index) => (
+              <div key={index} className={`kc3-bub ${t.role === "user" ? "out" : "in"}`}>
+                {t.photos && t.photos.length > 0 ? (
+                  <span className="kcr-bph">
+                    {t.photos.map((photo, photoIndex) => (
+                      <button type="button" key={photoIndex} onClick={() => setLightboxPhoto(photo)} aria-label={`Agrandir la photo ${photoIndex + 1}`}>
+                        <img src={photo} alt={`Photo ${photoIndex + 1}`} />
+                      </button>
+                    ))}
+                  </span>
+                ) : null}
+                {t.text || null}
+                <small>{t.time}</small>
+              </div>
+            ))}
+            {sending ? (
+              <div className="kc3-bub in">
+                {streamingText || <span className="kcr-ecrit" aria-label="L'assistant écrit"><i /><i /><i /></span>}
+              </div>
+            ) : null}
+            <div ref={messagesEndRef} />
+          </div>
+
+          {error ? <p className="kc-alerte" role="alert">{error}</p> : null}
+
+          {pendingPhotoRequest && photos.length === 0 ? (
+            <>
+              <div className="kc-info">
+                Une photo aiderait : {pendingPhotoRequest.sujet || "l'état actuel"}. Ajoutez-la avec le trombone ci-dessous, ou répondez en texte si vous n'en avez pas.
+              </div>
+              <button
+                type="button"
+                className="kc-sec"
+                disabled={sending}
+                onClick={() => answerText("Je n'ai pas de photo pour l'instant, continuons.")}
+              >
+                Continuer sans photo
+              </button>
+            </>
+          ) : null}
+
+          {photos.length > 0 ? (
+            <div className="kcr-photos">
+              {photos.map((photo, index) => (
+                <div className="kcr-photo" key={index}>
+                  <button type="button" onClick={() => setLightboxPhoto(photo)} aria-label={`Agrandir la photo ${index + 1}`}><img src={photo} alt={`Photo ${index + 1}`} /></button>
+                  <button type="button" className="x" onClick={() => removePhoto(index)} aria-label="Retirer la photo">×</button>
                 </div>
               ))}
-              {sending ? (
-                <div className="radar-chat-row assistant">
-                  <span className="radar-chat-avatar"><img src="/koji-logo.svg" alt="" /></span>
-                  <div className="radar-chat-bubble-wrap">
-                    <div className="radar-chat-bubble assistant">
-                      {streamingText ? <p>{streamingText}</p> : (
-                        <div className="radar-chat-typing">
-                          <span className="radar-chat-dot" /><span className="radar-chat-dot" /><span className="radar-chat-dot" />
-                        </div>
-                      )}
-                    </div>
-                  </div>
+            </div>
+          ) : null}
+
+          {pendingChoice ? (
+            <ChoiceList
+              options={pendingChoice.options}
+              multiple={pendingChoice.multiple}
+              allowUnknown={pendingChoice.allowUnknown}
+              allowOther={pendingChoice.allowOther}
+              onSubmit={answerText}
+              onRestart={restart}
+              disabled={sending}
+            />
+          ) : null}
+
+          <form className="kc3-in" onSubmit={handleChatSubmit}>
+            <div className="kcr-pj" ref={attachMenuRef}>
+              <button type="button" title="Ajouter une photo" aria-label="Ajouter une photo" aria-haspopup="menu" aria-expanded={attachMenuOpen} onClick={() => setAttachMenuOpen((o) => !o)}>
+                <PaperclipIcon />
+              </button>
+              {attachMenuOpen ? (
+                <div className="kcr-menu" role="menu">
+                  <label role="menuitem">
+                    <input type="file" accept="image/*" capture="environment" onChange={(e) => { onPhotosChange(e); setAttachMenuOpen(false); }} hidden />
+                    <CameraIcon /> Prendre une photo
+                  </label>
+                  <label role="menuitem">
+                    <input type="file" accept="image/*" multiple onChange={(e) => { onPhotosChange(e); setAttachMenuOpen(false); }} hidden />
+                    <GalleryIcon /> Depuis la galerie
+                  </label>
                 </div>
               ) : null}
-              <div ref={messagesEndRef} />
             </div>
+            <input value={draft} onChange={(e) => setDraft(e.target.value)} placeholder="Écrivez votre réponse…" aria-label="Votre réponse" disabled={sending} />
+            <button type="submit" disabled={sending || (!draft.trim() && photos.length === 0)} aria-label="Envoyer">
+              <SendIcon />
+            </button>
+          </form>
+          <div ref={bottomAnchorRef} />
+        </section>
+      ) : null}
 
-            {error ? <p className="profile-message error">{error}</p> : null}
-
-            {pendingPhotoRequest && photos.length === 0 ? (
-              <>
-                <p className="radar-hint-callout">
-                  📷 Une photo aiderait : {pendingPhotoRequest.sujet || "l'état actuel"} — utilisez le trombone ci-dessous, ou répondez en texte si vous n'en avez pas.
-                </p>
-                <button
-                  type="button"
-                  className="button secondary"
-                  disabled={sending}
-                  onClick={() => answerText("Je n'ai pas de photo pour l'instant, continuons.")}
-                >
-                  Continuer <span aria-hidden="true">→</span>
-                </button>
-              </>
-            ) : null}
-
-            {photos.length > 0 ? (
-              <div className="radar-photo-grid">
-                {photos.map((photo, index) => (
-                  <div className="radar-photo-thumb" key={index}>
-                    <img src={photo} alt={`Photo ${index + 1}`} onClick={() => setLightboxPhoto(photo)} />
-                    <button type="button" onClick={() => removePhoto(index)} aria-label="Retirer la photo">×</button>
-                  </div>
-                ))}
-              </div>
-            ) : null}
-
-            {pendingChoice ? (
-              <ChoiceList
-                options={pendingChoice.options}
-                multiple={pendingChoice.multiple}
-                allowUnknown={pendingChoice.allowUnknown}
-                allowOther={pendingChoice.allowOther}
-                onSubmit={answerText}
-                onRestart={restart}
-                disabled={sending}
-              />
-            ) : null}
-
-            <form className="radar-chat-form" onSubmit={handleChatSubmit}>
-              <div className="radar-attach-wrap" ref={attachMenuRef}>
-                <button type="button" className="radar-chat-attach" title="Ajouter une photo" onClick={() => setAttachMenuOpen((o) => !o)}>
-                  <PaperclipIcon />
-                </button>
-                {attachMenuOpen ? (
-                  <div className="radar-attach-menu">
-                    <label className="radar-attach-menu-item">
-                      <input type="file" accept="image/*" capture="environment" onChange={(e) => { onPhotosChange(e); setAttachMenuOpen(false); }} hidden />
-                      <CameraIcon /> Prendre une photo
-                    </label>
-                    <label className="radar-attach-menu-item">
-                      <input type="file" accept="image/*" multiple onChange={(e) => { onPhotosChange(e); setAttachMenuOpen(false); }} hidden />
-                      <GalleryIcon /> Depuis la galerie
-                    </label>
-                  </div>
-                ) : null}
-              </div>
-              <input value={draft} onChange={(e) => setDraft(e.target.value)} placeholder="Écrivez votre réponse…" disabled={sending} />
-              <button type="submit" className="radar-chat-send" disabled={sending || (!draft.trim() && photos.length === 0)} aria-label="Envoyer">
-                <SendIcon />
-              </button>
-            </form>
-            <div ref={bottomAnchorRef} />
-          </div>
-        ) : null}
-
-        {phase === "recap" ? (
-          <div className="radar-field radar-form-card-pad">
-            <div className="radar-step-header">
-              <span className="radar-step-icon"><SparkleIcon /></span>
-              <div>
-                <h3>Voici le récapitulatif de votre projet</h3>
-                <p>Modifiez directement ce qui ne convient pas avant de publier.</p>
-              </div>
+      {phase === "recap" ? (
+        <>
+          <section className="kc3-pan kcr-form">
+            <div>
+              <h3>Voici le récapitulatif de votre projet</h3>
+              <p className="kc-s">Modifiez directement ce qui ne convient pas avant de publier.</p>
             </div>
+            <Champ id="kcr-intro" label="Description" rows={3} value={expertiseAnswers.intro} onChange={(v) => setAnswerField("intro", v)} />
+            <div className="kc-cr"><span>Métier</span><b>{metier}</b></div>
+            {expertiseAnswers.cadragePrecisions ? (
+              <div className="kcr-cr-l">
+                <span>Précisions sur les travaux</span>
+                <ul>
+                  {expertiseAnswers.cadragePrecisions.split(" ; ").map((reponse, index) => <li key={index}>{reponse}</li>)}
+                </ul>
+              </div>
+            ) : null}
+            <Champ id="kcr-adresse" label="Adresse" value={expertiseAnswers.adresse} onChange={(v) => setAnswerField("adresse", v)} />
+            <Champ id="kcr-cotes" label="Surface" value={expertiseAnswers.cotes} onChange={(v) => setAnswerField("cotes", v)} />
+            <Champ id="kcr-disposition" label="Disposition" value={expertiseAnswers.disposition} onChange={(v) => setAnswerField("disposition", v)} />
+            <Champ id="kcr-etage" label="Étage" value={expertiseAnswers.etage} onChange={(v) => setAnswerField("etage", v)} />
+            <Champ id="kcr-ascenseur" label="Ascenseur" value={expertiseAnswers.ascenseur} onChange={(v) => setAnswerField("ascenseur", v)} />
+            <Champ id="kcr-acces" label="Accès" value={expertiseAnswers.acces} onChange={(v) => setAnswerField("acces", v)} />
+            <Champ id="kcr-stationnement" label="Stationnement" value={expertiseAnswers.stationnement} onChange={(v) => setAnswerField("stationnement", v)} />
+          </section>
 
-            <div className="radar-recap-card">
-              <label className="radar-field">
-                <span className="radar-field-label">📝 Description</span>
-                <textarea rows={3} value={expertiseAnswers.intro || ""} onChange={(e) => setAnswerField("intro", e.target.value)} />
-              </label>
-              <div className="radar-recap-row"><span>🔧 Métier</span><strong>{metier}</strong></div>
-              {expertiseAnswers.cadragePrecisions ? (
-                <div className="radar-recap-row">
-                  <span>❓ Précisions sur les travaux</span>
-                  <ul className="radar-recap-list">
-                    {expertiseAnswers.cadragePrecisions.split(" ; ").map((reponse, index) => <li key={index}>{reponse}</li>)}
-                  </ul>
+          {Array.isArray(expertiseAnswers.complements) && expertiseAnswers.complements.length > 0 ? (
+            <section className="kc3-pan kcr-form">
+              <h3>Ajouts de dernière minute</h3>
+              {expertiseAnswers.complements.map((c, index) => (
+                <div key={index} className="kcr-ligne">
+                  <input
+                    type="text"
+                    value={c.item || ""}
+                    onChange={(e) => setComplementField(index, "item", e.target.value)}
+                    aria-label={`Ajout ${index + 1}`}
+                  />
+                  <input
+                    type="text"
+                    value={c.precision || ""}
+                    onChange={(e) => setComplementField(index, "precision", e.target.value)}
+                    placeholder="Précision (surface, quantité...)"
+                    aria-label={`Précision de l'ajout ${index + 1}`}
+                  />
+                  <button type="button" className="kc-sec" onClick={() => removeComplement(index)} aria-label={`Retirer l'ajout ${index + 1}`}>×</button>
                 </div>
-              ) : null}
-              <label className="radar-field">
-                <span className="radar-field-label">📍 Adresse</span>
-                <input type="text" value={expertiseAnswers.adresse || ""} onChange={(e) => setAnswerField("adresse", e.target.value)} />
-              </label>
-              <label className="radar-field">
-                <span className="radar-field-label">📐 Surface</span>
-                <input type="text" value={expertiseAnswers.cotes || ""} onChange={(e) => setAnswerField("cotes", e.target.value)} />
-              </label>
-              <label className="radar-field">
-                <span className="radar-field-label">🔀 Disposition</span>
-                <input type="text" value={expertiseAnswers.disposition || ""} onChange={(e) => setAnswerField("disposition", e.target.value)} />
-              </label>
-              <label className="radar-field">
-                <span className="radar-field-label">🏢 Étage</span>
-                <input type="text" value={expertiseAnswers.etage || ""} onChange={(e) => setAnswerField("etage", e.target.value)} />
-              </label>
-              <label className="radar-field">
-                <span className="radar-field-label">🛗 Ascenseur</span>
-                <input type="text" value={expertiseAnswers.ascenseur || ""} onChange={(e) => setAnswerField("ascenseur", e.target.value)} />
-              </label>
-              <label className="radar-field">
-                <span className="radar-field-label">🚪 Accès</span>
-                <input type="text" value={expertiseAnswers.acces || ""} onChange={(e) => setAnswerField("acces", e.target.value)} />
-              </label>
-              <label className="radar-field">
-                <span className="radar-field-label">🅿️ Stationnement</span>
-                <input type="text" value={expertiseAnswers.stationnement || ""} onChange={(e) => setAnswerField("stationnement", e.target.value)} />
-              </label>
-            </div>
+              ))}
+            </section>
+          ) : null}
 
-            {Array.isArray(expertiseAnswers.complements) && expertiseAnswers.complements.length > 0 ? (
-              <div className="radar-recap-card">
-                <span className="radar-field-label">➕ Ajouts de dernière minute</span>
-                {expertiseAnswers.complements.map((c, index) => (
-                  <div key={index} style={{ display: "flex", gap: 8, alignItems: "center", marginTop: 8 }}>
+          {expertiseAnswers._needsRoomBreakdown ? (
+            <section className="kc3-pan kcr-form">
+              <h3>Pièces détaillées</h3>
+              {(expertiseAnswers.rooms || []).map((room, index) => (
+                <div key={room.id || index} className="kcr-piece">
+                  <div className="kcr-ligne">
                     <input
                       type="text"
-                      value={c.item || ""}
-                      onChange={(e) => setComplementField(index, "item", e.target.value)}
-                      style={{ flex: "1 1 50%" }}
+                      value={room.label || ""}
+                      onChange={(e) => setRoomField(index, "label", e.target.value)}
+                      aria-label={`Nom de la pièce ${index + 1}`}
                     />
-                    <input
-                      type="text"
-                      value={c.precision || ""}
-                      onChange={(e) => setComplementField(index, "precision", e.target.value)}
-                      placeholder="Précision (surface, quantité...)"
-                      style={{ flex: "1 1 50%" }}
-                    />
-                    <button type="button" className="button secondary" onClick={() => removeComplement(index)}>×</button>
+                    <button type="button" className="kc-sec" onClick={() => removeRoom(index)} aria-label={`Retirer la pièce ${index + 1}`}>×</button>
                   </div>
-                ))}
-              </div>
-            ) : null}
+                  <small className="kc-s">
+                    {Array.isArray(room.metiers) && room.metiers.length > 0 ? room.metiers.join(", ") : "Métier non détecté"}
+                  </small>
+                  <textarea
+                    rows={2}
+                    value={room.summary || ""}
+                    onChange={(e) => setRoomField(index, "summary", e.target.value)}
+                    placeholder="Résumé des travaux pour cette pièce"
+                    aria-label={`Travaux pour la pièce ${index + 1}`}
+                  />
+                </div>
+              ))}
+            </section>
+          ) : expertiseAnswers._freeformSummary ? (
+            // L'IA decrit ces champs en texte libre au fil de la
+            // conversation — champs texte simples, modifiables, plutot que
+            // des cases a cocher.
+            <section className="kc3-pan kcr-form">
+              <Champ id="kcr-etat" label="État actuel" rows={2} value={expertiseAnswers.etatGeneral} onChange={(v) => setAnswerField("etatGeneral", v)} />
+              <Champ id="kcr-equipements" label="Équipements souhaités" rows={2} value={expertiseAnswers.equipements} onChange={(v) => setAnswerField("equipements", v)} />
+              <Champ id="kcr-style" label="Style / gamme" value={expertiseAnswers.style} onChange={(v) => setAnswerField("style", v)} />
+              <Champ id="kcr-travaux" label="Travaux" rows={3} value={expertiseAnswers.travauxDetail} onChange={(v) => setAnswerField("travauxDetail", v)} />
+              <Champ id="kcr-mesures" label="Mesures et quantités" rows={2} value={expertiseAnswers.travauxPrecisions} onChange={(v) => setAnswerField("travauxPrecisions", v)} />
+            </section>
+          ) : null}
 
-            {expertiseAnswers._needsRoomBreakdown ? (
-              <div className="radar-recap-card">
-                <span className="radar-field-label">🚪 Pièces détaillées</span>
-                {(expertiseAnswers.rooms || []).map((room, index) => (
-                  <div key={room.id || index} style={{ marginTop: 10, paddingTop: 10, borderTop: index > 0 ? "1px solid var(--border, #eee)" : "none" }}>
-                    <div style={{ display: "flex", gap: 8, alignItems: "center" }}>
-                      <input
-                        type="text"
-                        value={room.label || ""}
-                        onChange={(e) => setRoomField(index, "label", e.target.value)}
-                        style={{ flex: "1 1 60%", fontWeight: 600 }}
-                      />
-                      <button type="button" className="button secondary" onClick={() => removeRoom(index)}>×</button>
-                    </div>
-                    <small style={{ color: "var(--muted)" }}>
-                      {Array.isArray(room.metiers) && room.metiers.length > 0 ? room.metiers.join(", ") : "Métier non détecté"}
-                    </small>
-                    <textarea
-                      rows={2}
-                      value={room.summary || ""}
-                      onChange={(e) => setRoomField(index, "summary", e.target.value)}
-                      style={{ width: "100%", marginTop: 6 }}
-                      placeholder="Résumé des travaux pour cette pièce"
-                    />
-                  </div>
-                ))}
-              </div>
-            ) : expertiseAnswers._freeformSummary ? (
-              // L'IA decrit ces champs en texte libre au fil de la
-              // conversation — champs texte simples, modifiables, plutot que
-              // des cases a cocher.
-              <div className="radar-recap-card">
-                <label className="radar-field">
-                  <span className="radar-field-label">🏠 État actuel</span>
-                  <textarea rows={2} value={expertiseAnswers.etatGeneral || ""} onChange={(e) => setAnswerField("etatGeneral", e.target.value)} />
-                </label>
-                <label className="radar-field">
-                  <span className="radar-field-label">🛁 Équipements souhaités</span>
-                  <textarea rows={2} value={expertiseAnswers.equipements || ""} onChange={(e) => setAnswerField("equipements", e.target.value)} />
-                </label>
-                <label className="radar-field">
-                  <span className="radar-field-label">🎨 Style / gamme</span>
-                  <input type="text" value={expertiseAnswers.style || ""} onChange={(e) => setAnswerField("style", e.target.value)} />
-                </label>
-                <label className="radar-field">
-                  <span className="radar-field-label">🔨 Travaux</span>
-                  <textarea rows={3} value={expertiseAnswers.travauxDetail || ""} onChange={(e) => setAnswerField("travauxDetail", e.target.value)} />
-                </label>
-                <label className="radar-field">
-                  <span className="radar-field-label">📏 Précisions chiffrées</span>
-                  <textarea rows={2} value={expertiseAnswers.travauxPrecisions || ""} onChange={(e) => setAnswerField("travauxPrecisions", e.target.value)} />
-                </label>
-              </div>
-            ) : null}
+          <div className="kc-cr"><span>Photos</span><b>{photos.length > 0 ? `${photos.length} photo${photos.length > 1 ? "s" : ""} ajoutée${photos.length > 1 ? "s" : ""}` : "Aucune"}</b></div>
 
-            <div className="radar-recap-card">
-              <div className="radar-recap-row"><span>📷 Photos</span><strong>{photos.length > 0 ? `${photos.length} photo${photos.length > 1 ? "s" : ""} ajoutée${photos.length > 1 ? "s" : ""}` : "Aucune"}</strong></div>
+          {error ? <p className="kc-alerte" role="alert">{error}</p> : null}
+          <button type="button" className="kc-btn" onClick={confirmRecap}>C'est correct</button>
+        </>
+      ) : null}
+
+      {phase === "form" && mode === "manuel" ? (
+        <section className="kc3-pan kcr-form">
+          <label className="kcr-drop">
+            <input type="file" accept="image/*" multiple onChange={onPhotosChange} />
+            <UploadIcon />
+            <b>Ajouter des photos</b>
+            <small>Cliquez ou glissez vos fichiers ici · 8 max</small>
+          </label>
+          {photos.length > 0 ? (
+            <div className="kcr-photos">
+              {photos.map((photo, index) => (
+                <div className="kcr-photo" key={index}>
+                  <button type="button" onClick={() => setLightboxPhoto(photo)} aria-label={`Agrandir la photo ${index + 1}`}><img src={photo} alt={`Photo ${index + 1}`} /></button>
+                  <button type="button" className="x" onClick={() => removePhoto(index)} aria-label="Retirer la photo">×</button>
+                </div>
+              ))}
             </div>
+          ) : null}
 
-            {error ? <p className="profile-message error">{error}</p> : null}
-            <div className="radar-wizard-nav">
-              <button type="button" className="radar-generate-btn" style={{ width: "100%" }} onClick={confirmRecap}>
-                C'est correct <span aria-hidden="true">→</span>
-              </button>
-            </div>
-          </div>
-        ) : null}
-
-        {phase === "form" && mode === "manuel" ? (
-          <div className="radar-field radar-form-card-pad">
-            <label className="radar-dropzone">
-              <input type="file" accept="image/*" multiple onChange={onPhotosChange} />
-              <UploadIcon />
-              <strong>Ajouter des photos</strong>
-              <span>Cliquez ou glissez vos fichiers ici · 8 max</span>
-            </label>
-            {photos.length > 0 ? (
-              <div className="radar-photo-grid">
-                {photos.map((photo, index) => (
-                  <div className="radar-photo-thumb" key={index}>
-                    <img src={photo} alt={`Photo ${index + 1}`} onClick={() => setLightboxPhoto(photo)} />
-                    <button type="button" onClick={() => removePhoto(index)}>×</button>
-                  </div>
-                ))}
-              </div>
-            ) : null}
-
-            <span className="radar-field-label">Description des travaux</span>
+          <div className="kc-fld">
+            <label htmlFor="kcr-description">Description des travaux</label>
             <textarea
+              id="kcr-description"
               rows={4}
               value={description}
               onChange={(e) => setDescription(e.target.value)}
               placeholder="Ex : Je veux refaire la plomberie de ma salle de bain, remplacer la baignoire par une douche…"
             />
+          </div>
 
-            <span className="radar-field-label">Adresse du chantier</span>
+          <div className="kc-fld">
+            <label htmlFor={address.address ? "kcr-adresse-libre" : undefined}>Adresse du chantier</label>
             {!address.address ? (
               <RadarAddressAutocomplete value={addressDraft} onChange={setAddressDraft} onSelect={selectAddress} onManualSubmit={submitManualAddress} />
             ) : (
-              <label className="radar-field">
-                <input type="text" value={address.address} onChange={(e) => setAddress((c) => ({ ...c, address: e.target.value }))} />
-              </label>
+              <input id="kcr-adresse-libre" type="text" value={address.address} onChange={(e) => setAddress((c) => ({ ...c, address: e.target.value }))} />
             )}
-
-            <span className="radar-field-label">Surface approximative (facultatif)</span>
-            <input type="text" value={surface} onChange={(e) => setSurface(e.target.value)} placeholder="Ex : environ 5 m²" />
-
-            {error ? <p className="profile-message error">{error}</p> : null}
-
-            <button type="button" className="radar-generate-btn" onClick={() => launchExpertise()}>
-              <SparkleIcon />
-              Estimer et continuer
-            </button>
           </div>
-        ) : null}
 
-        {phase === "loading" ? (
-          <div className="radar-expertise-loading">
-            <div className="radar-expertise-spinner" />
-            <strong>Un architecte koji analyse votre projet…</strong>
-            <p>Koji prépare votre demande pour les entreprises, ça ne prend que quelques instants.</p>
+          <div className="kc-fld">
+            <label htmlFor="kcr-surface">Surface approximative (facultatif)</label>
+            <input id="kcr-surface" type="text" value={surface} onChange={(e) => setSurface(e.target.value)} placeholder="Ex : environ 5 m²" />
           </div>
-        ) : null}
 
-        {phase === "result" && expertise ? (
-          <div className={`${CHARTE_CLIENT} kc-pret`}>
-            {/* Maquette CLI-01, « Votre projet est prêt ». La maquette y place un
-                « prix recommandé Koji » : non repris (décision du 10 novembre,
-                aucun prix calculé par Koji côté particulier). */}
-            <div>
-              <h2 className="kc-ph">Votre projet est prêt</h2>
-              <p className="kc-s">{[expertise.metier, ...(expertise.breakdown || []).map((lot) => lot.room)].filter(Boolean).slice(0, 4).join(" · ")}</p>
-            </div>
+          {error ? <p className="kc-alerte" role="alert">{error}</p> : null}
 
-            {(expertise.breakdown || []).length > 0 ? (
-              <div className="kc-cr"><span>Travaux prévus</span><b>{expertise.breakdown.map((lot) => lot.room).join(", ")}</b></div>
-            ) : null}
-            {expertise.delaiEstimeJours ? (
-              <div className="kc-cr"><span>Délai estimé</span><b>{expertise.delaiEstimeJours} jour{expertise.delaiEstimeJours > 1 ? "s" : ""}</b></div>
-            ) : null}
-            <div className="kc-info">Chaque entreprise intéressée vous propose son prix, établi avec ses propres tarifs.</div>
+          <button type="button" className="kc-btn" onClick={() => launchExpertise()}>Continuer</button>
+        </section>
+      ) : null}
 
-            {expertise.conseils && expertise.conseils.length > 0 ? (
-              <>
-                <p className="kc-s">Conseils pour réduire le coût</p>
-                {expertise.conseils.map((c) => (
-                  <label key={c.id} className="kc-ck">
-                    <input type="checkbox" checked={selectedConseils.has(c.id)} onChange={() => toggleConseil(c.id)} />
-                    <span>{selectedConseils.has(c.id) ? <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 12l5 5L20 6" /></svg> : null}</span>
-                    {c.label}
-                  </label>
-                ))}
-              </>
-            ) : null}
-
-            {!address.address ? (
-              <div className="kc-fld">
-                <label>Adresse du chantier</label>
-                <RadarAddressAutocomplete value={addressDraft} onChange={setAddressDraft} onSelect={selectAddress} onManualSubmit={submitManualAddress} />
-              </div>
-            ) : (
-              <div className="kc-fld">
-                <label htmlFor="kc-adresse">Adresse du chantier</label>
-                <input id="kc-adresse" type="text" value={address.address} onChange={(e) => setAddress((c) => ({ ...c, address: e.target.value }))} />
-              </div>
-            )}
-
-            <p className="kc-p">Votre numéro n'est donné qu'à l'entreprise avec qui vous prenez rendez-vous.</p>
-
-            <label className="kc-ck">
-              <input type="checkbox" checked={accepte} onChange={(e) => { setAccepte(e.target.checked); setError(""); }} />
-              <span>{accepte ? <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 12l5 5L20 6" /></svg> : null}</span>
-              <span className="kc-ck-t">J'accepte les <Link href="/legal/conditions-particuliers" target="_blank">conditions</Link> et j'ai lu la <Link href="/legal/confidentialite" target="_blank">politique de confidentialité</Link></span>
-            </label>
-
-            {error ? <p className="kc-alerte" role="alert">{error}</p> : null}
-
-            <button type="button" className="kc-btn" onClick={publish} disabled={publishing || !accepte}>
-              {publishing ? "Publication…" : "Publier mon projet"}
-            </button>
-            <div className="kc-suite">
-              <button type="button" className="kc-lien" onClick={restart}>Modifier ma demande</button>
-              <button type="button" className="kc-lien" onClick={() => launchExpertise()}>Relancer l'analyse</button>
-            </div>
-          </div>
-        ) : null}
-      </section>
-
-      {lightboxPhoto ? (
-        <div className="modal-overlay photo-lightbox-overlay" role="dialog" aria-modal="true" onClick={() => setLightboxPhoto(null)}>
-          <button type="button" className="photo-lightbox-close" onClick={() => setLightboxPhoto(null)} aria-label="Fermer">×</button>
-          <img className="photo-lightbox-img" src={lightboxPhoto} alt="Photo agrandie" onClick={(e) => e.stopPropagation()} />
+      {phase === "loading" ? (
+        <div className="kc3-pan kcr-charge" role="status">
+          <span className="kcr-roue" aria-hidden="true" />
+          <h3>Koji prépare votre demande…</h3>
+          <p className="kc-p">Votre projet est mis en forme pour les entreprises, ça ne prend que quelques instants.</p>
         </div>
       ) : null}
-    </main>
+
+      {phase === "result" && expertise ? (
+        <div className={`${CHARTE_CLIENT} kc-pret`}>
+          {/* Maquette CLI-01, « Votre projet est prêt ». La maquette y place un
+              « prix recommandé Koji » : non repris (décision du 10 novembre,
+              aucun prix calculé par Koji côté particulier). */}
+          <div>
+            <h2 className="kc-ph">Votre projet est prêt</h2>
+            <p className="kc-s">{[expertise.metier, ...(expertise.breakdown || []).map((lot) => lot.room)].filter(Boolean).slice(0, 4).join(" · ")}</p>
+          </div>
+
+          {(expertise.breakdown || []).length > 0 ? (
+            <div className="kc-cr"><span>Travaux prévus</span><b>{expertise.breakdown.map((lot) => lot.room).join(", ")}</b></div>
+          ) : null}
+          {expertise.delaiEstimeJours ? (
+            <div className="kc-cr"><span>Délai estimé</span><b>{expertise.delaiEstimeJours} jour{expertise.delaiEstimeJours > 1 ? "s" : ""}</b></div>
+          ) : null}
+          <div className="kc-info">Chaque entreprise intéressée vous propose son prix, établi avec ses propres tarifs.</div>
+
+          {expertise.conseils && expertise.conseils.length > 0 ? (
+            <>
+              <p className="kc-s">Conseils pour réduire le coût</p>
+              {expertise.conseils.map((c) => (
+                <label key={c.id} className="kc-ck">
+                  <input type="checkbox" checked={selectedConseils.has(c.id)} onChange={() => toggleConseil(c.id)} />
+                  <span>{selectedConseils.has(c.id) ? <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 12l5 5L20 6" /></svg> : null}</span>
+                  {c.label}
+                </label>
+              ))}
+            </>
+          ) : null}
+
+          {!address.address ? (
+            <div className="kc-fld">
+              <label>Adresse du chantier</label>
+              <RadarAddressAutocomplete value={addressDraft} onChange={setAddressDraft} onSelect={selectAddress} onManualSubmit={submitManualAddress} />
+            </div>
+          ) : (
+            <div className="kc-fld">
+              <label htmlFor="kc-adresse">Adresse du chantier</label>
+              <input id="kc-adresse" type="text" value={address.address} onChange={(e) => setAddress((c) => ({ ...c, address: e.target.value }))} />
+            </div>
+          )}
+
+          <p className="kc-p">Votre numéro n'est donné qu'à l'entreprise avec qui vous prenez rendez-vous.</p>
+
+          <label className="kc-ck">
+            <input type="checkbox" checked={accepte} onChange={(e) => { setAccepte(e.target.checked); setError(""); }} />
+            <span>{accepte ? <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 12l5 5L20 6" /></svg> : null}</span>
+            <span className="kc-ck-t">J'accepte les <Link href="/legal/conditions-particuliers" target="_blank">conditions</Link> et j'ai lu la <Link href="/legal/confidentialite" target="_blank">politique de confidentialité</Link></span>
+          </label>
+
+          {error ? <p className="kc-alerte" role="alert">{error}</p> : null}
+
+          <button type="button" className="kc-btn" onClick={publish} disabled={publishing || !accepte}>
+            {publishing ? "Publication…" : "Publier mon projet"}
+          </button>
+          <div className="kc-suite">
+            <button type="button" className="kc-lien" onClick={restart}>Modifier ma demande</button>
+            <button type="button" className="kc-lien" onClick={() => launchExpertise()}>Relancer l'analyse</button>
+          </div>
+        </div>
+      ) : null}
+
+      {lightboxPhoto ? (
+        <div className="kcx-zoom" role="dialog" aria-modal="true" aria-label="Photo agrandie" onClick={() => setLightboxPhoto(null)}>
+          <img src={lightboxPhoto} alt="Photo agrandie" onClick={(e) => e.stopPropagation()} />
+          <button type="button" onClick={() => setLightboxPhoto(null)}>Fermer</button>
+        </div>
+      ) : null}
+    </>
   );
 }
