@@ -114,12 +114,29 @@ class DepotSimule extends MarketplaceRepository {
           {required String entrepriseUserId, required String message}) =>
       _envoi('message:$offerId:$entrepriseUserId:$message', {});
 
+  /// Le site exige l'adresse exacte pour accepter une visite (demande
+  /// publiée avec la ville seule) : refus 400 « adresse_requise » sans elle.
+  bool adresseExigee = false;
+
   @override
   Future<Map<String, dynamic>> respondRdv(String offerId,
-          {required String entrepriseUserId,
-          required String respondsToId,
-          required bool accepted}) =>
-      _envoi('rdv:$respondsToId:$accepted', {});
+      {required String entrepriseUserId,
+      required String respondsToId,
+      required bool accepted,
+      String adresseExacte = ''}) {
+    if (accepted && adresseExigee && adresseExacte.trim().length < 6) {
+      appels.add('rdv-refusé:$respondsToId');
+      throw KojiWebApiException(
+          400,
+          "Indiquez l'adresse exacte du chantier : elle est donnée à cette "
+          'entreprise seulement, pour la visite.',
+          code: 'adresse_requise');
+    }
+    return _envoi(
+        'rdv:$respondsToId:$accepted'
+        '${adresseExacte.isEmpty ? '' : ':$adresseExacte'}',
+        {});
+  }
 
   @override
   Future<Map<String, dynamic>> grantPhotos(String offerId,

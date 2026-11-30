@@ -35,6 +35,11 @@ function detailOffer(offer, rdvUnlocked, photosUnlocked) {
     ouvrages: Array.isArray(offer.ouvrages) ? offer.ouvrages : [],
     metier: fixText(offer.metier || ""),
     delaiEstimeJours: offer.delaiEstimeJours || null,
+    // Budget facultatif du client (maquette PRO-13.5), tel qu'il l'a donné.
+    budget: fixText(offer.budget || ""),
+    // Demande publiée avec la ville seule : l'adresse exacte arrive à la
+    // confirmation de la visite (lib/adresse-demande.js).
+    adresseApresVisite: !rdvUnlocked || !offer.address,
     status: offer.status,
     createdAt: offer.createdAt,
     rdvConfirmed: rdvUnlocked,

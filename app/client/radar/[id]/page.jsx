@@ -3,7 +3,9 @@
 import { useEffect, useMemo, useState } from "react";
 import { useParams } from "next/navigation";
 import { ClientTopbar, CHARTE_CLIENT } from "../../../../components/ClientTopbar";
+import { AdresseVisiteChamp } from "../../../../components/AdresseVisiteChamp";
 import { euro, shortDate } from "../../../../lib/pricing";
+import { MESSAGE_ADRESSE_VISITE, adresseExacteManquante } from "../../../../lib/adresse-demande";
 import "../../cli02.css";
 import "../../cli03.css";
 import "../radar-client.css";
@@ -58,6 +60,11 @@ export default function RadarOffreDetailPage() {
   const [paiements, setPaiements] = useState([]);
   const [paying, setPaying] = useState("");
   const [validating, setValidating] = useState("");
+  // Adresse exacte demandée à la confirmation d'une visite (maquette
+  // PRO-13.5) quand la demande a été publiée avec la ville seule.
+  const [adresseExacte, setAdresseExacte] = useState("");
+  const [adresseErreur, setAdresseErreur] = useState("");
+  const [adresseForcee, setAdresseForcee] = useState(false);
 
   useEffect(() => {
     fetch(`/api/chantier-offres/${params.id}`)
@@ -148,18 +155,34 @@ export default function RadarOffreDetailPage() {
     }
   }
 
+  const demanderAdresse = Boolean(offre) && (adresseForcee || adresseExacteManquante(offre));
+
   async function respondRdv(proposalId, rdvStatus) {
     if (!activeEntrepriseId) return;
+    const avecAdresse = rdvStatus === "accepted" && demanderAdresse;
+    const exacte = adresseExacte.replace(/\s+/g, " ").trim();
+    if (avecAdresse && exacte.length < 6) { setAdresseErreur(MESSAGE_ADRESSE_VISITE); return; }
     setSending(true);
+    setAdresseErreur("");
     try {
       const response = await fetch(`/api/marketplace/offres/${params.id}/messages`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ kind: "rdv_response", respondsToId: proposalId, rdvStatus, entrepriseUserId: activeEntrepriseId })
+        body: JSON.stringify({ kind: "rdv_response", respondsToId: proposalId, rdvStatus, entrepriseUserId: activeEntrepriseId, ...(avecAdresse ? { adresseExacte: exacte } : {}) })
       });
       const data = await response.json();
+      if (!response.ok && data.code === "adresse_requise") {
+        setAdresseForcee(true);
+        setAdresseErreur(data.error || MESSAGE_ADRESSE_VISITE);
+        return;
+      }
       if (!response.ok) throw new Error(data.error || "Erreur lors de l'envoi.");
       setMessages((prev) => [...prev, data.message]);
+      if (avecAdresse) {
+        setOffre((o) => (o ? { ...o, address: exacte } : o));
+        setAdresseForcee(false);
+        setAdresseExacte("");
+      }
     } catch (err) {
       setError(err.message);
     } finally {
@@ -238,7 +261,12 @@ export default function RadarOffreDetailPage() {
         <div className="kc-cr"><span>Publiée le</span><b>{shortDate(offre.createdAt)}</b></div>
         <div className="kc-cr kcr-cr-t"><span>Description</span><b>{offre.description || "—"}</b></div>
         <div className="kc-cr"><span>Métier</span><b>{offre.metier || "Non précisé"}</b></div>
-        <div className="kc-cr kcr-cr-t"><span>Adresse</span><b>{offre.address || "—"}</b></div>
+        {adresseExacteManquante(offre) ? (
+          <div className="kc-cr kcr-cr-t"><span>Ville</span><b>{[offre.postalCode, offre.city].filter(Boolean).join(" ") || "—"}</b></div>
+        ) : (
+          <div className="kc-cr kcr-cr-t"><span>Adresse</span><b>{offre.address}</b></div>
+        )}
+        {offre.budget ? <div className="kc-cr kcr-cr-t"><span>Budget indiqué</span><b>{offre.budget}</b></div> : null}
         {offre.delaiEstimeJours ? <div className="kc-cr"><span>Délai estimé</span><b>{offre.delaiEstimeJours} jour{offre.delaiEstimeJours > 1 ? "s" : ""}</b></div> : null}
       </div>
 
@@ -355,10 +383,21 @@ export default function RadarOffreDetailPage() {
             <div key={m.id} className={`kc3-bub ${m.senderType === "particulier" ? "out" : "in"}${m.kind === "rdv_proposal" && m.senderType === "entreprise" ? " rdv" : ""}`}>
               {m.message}
               {m.kind === "rdv_proposal" && m.senderType === "entreprise" && !hasResponse(m.id) ? (
-                <span className="kc3-bact">
-                  <button type="button" className="kc-btn sm" onClick={() => respondRdv(m.id, "accepted")} disabled={sending}>Accepter</button>
-                  <button type="button" className="kc-sec" onClick={() => respondRdv(m.id, "declined")} disabled={sending}>Refuser</button>
-                </span>
+                <>
+                  {demanderAdresse ? (
+                    <AdresseVisiteChamp
+                      id={`kc-adr-${m.id}`}
+                      value={adresseExacte}
+                      onChange={(v) => { setAdresseExacte(v); setAdresseErreur(""); }}
+                      erreur={adresseErreur}
+                      disabled={sending}
+                    />
+                  ) : null}
+                  <span className="kc3-bact">
+                    <button type="button" className="kc-btn sm" onClick={() => respondRdv(m.id, "accepted")} disabled={sending}>{demanderAdresse ? "Confirmer la visite" : "Accepter"}</button>
+                    <button type="button" className="kc-sec" onClick={() => respondRdv(m.id, "declined")} disabled={sending}>Refuser</button>
+                  </span>
+                </>
               ) : null}
               <small>{shortDate(m.createdAt)}</small>
             </div>

@@ -633,6 +633,7 @@ function DashboardHome() {
                             <span>Prix recommandé <b>{prixCourt(offre.prixRecommande)}{prixPartiel(offre.prixRecommande) ? ", partiel" : ""}</b></span>
                             <span>Métier <b>{offre.metier || "Non précisé"}</b></span>
                             {offre.delaiEstimeJours ? <span>Délai estimé <b>{pluriel(offre.delaiEstimeJours, "jour")}</b></span> : null}
+                            {offre.budget ? <span>Budget du client <b>{offre.budget}</b></span> : null}
                             <span>Photos <b>{offre.photosCount || 0}</b></span>
                             {prise ? <span>Suivi <b>{libelleSuivi(suivis[offre.id])}</b></span> : null}
                           </div>

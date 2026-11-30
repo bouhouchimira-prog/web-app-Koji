@@ -89,6 +89,10 @@
 
 /* Récapitulatif et formulaires */
 .kcr-form{display:flex;flex-direction:column;gap:12px}
+/* Ville du chantier choisie (maquette PRO-13.5), avec « Modifier » */
+.kcr-ville{display:flex;align-items:center;gap:12px}
+.kcr-ville input{flex:1;min-width:0}
+.kcr-ville .kc3-lien{flex:none;font-size:14px}
 .kcr .kc-fld textarea{min-height:0}
 .kcr .kc-fld input,.kcr .kc-fld textarea{font-size:15px}
 .kcr-cr-l{display:flex;flex-direction:column;gap:4px;font-size:14px;padding:6px 0;border-bottom:1px solid #E6E2DA}

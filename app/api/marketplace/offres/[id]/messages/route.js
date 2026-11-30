@@ -7,6 +7,7 @@ import { getSupabaseAdmin } from "../../../../../../lib/supabase";
 import { notifierParticuliers, notifVisiteConfirmee } from "../../../../../../lib/notifications-particulier";
 import { originalDuMessage, traductionPublique } from "../../../../../../lib/traduction-messages";
 import { MESSAGE_SUSPENDU, particulierSuspendu } from "../../../../../../lib/moderation";
+import { adresseExacteDonnee, adresseExacteManquante, MESSAGE_ADRESSE_VISITE } from "../../../../../../lib/adresse-demande";
 
 // Messagerie interne Radar des Chantiers (module 4.5 du cahier des charges)
 // — un fil par (offre, entreprise). Cote entreprise : un seul fil, le sien.
@@ -182,6 +183,16 @@ export async function POST(request, context) {
       ? (db.chantierOffreMessages || []).find((m) => m.id === kindFields.respondsToId && m.offerId === id && m.kind === "rdv_proposal")
       : null;
     if (kindFields.kind === "rdv_response" && !proposal) return badRequest("Proposition introuvable.", 404);
+
+    // Visite confirmée sur une demande publiée avec la ville seule (maquette
+    // PRO-13.5) : l'adresse exacte est demandée maintenant, puis montrée à
+    // cette entreprise seulement (lib/offer-privacy.js, après la visite).
+    if (kindFields.kind === "rdv_response" && kindFields.rdvStatus === "accepted" && adresseExacteManquante(offre)) {
+      const exacte = adresseExacteDonnee(body.adresseExacte);
+      if (!exacte) return ok({ error: MESSAGE_ADRESSE_VISITE, code: "adresse_requise" }, 400);
+      offre.address = fixText(exacte);
+      offre.adresseDonneeLe = now;
+    }
 
     const entrepriseUserId = kindFields.kind === "rdv_response"
       ? String(proposal.entrepriseUserId || "")

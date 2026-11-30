@@ -232,6 +232,73 @@ void main() {
       expect(offer['id'], 'radar-1');
     });
 
+    test('publishOffer : ville et code postal sans adresse, budget facultatif',
+        () async {
+      Map<String, dynamic>? envoye;
+      final repo = MarketplaceRepository(KojiWebApiClient(
+        httpClient: MockClient((request) async {
+          envoye = jsonDecode(request.body) as Map<String, dynamic>;
+          return http.Response(jsonEncode({'offre': {'id': 'radar-2'}}), 201);
+        }),
+        storage: const FlutterSecureStorage(),
+      ));
+      await repo.publishOffer(
+        expertiseId: 'e1',
+        conseilsSelectionnes: const [],
+        description: 'Salle de bain',
+        metier: 'Plomberie',
+        city: 'Lyon 3e Arrondissement',
+        postalCode: '69003',
+        lat: 45.75,
+        lon: 4.87,
+        budget: ' 5 000 à 10 000 € ',
+      );
+      expect(envoye!['address'], '');
+      expect(envoye!['city'], 'Lyon 3e Arrondissement');
+      expect(envoye!['postalCode'], '69003');
+      expect(envoye!['lat'], 45.75);
+      expect(envoye!['budget'], '5 000 à 10 000 €');
+    });
+
+    test('respondRdv : adresse exacte à la visite, code « adresse_requise »',
+        () async {
+      final corps = <Map<String, dynamic>>[];
+      final repo = MarketplaceRepository(KojiWebApiClient(
+        httpClient: MockClient((request) async {
+          final body = jsonDecode(request.body) as Map<String, dynamic>;
+          corps.add(body);
+          if (body['adresseExacte'] == null) {
+            return http.Response(
+                jsonEncode({
+                  'error': "Indiquez l'adresse exacte du chantier.",
+                  'code': 'adresse_requise'
+                }),
+                400);
+          }
+          return http.Response(jsonEncode({'message': {'id': 'm9'}}), 201);
+        }),
+        storage: const FlutterSecureStorage(),
+      ));
+
+      await expectLater(
+        repo.respondRdv('o1',
+            entrepriseUserId: 'e1', respondsToId: 'm3', accepted: true),
+        throwsA(isA<KojiWebApiException>()
+            .having((e) => e.code, 'code', 'adresse_requise')
+            .having((e) => e.message, 'message',
+                "Indiquez l'adresse exacte du chantier.")),
+      );
+      final message = await repo.respondRdv('o1',
+          entrepriseUserId: 'e1',
+          respondsToId: 'm3',
+          accepted: true,
+          adresseExacte: ' 12 rue de la Paix, 75002 Paris ');
+      expect(message['id'], 'm9');
+      expect(corps.last['kind'], 'rdv_response');
+      expect(corps.last['rdvStatus'], 'accepted');
+      expect(corps.last['adresseExacte'], '12 rue de la Paix, 75002 Paris');
+    });
+
     test('getMessages hits the messages endpoint and unwraps the list',
         () async {
       final mockClient = MockClient((request) async {

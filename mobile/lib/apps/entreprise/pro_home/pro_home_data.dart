@@ -652,6 +652,14 @@ class RadarOffre {
   String get adresse => (data['address'] ?? '').toString();
   int get photos => (data['photosCount'] as num?)?.toInt() ?? 0;
 
+  /// Budget facultatif du client (maquette PRO-13.5), tel qu'il l'a donné ;
+  /// "" sans budget. Ne change aucun calcul.
+  String get budget => (data['budget'] ?? '').toString().trim();
+
+  /// Demande publiée avec la ville seule : l'adresse exacte arrive à la
+  /// confirmation de la visite.
+  bool get adresseApresVisite => data['adresseApresVisite'] == true;
+
   /// Jetons et places (maquette PRO-04), calculés par le site.
   int get jetons => (data['jetons'] as num?)?.toInt() ?? 0;
   Map get _places => data['places'] is Map ? data['places'] as Map : const {};

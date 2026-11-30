@@ -30,6 +30,7 @@ function publicMarketplaceOffer(offer, prixRecommande = null, radar = {}, zone =
     photosCount: Array.isArray(offer.photos) ? offer.photos.length : 0,
     description: fixText(offer.description || ""),
     metier: fixText(offer.metier || ""),
+    budget: fixText(offer.budget || ""),
     address: maskedCityPostal(offer),
     delaiEstimeJours: offer.delaiEstimeJours || null,
     status: offer.status,

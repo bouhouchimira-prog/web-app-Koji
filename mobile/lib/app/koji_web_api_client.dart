@@ -28,9 +28,13 @@ class SseEvent {
 /// when the body was JSON `{ error: "..." }` (koji-web's convention, see
 /// lib/http.js's `badRequest`).
 class KojiWebApiException implements Exception {
-  KojiWebApiException(this.statusCode, this.message);
+  KojiWebApiException(this.statusCode, this.message, {this.code = ''});
   final int statusCode;
   final String message;
+
+  /// Code d'erreur donné par le site avec le message (`{ error, code }`),
+  /// "" quand il n'y en a pas — par ex. « adresse_requise ».
+  final String code;
 
   @override
   String toString() => message;
@@ -264,7 +268,10 @@ class KojiWebApiClient {
       final message = (decoded is Map && decoded['error'] is String)
           ? decoded['error'] as String
           : 'Erreur serveur (${res.statusCode}).';
-      throw KojiWebApiException(res.statusCode, message);
+      final code = decoded is Map && decoded['code'] is String
+          ? decoded['code'] as String
+          : '';
+      throw KojiWebApiException(res.statusCode, message, code: code);
     }
     return decoded;
   }

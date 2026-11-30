@@ -5,6 +5,9 @@ import 'package:go_router/go_router.dart';
 import 'package:koji/app/koji_web_api_client.dart';
 import 'package:koji/apps/client/client_dates.dart';
 import 'package:koji/design/koji_client_charte.dart';
+import 'package:koji/features/marketplace/marketplace_address.dart'
+    show adresseExacteManquante;
+import 'package:koji/features/marketplace/marketplace_visite_adresse.dart';
 import 'package:koji/features/marketplace/providers/marketplace_providers.dart';
 import 'package:koji/features/marketplace/repository/marketplace_repository.dart';
 import 'package:koji/features/moderation/moderation.dart';
@@ -137,6 +140,43 @@ class _ClientMessagesInboxScreenState
       }
     } finally {
       if (mounted) setState(() => _envoi = false);
+    }
+  }
+
+  /// Accepter une visite. Demande publiée avec la ville seule : l'adresse
+  /// exacte est demandée d'abord (maquette PRO-13.5) ; l'envoi ne commence
+  /// qu'une fois la fenêtre fermée.
+  Future<void> _accepterVisite(
+      Map<String, dynamic> fil, String propositionId) async {
+    if (_envoi) return;
+    setState(() => _erreur = null);
+    try {
+      await confirmerVisite(
+        context,
+        adresseManquante: adresseExacteManquante(
+            fil['offre'] is Map ? fil['offre'] as Map : null),
+        envoyer: (adresse) async {
+          setState(() => _envoi = true);
+          try {
+            await _repo.respondRdv(
+              _s(fil['offerId']),
+              entrepriseUserId: _s(fil['entrepriseUserId']),
+              respondsToId: propositionId,
+              accepted: true,
+              adresseExacte: adresse,
+            );
+          } finally {
+            if (mounted) setState(() => _envoi = false);
+          }
+        },
+      );
+      ref.invalidate(clientMessagesInboxProvider);
+    } catch (err) {
+      if (mounted) {
+        setState(() => _erreur = err is KojiWebApiException
+            ? err.message
+            : "Erreur lors de l'envoi.");
+      }
     }
   }
 
@@ -358,12 +398,14 @@ class _ClientMessagesInboxScreenState
       final aRepondre = m['kind'] == 'rdv_proposal' &&
           m['senderType'] == 'entreprise' &&
           !repondus.contains(m['id']);
-      void repondre(bool accepte) => _poster(() => _repo.respondRdv(
-            offerId,
-            entrepriseUserId: entrepriseUserId,
-            respondsToId: m['id'] as String,
-            accepted: accepte,
-          ));
+      void repondre(bool accepte) => accepte
+          ? _accepterVisite(fil, m['id'] as String)
+          : _poster(() => _repo.respondRdv(
+                offerId,
+                entrepriseUserId: entrepriseUserId,
+                respondsToId: m['id'] as String,
+                accepted: false,
+              ));
       // Traduit par l'entreprise avant l'envoi (CLI-03) : « traduit du
       // portugais · voir l'original » ; un appui montre l'original.
       final traduction =

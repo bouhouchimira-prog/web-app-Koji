@@ -17,13 +17,18 @@ import 'client_charte_support.dart';
 
 final _maintenant = DateTime(2026, 11, 18, 10);
 
-Map<String, dynamic> _filAbl({bool nonLu = false, bool photos = false}) => {
+Map<String, dynamic> _filAbl(
+        {bool nonLu = false,
+        bool photos = false,
+        String adresse = '12 rue des Vinaigriers, 75010 Paris'}) =>
+    {
       'offerId': 'radar-17',
       'entrepriseUserId': 'ent-abl',
       'entrepriseSnapshot': {'raisonSociale': 'ABL Expert Renov'},
       'offre': {
         'description': 'Salle de bain, Paris 10e',
-        'address': '',
+        // Vide : demande publiée avec la ville seule (maquette PRO-13.5).
+        'address': adresse,
         'status': 'Active',
       },
       'unread': nonLu,
@@ -191,6 +196,79 @@ void main() {
         find.widgetWithText(ClBouton, 'Montrer mes photos à ABL Expert Renov'));
     await tester.pumpAndSettle();
     expect(depot.appels.last, 'photos:radar-17:ent-abl');
+  });
+
+  testWidgets(
+      "visite sur une demande publiée avec la ville seule : l'adresse exacte "
+      "est demandée avant d'accepter", (tester) async {
+    cadreTelephone(tester);
+    final depot = DepotSimule(fils: [_filAbl(adresse: '')]);
+    await tester.pumpWidget(_ecran(depot, fil: 'radar-17:ent-abl'));
+    await tester.pumpAndSettle();
+
+    // Annuler : rien ne part.
+    await tester.tap(find.widgetWithText(ClBouton, 'Accepter'));
+    await tester.pumpAndSettle();
+    expect(find.text('Adresse exacte du chantier'), findsOneWidget);
+    expect(find.text('Donnée à cette entreprise seulement, pour la visite.'),
+        findsOneWidget);
+    await tester.tap(find.widgetWithText(ClBouton, 'Annuler'));
+    await tester.pumpAndSettle();
+    expect(depot.appels, isEmpty);
+
+    // Trop court : la fenêtre le dit et reste ouverte.
+    await tester.tap(find.widgetWithText(ClBouton, 'Accepter'));
+    await tester.pumpAndSettle();
+    final champ = find.descendant(
+        of: find.byType(Dialog), matching: find.byType(TextField));
+    await tester.enterText(champ, '12');
+    await tester.tap(find.widgetWithText(ClBouton, 'Confirmer la visite'));
+    await tester.pumpAndSettle();
+    expect(find.textContaining('numéro, rue et ville'), findsOneWidget);
+    expect(depot.appels, isEmpty);
+
+    await tester.enterText(champ, '12 rue des Vinaigriers, 75010 Paris');
+    await tester.tap(find.widgetWithText(ClBouton, 'Confirmer la visite'));
+    await tester.pumpAndSettle();
+    expect(find.byType(Dialog), findsNothing);
+    expect(depot.appels.last,
+        'rdv:m3:true:12 rue des Vinaigriers, 75010 Paris');
+  });
+
+  testWidgets(
+      'refuser une visite ne demande pas l\'adresse ; refus « adresse_requise » '
+      'du site : son message dans la fenêtre, puis la visite part',
+      (tester) async {
+    cadreTelephone(tester);
+    final depot = DepotSimule(fils: [_filAbl(adresse: '')]);
+    await tester.pumpWidget(_ecran(depot, fil: 'radar-17:ent-abl'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.widgetWithText(ClBouton, 'Refuser'));
+    await tester.pumpAndSettle();
+    expect(find.byType(Dialog), findsNothing);
+    expect(depot.appels.last, 'rdv:m3:false');
+
+    // L'app croit l'adresse connue (« 75010 Paris ») mais le site la réclame.
+    final depot2 = DepotSimule(fils: [_filAbl(adresse: '75010 Paris')])
+      ..adresseExigee = true;
+    await tester.pumpWidget(const SizedBox());
+    await tester.pumpWidget(_ecran(depot2, fil: 'radar-17:ent-abl'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.widgetWithText(ClBouton, 'Accepter'));
+    await tester.pumpAndSettle();
+    expect(depot2.appels, ['rdv-refusé:m3']);
+    expect(
+        find.text("Indiquez l'adresse exacte du chantier : elle est donnée à "
+            'cette entreprise seulement, pour la visite.'),
+        findsOneWidget);
+    await tester.enterText(
+        find.descendant(
+            of: find.byType(Dialog), matching: find.byType(TextField)),
+        '3 passage Brady, 75010 Paris');
+    await tester.tap(find.widgetWithText(ClBouton, 'Confirmer la visite'));
+    await tester.pumpAndSettle();
+    expect(depot2.appels.last, 'rdv:m3:true:3 passage Brady, 75010 Paris');
+    expect(find.byType(Dialog), findsNothing);
   });
 
   testWidgets('erreur d\'envoi : le message du site s\'affiche',

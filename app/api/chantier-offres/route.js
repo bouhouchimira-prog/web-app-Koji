@@ -9,6 +9,7 @@ import { sendExpertiseAlertEmail, sendNewOfferEmailToEntreprises } from "../../.
 import { fixObjectText, fixText } from "../../../lib/text";
 import { maxLength, validateFields } from "../../../lib/validators";
 import { MESSAGE_SUSPENDU, compteSuspendu } from "../../../lib/moderation";
+import { budgetDonne, lieuDePublication } from "../../../lib/adresse-demande";
 
 // V1 de Radar des Chantiers : cote particulier — creer/lister ses propres
 // offres. Stocke dans le blob koji_web_state (db.chantierOffres), pas
@@ -56,9 +57,12 @@ export async function POST(request) {
   if (!userId) return badRequest("Session expirée. Reconnectez-vous.", 401);
 
   const expertiseId = String(body.expertiseId || "");
-  const address = fixText(body.address || "");
   if (!expertiseId) return badRequest("Lancez d'abord une expertise avant de publier.");
-  if (!address.trim()) return badRequest("L'adresse du chantier est obligatoire.");
+  // Ville et code postal suffisent (maquette PRO-13.5) : l'adresse exacte
+  // est demandée quand le particulier confirme une visite.
+  const lieu = lieuDePublication(body);
+  if (lieu.erreur) return badRequest(lieu.erreur);
+  const address = fixText(lieu.address);
   const validationError = validateFields(body, {
     address: [(v) => maxLength(v, 200, "L'adresse du chantier")],
     description: [(v) => maxLength(v, 4000, "La description")],
@@ -123,8 +127,11 @@ export async function POST(request) {
     ouvrages,
     metier: fixText(body.metier || ""),
     address,
-    city: fixText(body.city || ""),
-    postalCode: fixText(body.postalCode || ""),
+    city: fixText(lieu.city),
+    postalCode: fixText(lieu.postalCode),
+    // Budget facultatif (maquette PRO-13.5) : tel que le client l'a donné,
+    // montré aux entreprises, sans effet sur aucun calcul.
+    budget: fixText(budgetDonne(body.budget)),
     lat: typeof body.lat === "number" && Number.isFinite(body.lat) ? body.lat : null,
     lon: typeof body.lon === "number" && Number.isFinite(body.lon) ? body.lon : null,
     priceRangeMin,

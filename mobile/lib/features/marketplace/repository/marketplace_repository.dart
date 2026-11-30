@@ -180,16 +180,20 @@ class MarketplaceRepository {
 
   /// POST /api/chantier-offres — publishes the offer for entreprises to see.
   /// [consentement] : la case « J'accepte les conditions… » du récapitulatif.
+  /// La ville et le code postal suffisent (maquette PRO-13.5) : [address]
+  /// reste vide, l'adresse exacte est demandée quand le particulier confirme
+  /// une visite (voir [respondRdv]). [budget] est facultatif, "" = aucun.
   Future<Map<String, dynamic>> publishOffer({
     required String expertiseId,
     required List<String> conseilsSelectionnes,
     required String description,
     required String metier,
-    required String address,
+    String address = '',
     String city = '',
     String postalCode = '',
     double? lat,
     double? lon,
+    String budget = '',
     List<String> photos = const [],
     String? conversationId,
     bool consentement = false,
@@ -206,6 +210,7 @@ class MarketplaceRepository {
       'postalCode': postalCode,
       'lat': lat,
       'lon': lon,
+      'budget': budget.trim(),
       if (conversationId != null) 'conversationId': conversationId,
     }) as Map<String, dynamic>;
     return data['offre'] as Map<String, dynamic>;
@@ -253,17 +258,23 @@ class MarketplaceRepository {
     return data['message'] as Map<String, dynamic>;
   }
 
+  /// Réponse à une proposition de visite. Demande publiée avec la ville
+  /// seule : [adresseExacte] est exigée pour accepter (sinon 400, code
+  /// « adresse_requise ») et n'est donnée qu'à cette entreprise.
   Future<Map<String, dynamic>> respondRdv(
     String offerId, {
     required String entrepriseUserId,
     required String respondsToId,
     required bool accepted,
+    String adresseExacte = '',
   }) async {
     final data = await _api.postJson('/api/marketplace/offres/$offerId/messages', {
       'entrepriseUserId': entrepriseUserId,
       'kind': 'rdv_response',
       'respondsToId': respondsToId,
       'rdvStatus': accepted ? 'accepted' : 'declined',
+      if (accepted && adresseExacte.trim().isNotEmpty)
+        'adresseExacte': adresseExacte.trim(),
     }) as Map<String, dynamic>;
     return data['message'] as Map<String, dynamic>;
   }

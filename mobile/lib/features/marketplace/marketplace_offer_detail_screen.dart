@@ -8,7 +8,10 @@ import 'package:koji/design/koji_icons.dart';
 import 'package:koji/design/koji_page.dart';
 import 'package:koji/design/koji_tokens.dart';
 import 'package:koji/design/koji_widgets.dart';
+import 'package:koji/features/marketplace/marketplace_address.dart'
+    show adresseExacteManquante;
 import 'package:koji/features/marketplace/marketplace_status.dart';
+import 'package:koji/features/marketplace/marketplace_visite_adresse.dart';
 import 'package:koji/features/marketplace/providers/marketplace_providers.dart';
 import 'package:koji/features/marketplace/repository/marketplace_repository.dart';
 import 'package:koji/features/moderation/moderation.dart';
@@ -182,20 +185,43 @@ class _OfferDetailBodyState extends ConsumerState<_OfferDetailBody> {
   Future<void> _respondRdv(String proposalId, bool accepted) async {
     final entrepriseUserId = _activeEntrepriseId;
     if (entrepriseUserId == null || _sending) return;
-    setState(() => _sending = true);
+    setState(() => _error = null);
+    final repo = ref.read(marketplaceRepositoryProvider);
+    // L'envoi ne commence qu'une fois la fenêtre de l'adresse fermée.
+    Future<void> envoyer(String adresse) async {
+      setState(() => _sending = true);
+      try {
+        await repo.respondRdv(
+          offerId,
+          entrepriseUserId: entrepriseUserId,
+          respondsToId: proposalId,
+          accepted: accepted,
+          adresseExacte: adresse,
+        );
+      } finally {
+        if (mounted) setState(() => _sending = false);
+      }
+    }
+
     try {
-      await ref.read(marketplaceRepositoryProvider).respondRdv(
-            offerId,
-            entrepriseUserId: entrepriseUserId,
-            respondsToId: proposalId,
-            accepted: accepted,
-          );
+      // Demande publiée avec la ville seule (maquette PRO-13.5) : l'adresse
+      // exacte est demandée au moment d'accepter la visite.
+      if (accepted) {
+        await confirmerVisite(
+          context,
+          adresseManquante: adresseExacteManquante(widget.offer),
+          envoyer: envoyer,
+        );
+      } else {
+        await envoyer('');
+      }
+      // L'adresse donnée à la visite remplace la ville dans l'en-tête.
+      if (accepted) ref.invalidate(marketplaceOfferDetailProvider(offerId));
       ref.invalidate(marketplaceOfferMessagesProvider(offerId));
     } catch (err) {
+      if (!mounted) return;
       setState(() => _error =
           err is KojiWebApiException ? err.message : "Erreur lors de l'envoi.");
-    } finally {
-      if (mounted) setState(() => _sending = false);
     }
   }
 

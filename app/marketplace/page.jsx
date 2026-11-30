@@ -180,6 +180,7 @@ export default function MarketplacePage() {
                     <td className="n">
                       <Link href={`/marketplace/${o.id}`} className="rd-row-link">{titreCourt(o.description)}</Link>
                       <div className="sm">{[o.metier || "Métier non précisé", publication(o.createdAt)].join(" · ")}</div>
+                      {o.budget ? <div className="sm">Budget du client : {o.budget}</div> : null}
                     </td>
                     <td className="r"><b>{prixCourt(o.prixRecommande)}</b>{prixPartiel(o.prixRecommande) ? <div className="sm">partiel</div> : null}</td>
                     <td>{[villeSeule(o.address), km(o.distanceKm)].filter(Boolean).join(" · ") || "—"}</td>
@@ -203,6 +204,7 @@ export default function MarketplacePage() {
                   <Statut offre={o} />
                 </div>
                 <div className="line">{[`Votre prix ${prixCourt(o.prixRecommande)}`, pluriel(o.jetons || 0, "jeton"), o.places ? `${o.places.prises} position${o.places.prises > 1 ? "s" : ""} sur ${o.places.max}` : ""].filter(Boolean).join(" · ")}</div>
+                {o.budget ? <div className="line">Budget du client : {o.budget}</div> : null}
               </Link>
             ))}
           </div>

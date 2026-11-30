@@ -134,6 +134,9 @@ class ProRadarFicheView extends StatelessWidget {
     final insuffisant = pos == null && solde < jetons;
     final complet = places['complet'] == true;
     final expire = offre['expiree'] == true || offre['retiree'] == true;
+    final budget = _s(offre['budget']).trim();
+    final rdvConfirme = offre['rdvConfirmed'] == true;
+    final adresseApresVisite = offre['adresseApresVisite'] == true;
     final chips = [
       if (_s(offre['metierCorrespond']).isNotEmpty) 'Vos métiers' else if (_s(offre['metier']).isNotEmpty) _s(offre['metier']),
       if (offre['dansZone'] == true) 'Dans votre zone',
@@ -202,6 +205,11 @@ class ProRadarFicheView extends StatelessWidget {
               const SizedBox(height: 8),
               Text('« ${_s(offre['description'])} »', style: da.text(13, color: da.grey, height: 1.45)),
             ],
+            // Budget facultatif donné par le client (maquette PRO-13.5).
+            if (budget.isNotEmpty) ...[
+              const SizedBox(height: 10),
+              Text('Budget du client : $budget', style: da.text(13.5, weight: FontWeight.w600)),
+            ],
             const SizedBox(height: 14),
             Container(
               decoration: BoxDecoration(color: da.card, border: Border.all(color: da.line)),
@@ -238,10 +246,18 @@ class ProRadarFicheView extends StatelessWidget {
               for (final p in (offre['aVerifier'] as List)) Padding(padding: const EdgeInsets.symmetric(vertical: 3), child: Text('· $p', style: da.text(13.5))),
             ],
             const SizedBox(height: 12),
+            // Demande publiée avec la ville seule (PRO-13.5) : le client donne
+            // son adresse exacte quand il confirme la visite.
+            if (adresseApresVisite) ...[
+              Text('Adresse exacte communiquée à la confirmation de la visite', style: da.text(12.5, weight: FontWeight.w600)),
+              const SizedBox(height: 4),
+            ],
             Text(
-              offre['rdvConfirmed'] == true
+              rdvConfirme
                   ? [_s(offre['clientName']), _s(offre['address']), _s(offre['clientPhone'])].where((x) => x.isNotEmpty).join(' · ')
-                  : "Adresse exacte, nom et téléphone du client visibles après la confirmation d'un rendez-vous.",
+                  : adresseApresVisite
+                      ? "Nom et téléphone du client visibles après la confirmation d'un rendez-vous."
+                      : "Adresse exacte, nom et téléphone du client visibles après la confirmation d'un rendez-vous.",
               style: da.text(12, color: da.grey),
             ),
           ]),

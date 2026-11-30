@@ -342,6 +342,7 @@ export default function MarketplaceOffreDetailPage() {
                 {offre.metierCorrespond ? <span className="rd-chip ok"><Check />Correspond à vos métiers : {offre.metierCorrespond.toLowerCase()}</span> : offre.metier ? <span className="rd-chip">{offre.metier}</span> : null}
                 {offre.dansZone ? <span className="rd-chip ok"><Check />Dans votre zone</span> : null}
                 {offre.delaiEstimeJours ? <span className="rd-chip">Durée estimée : {pluriel(offre.delaiEstimeJours, "jour", "jours")}</span> : null}
+                {offre.budget ? <span className="rd-chip">Budget du client : {offre.budget}</span> : null}
               </div>
               <div className="rd-msg">« {offre.description} »</div>
               <div className="rd-sec">
@@ -360,7 +361,13 @@ export default function MarketplaceOffreDetailPage() {
               ) : null}
               <div className="rd-facts">
                 <div><span>Métier</span><b>{offre.metier || "Non précisé"}</b></div>
-                <div><span>Secteur</span><b>{offre.rdvConfirmed ? offre.address : ville || "—"}</b></div>
+                {/* Maquette PRO-13.5 : demande publiée avec la ville seule,
+                    l'adresse exacte arrive quand le client confirme la visite. */}
+                <div>
+                  <span>Secteur</span>
+                  <b>{(offre.adresseApresVisite ?? !offre.rdvConfirmed) ? ville || "—" : offre.address}</b>
+                  {offre.adresseApresVisite ? <small className="sm2">Adresse exacte communiquée à la confirmation de la visite</small> : null}
+                </div>
                 <div><span>Photos</span><b>{offre.photosCount || 0}</b></div>
                 <div><span>Publié le</span><b>{shortDate(offre.publieLe || offre.createdAt)}</b></div>
               </div>

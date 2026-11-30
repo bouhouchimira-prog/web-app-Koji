@@ -1309,6 +1309,12 @@ class _ProHomeState extends ConsumerState<ProHome> {
               if (prise) kv('Suivi', _libelleSuivi(offre.suivi)),
             ],
           ),
+          // Budget facultatif donné par le client (maquette PRO-13.5).
+          if (offre.budget.isNotEmpty) ...[
+            const SizedBox(height: 6),
+            Text('Budget du client : ${offre.budget}',
+                style: da.text(12, weight: FontWeight.w600)),
+          ],
           if (notePrix(offre).isNotEmpty) ...[
             const SizedBox(height: 6),
             Text(notePrix(offre), style: da.text(12, color: da.grey)),

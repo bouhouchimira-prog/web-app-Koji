@@ -5,6 +5,8 @@ import { Suspense, useCallback, useEffect, useMemo, useRef, useState } from "rea
 import { useSearchParams } from "next/navigation";
 import { ClientTopbar, CHARTE_CLIENT } from "../../../components/ClientTopbar";
 import { cleFil, heureBulle, heureFil } from "../../../lib/notifications-client";
+import { MESSAGE_ADRESSE_VISITE } from "../../../lib/adresse-demande";
+import { AdresseVisiteChamp } from "../../../components/AdresseVisiteChamp";
 import "../cli03.css";
 import "../cli-complements.css";
 
@@ -43,7 +45,7 @@ function useOrdinateur() {
   return ordinateur;
 }
 
-function Bulle({ m, reponduA, onRdv, envoi }) {
+function Bulle({ m, reponduA, onRdv, envoi, adresse }) {
   const sortant = m.senderType === "particulier";
   const proposition = m.kind === "rdv_proposal" && !sortant;
   const [original, setOriginal] = useState(false);
@@ -54,10 +56,15 @@ function Bulle({ m, reponduA, onRdv, envoi }) {
       {m.message}
       {tr && original ? <span className="kcx-orig" dir={tr.sens === "rtl" ? "rtl" : "auto"}>Original : {tr.original}</span> : null}
       {proposition && !reponduA.has(m.id) ? (
-        <span className="kc3-bact">
-          <button type="button" className="kc-btn sm" onClick={() => onRdv(m.id, "accepted")} disabled={envoi}>Accepter</button>
-          <button type="button" className="kc-sec" onClick={() => onRdv(m.id, "declined")} disabled={envoi}>Refuser</button>
-        </span>
+        <>
+          {adresse.demander ? (
+            <AdresseVisiteChamp id={`kc-adr-${m.id}`} value={adresse.valeur} onChange={adresse.onChange} erreur={adresse.erreur} disabled={envoi} />
+          ) : null}
+          <span className="kc3-bact">
+            <button type="button" className="kc-btn sm" onClick={() => onRdv(m.id, "accepted")} disabled={envoi}>{adresse.demander ? "Confirmer la visite" : "Accepter"}</button>
+            <button type="button" className="kc-sec" onClick={() => onRdv(m.id, "declined")} disabled={envoi}>Refuser</button>
+          </span>
+        </>
       ) : null}
       <small>
         {heureBulle(m.createdAt)}
@@ -78,6 +85,10 @@ function Messages() {
   const [erreur, setErreur] = useState("");
   const [rdvOuvert, setRdvOuvert] = useState(false);
   const [rdvDate, setRdvDate] = useState("");
+  // Adresse exacte demandée en acceptant une visite (maquette PRO-13.5).
+  const [adresseExacte, setAdresseExacte] = useState("");
+  const [adresseErreur, setAdresseErreur] = useState("");
+  const [adresseForcee, setAdresseForcee] = useState(false);
   const chatOrdi = useRef(null);
 
   const charger = useCallback(() => {
@@ -100,7 +111,12 @@ function Messages() {
   const active = choisie || (ordinateur ? conversations[0] || null : null);
   const cleActive = active ? cle(active) : "";
 
-  useEffect(() => { setErreur(""); setRdvOuvert(false); setTexte(""); }, [cleActive]);
+  useEffect(() => {
+    setErreur(""); setRdvOuvert(false); setTexte("");
+    setAdresseExacte(""); setAdresseErreur(""); setAdresseForcee(false);
+  }, [cleActive]);
+  // Demande publiée avec la ville seule : pas encore d'adresse exacte.
+  const demanderAdresse = Boolean(active) && (adresseForcee || !String(active.offre?.address || "").trim());
 
   // Fil ouvert : ses notifications « message » passent en lues.
   useEffect(() => {
@@ -137,11 +153,22 @@ function Messages() {
         body: JSON.stringify({ entrepriseUserId: active.entrepriseUserId, ...corps })
       });
       const data = await r.json().catch(() => ({}));
-      if (!r.ok) throw new Error(data.error || "Le message n'est pas parti.");
-      setConversations((prev) => prev.map((c) => (cle(c) === cleActive ? { ...c, messages: [...c.messages, data.message] } : c)));
+      if (!r.ok) throw Object.assign(new Error(data.error || "Le message n'est pas parti."), { code: data.code });
+      setConversations((prev) => prev.map((c) => {
+        if (cle(c) === cleActive) c = { ...c, messages: [...c.messages, data.message] };
+        // Adresse exacte donnée en confirmant la visite : elle vaut pour
+        // tous les fils de la même demande.
+        if (corps.adresseExacte && c.offerId === active.offerId) c = { ...c, offre: { ...c.offre, address: corps.adresseExacte } };
+        return c;
+      }));
       return true;
     } catch (e) {
-      setErreur(e.message || "Le message n'est pas parti.");
+      if (e.code === "adresse_requise") {
+        setAdresseForcee(true);
+        setAdresseErreur(e.message || MESSAGE_ADRESSE_VISITE);
+      } else {
+        setErreur(e.message || "Le message n'est pas parti.");
+      }
       return false;
     } finally {
       setEnvoi(false);
@@ -153,7 +180,16 @@ function Messages() {
     if (!texte.trim()) return;
     if (await poster({ message: texte.trim() })) setTexte("");
   }
-  const repondreRdv = (respondsToId, rdvStatus) => poster({ kind: "rdv_response", respondsToId, rdvStatus });
+  // Visite acceptée sur une demande publiée avec la ville seule (maquette
+  // PRO-13.5) : l'adresse exacte part avec la confirmation.
+  async function repondreRdv(respondsToId, rdvStatus) {
+    const avecAdresse = rdvStatus === "accepted" && demanderAdresse;
+    const exacte = adresseExacte.replace(/\s+/g, " ").trim();
+    if (avecAdresse && exacte.length < 6) { setAdresseErreur(MESSAGE_ADRESSE_VISITE); return; }
+    setAdresseErreur("");
+    const fait = await poster({ kind: "rdv_response", respondsToId, rdvStatus, ...(avecAdresse ? { adresseExacte: exacte } : {}) });
+    if (fait && avecAdresse) { setAdresseForcee(false); setAdresseExacte(""); }
+  }
   async function proposerRdv(event) {
     event.preventDefault();
     if (!rdvDate) return;
@@ -214,7 +250,13 @@ function Messages() {
     </form>
   );
 
-  const fils = (active?.messages || []).map((m) => <Bulle key={m.id} m={m} reponduA={reponduA} onRdv={repondreRdv} envoi={envoi} />);
+  const adresse = {
+    demander: demanderAdresse,
+    valeur: adresseExacte,
+    onChange: (v) => { setAdresseExacte(v); setAdresseErreur(""); },
+    erreur: adresseErreur
+  };
+  const fils = (active?.messages || []).map((m) => <Bulle key={m.id} m={m} reponduA={reponduA} onRdv={repondreRdv} envoi={envoi} adresse={adresse} />);
   const vide = "Aucun message pour l'instant. Les entreprises qui répondent à vos demandes vous écrivent ici.";
 
   return (

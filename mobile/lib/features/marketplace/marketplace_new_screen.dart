@@ -7,6 +7,7 @@ import 'package:go_router/go_router.dart';
 import 'package:image_picker/image_picker.dart';
 
 import 'package:koji/app/koji_web_api_client.dart';
+import 'package:koji/apps/client/client_chantier_widgets.dart' show ClNote;
 import 'package:koji/design/koji_client_charte.dart';
 import 'package:koji/design/koji_icons.dart';
 import 'package:koji/design/koji_tokens.dart';
@@ -52,7 +53,8 @@ class _MarketplaceNewScreenState extends ConsumerState<MarketplaceNewScreen> {
   _Phase _phase = _Phase.hero;
   _Mode _mode = _Mode.ia;
   final _manualDescriptionController = TextEditingController();
-  final _manualAddressController = TextEditingController();
+  final _manualVilleController = TextEditingController();
+  final _manualBudgetController = TextEditingController();
   late String _conversationId;
   String? _draftId;
   final List<_Turn> _turns = [];
@@ -67,7 +69,11 @@ class _MarketplaceNewScreenState extends ConsumerState<MarketplaceNewScreen> {
   // Recap (set once the assistant calls terminer_collecte).
   Map<String, dynamic> _draftAnswers = {};
   String _metier = '';
+  // « Ville du chantier » (maquette PRO-13.5) : ville et code postal
+  // seulement, l'adresse exacte vient à la confirmation d'une visite.
   final _addressController = TextEditingController();
+  // Budget facultatif, tel que le particulier le donne (jamais un prix Koji).
+  final _budgetController = TextEditingController();
   bool _geocoding = false;
   MarketplaceAddress? _address;
   // Case « J'accepte les conditions… » : jamais cochée d'avance.
@@ -109,10 +115,12 @@ class _MarketplaceNewScreenState extends ConsumerState<MarketplaceNewScreen> {
   void dispose() {
     _sub?.cancel();
     _addressController.dispose();
+    _budgetController.dispose();
     _draftController.dispose();
     _scrollController.dispose();
     _manualDescriptionController.dispose();
-    _manualAddressController.dispose();
+    _manualVilleController.dispose();
+    _manualBudgetController.dispose();
     super.dispose();
   }
 
@@ -141,25 +149,26 @@ class _MarketplaceNewScreenState extends ConsumerState<MarketplaceNewScreen> {
   }
 
   // "Saisie libre" — no AI conversation: the particulier fills the project
-  // description and address directly, then reuses the exact same recap/
-  // expertise/publish flow as the "Offre IA" tab (gabarit web : mode
-  // "manuel" de app/client/radar/new/page.jsx, launchExpertise()).
+  // description, the city and an optional budget directly, then reuses the
+  // exact same recap/expertise/publish flow as the "Offre IA" tab (gabarit
+  // web : mode "manuel" de app/client/radar/new/page.jsx, launchExpertise()).
   void _startManual() {
     final description = _manualDescriptionController.text.trim();
-    final address = _manualAddressController.text.trim();
+    final ville = _manualVilleController.text.trim();
     if (description.isEmpty) {
       setState(() => _error = 'Décrivez les travaux à réaliser.');
       return;
     }
-    if (address.isEmpty) {
-      setState(() => _error = "L'adresse du chantier est obligatoire.");
+    if (ville.isEmpty) {
+      setState(() => _error = messageLieuChantier);
       return;
     }
     setState(() {
       _error = null;
       _draftAnswers = {'intro': description};
       _metier = "Tout corps d'état";
-      _addressController.text = address;
+      _addressController.text = ville;
+      _budgetController.text = budgetDonne(_manualBudgetController.text);
       _phase = _Phase.recap;
     });
   }
@@ -317,7 +326,9 @@ class _MarketplaceNewScreenState extends ConsumerState<MarketplaceNewScreen> {
       setState(() {
         _draftAnswers = data;
         _metier = (data['metier'] as String?) ?? "Tout corps d'état";
+        // L'assistant ne recueille que la ville et le code postal.
         _addressController.text = (data['adresse'] as String?) ?? '';
+        _budgetController.text = budgetDonne(data['budget']);
         _phase = _Phase.recap;
       });
     } catch (err) {
@@ -335,9 +346,21 @@ class _MarketplaceNewScreenState extends ConsumerState<MarketplaceNewScreen> {
       _geocoding = true;
       _error = null;
     });
-    final geocoded = await geocodeFrenchAddress(_addressController.text);
+    final geocoded =
+        await ref.read(villeChantierGeocodeurProvider)(_addressController.text);
     if (!mounted) return;
-    setState(() => _address = geocoded);
+    if (!geocoded.lieuValide) {
+      setState(() {
+        _geocoding = false;
+        _error = messageLieuChantier;
+      });
+      return;
+    }
+    setState(() {
+      _address = geocoded;
+      // Le particulier relit la commune retenue (« 69003 Lyon 3e… »).
+      _addressController.text = geocoded.villeAffichee;
+    });
     // Le bouton tourne jusqu'à la fin de l'expertise, pas seulement pendant
     // la recherche de l'adresse : pas de second envoi par impatience.
     await _launchExpertise();
@@ -369,8 +392,8 @@ class _MarketplaceNewScreenState extends ConsumerState<MarketplaceNewScreen> {
   }
 
   Future<void> _publish() async {
-    if (_expertise == null || (_address?.address.trim().isEmpty ?? true)) {
-      setState(() => _error = "L'adresse du chantier est obligatoire.");
+    if (_expertise == null || !(_address?.lieuValide ?? false)) {
+      setState(() => _error = messageLieuChantier);
       return;
     }
     setState(() {
@@ -384,11 +407,14 @@ class _MarketplaceNewScreenState extends ConsumerState<MarketplaceNewScreen> {
             conseilsSelectionnes: _selectedConseils.toList(),
             description: (_expertise!['description'] as String?) ?? '',
             metier: (_expertise!['metier'] as String?) ?? '',
-            address: _address!.address,
+            // Ville et code postal seulement : l'adresse exacte est demandée
+            // quand le particulier confirme une visite.
+            address: '',
             city: _address!.city,
             postalCode: _address!.postalCode,
             lat: _address!.lat,
             lon: _address!.lon,
+            budget: budgetDonne(_budgetController.text),
             photos: photos,
             conversationId: _conversationId,
             consentement: _consentement,
@@ -547,11 +573,8 @@ class _MarketplaceNewScreenState extends ConsumerState<MarketplaceNewScreen> {
                     maxLines: 4,
                   ),
                   const SizedBox(height: 12),
-                  ClChamp(
-                    label: 'Adresse du chantier',
-                    controller: _manualAddressController,
-                    hint: '12 rue de la Paix, Paris',
-                  ),
+                  ..._champsLieuBudget(_manualVilleController,
+                      _manualBudgetController),
                   const SizedBox(height: 14),
                   ClBouton('Continuer', onPressed: _startManual),
                 ],
@@ -689,7 +712,33 @@ class _MarketplaceNewScreenState extends ConsumerState<MarketplaceNewScreen> {
     }
   }
 
-  /// Récapitulatif : ce que l'assistant a retenu et l'adresse, avant
+  /// « Ville du chantier » et « Budget (facultatif) » (maquette PRO-13.5),
+  /// dans le formulaire « Je remplis moi-même » comme au récapitulatif.
+  List<Widget> _champsLieuBudget(
+    TextEditingController ville,
+    TextEditingController budget, {
+    ValueChanged<String>? onVilleChanged,
+  }) =>
+      [
+        ClChamp(
+          label: 'Ville du chantier',
+          controller: ville,
+          hint: 'ex. 69003 Lyon',
+          textInputAction: TextInputAction.next,
+          onChanged: onVilleChanged,
+        ),
+        const ClNote("L'adresse exacte n'est demandée qu'au moment où vous "
+            'confirmez une visite avec une entreprise.'),
+        const SizedBox(height: 12),
+        ClChamp(
+          label: 'Budget (facultatif)',
+          controller: budget,
+          hint: 'ex. 5 000 à 10 000 €',
+          textInputAction: TextInputAction.done,
+        ),
+      ];
+
+  /// Récapitulatif : ce que l'assistant a retenu et la ville, avant
   /// l'analyse. L'accord et la publication viennent à l'écran suivant
   /// (« Votre projet est prêt »), comme sur le site. Aucun prix ici.
   Widget _buildRecap(BuildContext context) {
@@ -741,11 +790,11 @@ class _MarketplaceNewScreenState extends ConsumerState<MarketplaceNewScreen> {
                         style: ClCharte.texte(14, hauteur: 1.4),
                       ),
                     ),
-                  ClChamp(
-                    label: 'Adresse du chantier',
-                    controller: _addressController,
-                    hint: '12 rue de la Paix, Paris',
-                    onChanged: (_) => setState(() {}),
+                  Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: _champsLieuBudget(
+                        _addressController, _budgetController,
+                        onVilleChanged: (_) => setState(() {})),
                   ),
                   if (_error != null) ClInfo(_error!),
                   ClBouton(

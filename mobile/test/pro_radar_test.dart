@@ -5,6 +5,7 @@ import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:intl/date_symbol_data_local.dart';
 
+import 'package:koji/apps/entreprise/pro_home/pro_home_data.dart' show RadarOffre;
 import 'package:koji/apps/entreprise/radar/pro_radar_screens.dart';
 
 // Radar côté téléphone (maquette PRO-04) : fiche, me positionner, mes
@@ -94,6 +95,34 @@ void main() {
         ));
     expect(find.text('Proposition envoyée'), findsOneWidget);
     expect(find.text('3 jetons réservés · rendus le 21 nov. sans réponse'), findsOneWidget);
+  });
+
+  testWidgets('fiche : budget du client et adresse exacte à la confirmation de la visite (PRO-13.5)', (tester) async {
+    await _ecran(
+        tester,
+        ProRadarFicheView(
+          offre: {..._offre(), 'budget': '5 000 à 10 000 €', 'adresseApresVisite': true},
+          onPositionner: () {},
+          onMesPositions: () {},
+        ));
+    expect(find.text('Budget du client : 5 000 à 10 000 €'), findsOneWidget);
+    expect(find.text('Adresse exacte communiquée à la confirmation de la visite'), findsOneWidget);
+    expect(find.text("Nom et téléphone du client visibles après la confirmation d'un rendez-vous."), findsOneWidget);
+
+    // Sans budget ni ville seule : rien de plus qu'avant.
+    await _ecran(tester, ProRadarFicheView(offre: {..._offre(), 'budget': ''}, onPositionner: () {}, onMesPositions: () {}));
+    expect(find.textContaining('Budget du client'), findsNothing);
+    expect(find.textContaining('communiquée à la confirmation'), findsNothing);
+    expect(find.text("Adresse exacte, nom et téléphone du client visibles après la confirmation d'un rendez-vous."), findsOneWidget);
+  });
+
+  test('offre du Radar : budget et adresse après la visite lus dans la liste', () {
+    const offre = RadarOffre(data: {'id': 'r1', 'budget': ' 5 000 à 10 000 € ', 'adresseApresVisite': true});
+    expect(offre.budget, '5 000 à 10 000 €');
+    expect(offre.adresseApresVisite, isTrue);
+    const ancienne = RadarOffre(data: {'id': 'r2'});
+    expect(ancienne.budget, '');
+    expect(ancienne.adresseApresVisite, isFalse);
   });
 
   testWidgets('me positionner : message, créneaux, devis estimatif, jetons réservés', (tester) async {

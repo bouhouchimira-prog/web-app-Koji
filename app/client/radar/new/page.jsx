@@ -7,6 +7,7 @@ import { ClientTopbar, CHARTE_CLIENT } from "../../../../components/ClientTopbar
 import { RadarAddressAutocomplete } from "../../../../components/RadarAddressAutocomplete";
 import { normesFor } from "../../../../lib/renovation-question-bank";
 import ChoiceList from "../../../../components/ChoiceList";
+import { MESSAGE_LIEU, budgetDonne } from "../../../../lib/adresse-demande";
 import "../../cli02.css";
 import "../../cli03.css";
 import "../../cli-complements.css";
@@ -27,8 +28,14 @@ import "../radar-client.css";
 // celles que les anciens ecrans posaient — puis enchaine DIRECTEMENT sur le
 // recapitulatif existant, inchange, une fois terminer_collecte appelee.
 // Toujours /api/expertise-koji pour la fourchette de prix, /api/chantier-
-// offres pour la publication — jamais de budget demande au client, jamais de
-// devis interne montre, jamais d'estimation avant que le client ne la demande.
+// offres pour la publication — jamais de devis interne montre, jamais
+// d'estimation avant que le client ne la demande.
+//
+// Maquette PRO-13.5 (30 nov.) : à la publication, seules la ville et le code
+// postal sont demandés (lib/adresse-demande.js) ; l'adresse exacte l'est
+// quand le particulier confirme une visite (Messages, fiche de la demande).
+// Le budget est une question facultative, gardée telle quelle, sans effet
+// sur aucun calcul ; aucun prix Koji n'est jamais affiché ici.
 
 function SparkleIcon() {
   return (
@@ -55,13 +62,67 @@ function UploadIcon() {
 }
 // Champ modifiable du récapitulatif (kc-fld) : une ligne, ou un texte sur
 // plusieurs lignes quand `rows` est donné.
-function Champ({ id, label, value, onChange, rows }) {
+function Champ({ id, label, value, onChange, rows, placeholder }) {
   return (
     <div className="kc-fld">
       <label htmlFor={id}>{label}</label>
       {rows
-        ? <textarea id={id} rows={rows} value={value || ""} onChange={(e) => onChange(e.target.value)} />
-        : <input id={id} type="text" value={value || ""} onChange={(e) => onChange(e.target.value)} />}
+        ? <textarea id={id} rows={rows} value={value || ""} onChange={(e) => onChange(e.target.value)} placeholder={placeholder} />
+        : <input id={id} type="text" value={value || ""} onChange={(e) => onChange(e.target.value)} placeholder={placeholder} />}
+    </div>
+  );
+}
+
+// Lieu du chantier à la publication (maquette PRO-13.5) : ville et code
+// postal seulement.
+const CODE_POSTAL = /^\d{5}$/;
+const LIEU_VIDE = { address: "", city: "", postalCode: "", lat: null, lon: null };
+const lieuValide = (lieu) => Boolean(String(lieu?.city || "").trim()) && CODE_POSTAL.test(String(lieu?.postalCode || "").trim());
+const texteLieu = (lieu) => [lieu?.postalCode, lieu?.city].filter(Boolean).join(" ");
+
+// « 69003 Lyon », « Lyon 69003 », « 12 rue X, 69003 Lyon » → { city,
+// postalCode } ; null si le texte ne contient pas les deux (au mieux).
+function lieuDepuisTexte(texte) {
+  const t = String(texte || "").replace(/\s+/g, " ").trim();
+  const avant = /\b(\d{5})\s+(\p{L}[\p{L}'’ -]*)/u.exec(t);
+  if (avant) return { postalCode: avant[1], city: avant[2].trim().replace(/[ -]+$/, "") };
+  const apres = /(\p{L}[\p{L}'’ -]*?)[\s,]*\(?(\d{5})\)?(?!\d)/u.exec(t);
+  if (apres) return { postalCode: apres[2], city: apres[1].trim().replace(/[ -]+$/, "") };
+  return null;
+}
+
+// Coordonnées de la commune (BAN), pour le matching géographique des
+// entreprises ; le lieu reste valable sans elles.
+async function completerCoordonnees(lieu) {
+  if (lieu.lat != null && lieu.lon != null) return lieu;
+  try {
+    const q = encodeURIComponent(texteLieu(lieu));
+    const response = await fetch(`https://api-adresse.data.gouv.fr/search/?q=${q}&type=municipality&postcode=${encodeURIComponent(lieu.postalCode)}&limit=1`);
+    const data = await response.json();
+    const feature = data.features?.[0];
+    if (!feature) return lieu;
+    const [lon, lat] = feature.geometry.coordinates;
+    return { ...lieu, lat, lon };
+  } catch {
+    return lieu;
+  }
+}
+
+// « Ville du chantier » : suggestions de communes (RadarAddressAutocomplete,
+// variante ville) ; une fois choisie, la ville s'affiche avec « Modifier ».
+function VilleChantier({ id, lieu, saisie, onSaisie, onChoix, onManuel, onModifier, autoFocus }) {
+  return (
+    <div className="kc-fld">
+      <label htmlFor={id}>Ville du chantier</label>
+      {lieuValide(lieu) ? (
+        <div className="kcr-ville">
+          <input id={id} type="text" readOnly value={texteLieu(lieu)} />
+          <button type="button" className="kc3-lien" onClick={onModifier}>Modifier</button>
+        </div>
+      ) : (
+        <RadarAddressAutocomplete variante="ville" id={id} autoFocus={autoFocus} value={saisie} onChange={onSaisie} onSelect={onChoix} onManualSubmit={onManuel} />
+      )}
+      <small className="kc-s">L'adresse exacte n'est demandée qu'au moment où vous confirmez une visite avec une entreprise.</small>
     </div>
   );
 }
@@ -176,8 +237,12 @@ export default function NewRadarOffrePage() {
   }, [attachMenuOpen]);
   const [description, setDescription] = useState("");
   const [surface, setSurface] = useState("");
-  const [address, setAddress] = useState({ address: "", city: "", postalCode: "", lat: null, lon: null });
+  // Lieu du chantier : ville et code postal (address reste vide, l'adresse
+  // exacte est donnée à la confirmation d'une visite).
+  const [address, setAddress] = useState(LIEU_VIDE);
   const [addressDraft, setAddressDraft] = useState("");
+  // Budget facultatif, texte libre tel que donné (jamais un prix Koji).
+  const [budget, setBudget] = useState("");
   const [expertise, setExpertise] = useState(null);
   const [selectedConseils, setSelectedConseils] = useState(new Set());
   const [error, setError] = useState("");
@@ -329,6 +394,13 @@ export default function NewRadarOffrePage() {
     setMode("ia");
     setExpertiseAnswers({ ...data, _needsRoomBreakdown: Array.isArray(data.rooms) && data.rooms.length > 0, _freeformSummary: true });
     if (Array.isArray(data.photos)) setPhotos(data.photos);
+    // Ville et budget donnés à l'assistant : « 69003 Lyon » ou « Lyon
+    // 69003 » remplit la ville ; sinon le texte reste dans le champ, avec
+    // ses suggestions, pour que le client choisisse.
+    const lieu = lieuDepuisTexte(data.adresse);
+    if (lieu) { setAddress({ ...LIEU_VIDE, ...lieu }); setAddressDraft(""); }
+    else { setAddress(LIEU_VIDE); setAddressDraft(String(data.adresse || "").trim()); }
+    setBudget(budgetDonne(data.budget));
     setPhase("recap");
   }
 
@@ -461,50 +533,51 @@ export default function NewRadarOffrePage() {
     answerText(draft);
   }
 
-  function selectAddress(feature) {
+  // Commune choisie dans les suggestions (BAN, type=municipality) : ville,
+  // code postal et coordonnées, jamais de rue.
+  function selectVille(feature) {
     const [lon, lat] = feature.geometry.coordinates;
-    const label = feature.properties.label;
     setAddress({
-      address: label,
-      city: feature.properties.city || "",
+      address: "",
+      city: feature.properties.city || feature.properties.name || "",
       postalCode: feature.properties.postcode || "",
       lat, lon
     });
     setAddressDraft("");
+    setError("");
   }
 
-  function submitManualAddress(text) {
-    setAddress({ address: text, city: "", postalCode: "", lat: null, lon: null });
+  // Validée sans choisir de suggestion : acceptée si le texte contient la
+  // ville et le code postal (« 69003 Lyon »), sinon le client est invité à
+  // les donner.
+  function submitVilleManuelle(text) {
+    const lieu = lieuDepuisTexte(text);
+    if (!lieu) { setError(MESSAGE_LIEU); return; }
+    setAddress({ ...LIEU_VIDE, ...lieu });
     setAddressDraft("");
+    setError("");
   }
 
-  // Geocode une adresse en texte libre (BAN, meme API que
-  // RadarAddressAutocomplete) — le nouveau moteur de chat n'ayant plus de
-  // garde-fou cote serveur dedie a l'adresse, c'est ici qu'on retrouve
-  // ville/code postal/latitude-longitude, necessaires au matching
-  // geographique des entreprises (/api/chantier-offres). Meme repli que la
-  // saisie manuelle si rien ne correspond : l'adresse texte seule suffit a
-  // continuer, juste sans coordonnees precises.
-  async function geocodeAddressText(text) {
-    const query = text.trim();
-    const fallback = { address: text, city: "", postalCode: "", lat: null, lon: null };
-    if (!query) return fallback;
-    try {
-      const response = await fetch(`https://api-adresse.data.gouv.fr/search/?q=${encodeURIComponent(query)}&limit=1`);
-      const data = await response.json();
-      const feature = data.features?.[0];
-      if (!feature) return fallback;
-      const [lon, lat] = feature.geometry.coordinates;
-      return {
-        address: feature.properties.label,
-        city: feature.properties.city || "",
-        postalCode: feature.properties.postcode || "",
-        lat, lon
-      };
-    } catch {
-      return fallback;
-    }
+  function modifierVille() {
+    setAddressDraft(address.city || "");
+    setAddress(LIEU_VIDE);
   }
+
+  const villeChantier = (id, autoFocus) => (
+    <VilleChantier
+      id={id}
+      lieu={address}
+      saisie={addressDraft}
+      onSaisie={setAddressDraft}
+      onChoix={selectVille}
+      onManuel={submitVilleManuelle}
+      onModifier={modifierVille}
+      autoFocus={autoFocus}
+    />
+  );
+  const champBudget = (id) => (
+    <Champ id={id} label="Budget (facultatif)" value={budget} onChange={setBudget} placeholder="ex. 5 000 à 10 000 €" />
+  );
 
   // Edition directement sur l'ecran recapitulatif (30 sept, demande d'Amira :
   // "modifier quelque chose" ne doit plus quitter cette page) — met a jour
@@ -549,28 +622,30 @@ export default function NewRadarOffrePage() {
     });
   }
 
-  // Valide le recapitulatif : geocode l'adresse texte (ville/code postal/
-  // lat/lon necessaires au matching geographique des entreprises, voir
-  // geocodeAddressText) puis lance l'expertise — passe l'objet directement a
+  // Valide le recapitulatif : ville et code postal obligatoires, coordonnées
+  // de la commune (matching geographique des entreprises, voir
+  // completerCoordonnees) puis lance l'expertise — passe l'objet directement a
   // launchExpertise plutot que de compter sur expertiseAnswers (setState
   // est asynchrone, la valeur en state ne serait pas encore a jour).
   async function confirmRecap() {
+    if (!lieuValide(address)) { setError(MESSAGE_LIEU); return; }
+    const lieu = await completerCoordonnees(address);
+    setAddress(lieu);
     const normes = normesFor(metier);
-    const enriched = { ...expertiseAnswers, metier, normes };
+    const enriched = { ...expertiseAnswers, metier, normes, adresse: texteLieu(lieu) };
     setExpertiseAnswers(enriched);
-    const geocoded = await geocodeAddressText(enriched.adresse || "");
-    setAddress(geocoded);
     launchExpertise(enriched);
   }
 
   async function launchExpertise(overrideAnswers) {
-    const answers = mode === "ia"
-      ? (overrideAnswers || expertiseAnswers)
-      : { intro: description.trim(), adresse: address.address, cotes: surface.trim() };
     if (mode === "manuel") {
       if (!description.trim()) { setError("Décrivez les travaux à réaliser."); return; }
-      if (!address.address.trim()) { setError("L'adresse du chantier est obligatoire."); return; }
+      if (!lieuValide(address)) { setError(MESSAGE_LIEU); return; }
     }
+    const answers = mode === "ia"
+      ? (overrideAnswers || expertiseAnswers)
+      : { intro: description.trim(), adresse: texteLieu(address), cotes: surface.trim() };
+    if (mode === "manuel") setAddress(await completerCoordonnees(address));
     setPhase("loading");
     setError("");
     try {
@@ -600,7 +675,7 @@ export default function NewRadarOffrePage() {
   }
 
   async function publish() {
-    if (!address.address.trim()) { setError("L'adresse du chantier est obligatoire."); return; }
+    if (!lieuValide(address)) { setError(MESSAGE_LIEU); return; }
     if (!accepte) { setError("Cochez la case d'accord pour publier votre projet."); return; }
     setPublishing(true);
     setError("");
@@ -614,11 +689,14 @@ export default function NewRadarOffrePage() {
           photos,
           description: expertise.description,
           metier: expertise.metier,
-          address: address.address,
-          city: address.city,
-          postalCode: address.postalCode,
+          // Ville et code postal seulement : l'adresse exacte est demandée
+          // à la confirmation d'une visite (maquette PRO-13.5).
+          address: "",
+          city: address.city.trim(),
+          postalCode: address.postalCode.trim(),
           lat: address.lat,
           lon: address.lon,
+          budget: budget.trim(),
           conversationId,
           consentement: true
         })
@@ -834,7 +912,8 @@ export default function NewRadarOffrePage() {
                 </ul>
               </div>
             ) : null}
-            <Champ id="kcr-adresse" label="Adresse" value={expertiseAnswers.adresse} onChange={(v) => setAnswerField("adresse", v)} />
+            {villeChantier("kcr-ville", false)}
+            {champBudget("kcr-budget")}
             <Champ id="kcr-cotes" label="Surface" value={expertiseAnswers.cotes} onChange={(v) => setAnswerField("cotes", v)} />
             <Champ id="kcr-disposition" label="Disposition" value={expertiseAnswers.disposition} onChange={(v) => setAnswerField("disposition", v)} />
             <Champ id="kcr-etage" label="Étage" value={expertiseAnswers.etage} onChange={(v) => setAnswerField("etage", v)} />
@@ -944,19 +1023,14 @@ export default function NewRadarOffrePage() {
             />
           </div>
 
-          <div className="kc-fld">
-            <label htmlFor={address.address ? "kcr-adresse-libre" : undefined}>Adresse du chantier</label>
-            {!address.address ? (
-              <RadarAddressAutocomplete value={addressDraft} onChange={setAddressDraft} onSelect={selectAddress} onManualSubmit={submitManualAddress} />
-            ) : (
-              <input id="kcr-adresse-libre" type="text" value={address.address} onChange={(e) => setAddress((c) => ({ ...c, address: e.target.value }))} />
-            )}
-          </div>
+          {villeChantier("kcr-ville-libre", false)}
 
           <div className="kc-fld">
             <label htmlFor="kcr-surface">Surface approximative (facultatif)</label>
             <input id="kcr-surface" type="text" value={surface} onChange={(e) => setSurface(e.target.value)} placeholder="Ex : environ 5 m²" />
           </div>
+
+          {champBudget("kcr-budget-libre")}
 
           {error ? <p className="kc-alerte" role="alert">{error}</p> : null}
 
@@ -1003,17 +1077,8 @@ export default function NewRadarOffrePage() {
             </>
           ) : null}
 
-          {!address.address ? (
-            <div className="kc-fld">
-              <label>Adresse du chantier</label>
-              <RadarAddressAutocomplete value={addressDraft} onChange={setAddressDraft} onSelect={selectAddress} onManualSubmit={submitManualAddress} />
-            </div>
-          ) : (
-            <div className="kc-fld">
-              <label htmlFor="kc-adresse">Adresse du chantier</label>
-              <input id="kc-adresse" type="text" value={address.address} onChange={(e) => setAddress((c) => ({ ...c, address: e.target.value }))} />
-            </div>
-          )}
+          {villeChantier("kc-ville", false)}
+          {budget.trim() ? <div className="kc-cr"><span>Budget indiqué</span><b>{budget.trim()}</b></div> : null}
 
           <p className="kc-p">Votre numéro n'est donné qu'à l'entreprise avec qui vous prenez rendez-vous.</p>
 
