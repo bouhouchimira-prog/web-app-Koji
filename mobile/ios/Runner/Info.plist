@@ -81,11 +81,11 @@
 	<key>UIApplicationSupportsIndirectInputEvents</key>
 	<true/>
 	<key>NSCameraUsageDescription</key>
-	<string>Nous avons besoin d'accéder à votre caméra pour prendre des photos de preuves visuelles.</string>
+	<string>Koji utilise l'appareil photo pour joindre des photos à vos projets, devis, chantiers et messages.</string>
 	<key>NSPhotoLibraryUsageDescription</key>
-	<string>Nous avons besoin d'accéder à votre galerie pour sélectionner des photos de preuves visuelles.</string>
+	<string>Koji accède seulement aux photos que vous choisissez, pour les joindre à vos projets, devis, chantiers et messages.</string>
 	<key>NSLocationWhenInUseUsageDescription</key>
-	<string>Koji ne demande pas votre position. La carte du Radar, qui l'exige techniquement, montre seulement les chantiers de votre zone de travail.</string>
+	<string>Koji ne vous demande pas votre position et ne l'enregistre pas. Ce texte est exigé par la bibliothèque de cartes utilisée dans l'app.</string>
 	<key>LSApplicationQueriesSchemes</key>
 	<array>
 		<string>sms</string>

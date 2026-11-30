@@ -16,10 +16,13 @@ import 'package:koji/core/theme_provider.dart';
 import 'package:koji/design/koji_client_charte.dart';
 import 'package:koji/design/koji_icons.dart';
 import 'package:koji/features/marketplace/repository/marketplace_repository.dart';
+import 'package:koji/features/account/revocation_apple.dart';
 
-/// Pages légales du site (conditions particuliers, confidentialité,
-/// cookies) : la première, avec le sommaire des autres.
-const pagesLegalesUrl = 'https://getkoji.io/legal/conditions-particuliers';
+/// Pages légales du site (confidentialité, conditions, cookies) : la
+/// politique de confidentialité, avec le sommaire des autres. Avant, la page
+/// des conditions particuliers, encore en attente de l'avocat (revue du
+/// 30 nov. : Apple veut une politique lisible).
+const pagesLegalesUrl = 'https://getkoji.io/legal/confidentialite';
 
 /// Page de suppression du site, quand aucune session n'est ouverte dans
 /// l'app (accès par code de chantier).
@@ -41,8 +44,12 @@ final clientDemandeSuppressionProvider =
     Provider<Future<bool> Function()>((ref) => () async {
           if (_sessionAppOuverte()) {
             await ref.read(kojiProApiProvider).post(
-                '/api/account/deletion-request',
-                {'accountType': 'client', 'reason': ''});
+                '/api/account/deletion-request', {
+              'accountType': 'client',
+              'reason': '',
+              // Compte ouvert avec Apple : accès révoqué chez Apple.
+              ...await champsRevocationApple(),
+            });
             return true;
           }
           if (ref.read(kojiWebApiClientProvider).isLoggedIn) {

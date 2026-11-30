@@ -60,6 +60,8 @@ GoRouter buildClientRouter({bool requireSession = true}) => GoRouter(
           : null,
       routes: [
         _page('/splash', (_) => const SplashScreen()),
+        // Retour d'un paiement en ligne (com.koji.client://paiement).
+        GoRoute(path: '/paiement', redirect: (_, __) => '/client/paiements'),
         _page('/login', (_) => const KojiAuthScreen()),
         _page('/signup',
             (_) => const KojiAuthScreen(initialTab: KojiAuthTab.signup)),
@@ -125,10 +127,14 @@ GoRouter buildClientRouter({bool requireSession = true}) => GoRouter(
             _page('/client-home', (_) => const ClientAccueilScreen()),
             _page('/client/devis', (_) => const ClientDevisScreen()),
             _page('/client/chantiers', (_) => const ClientChantiersScreen()),
-            _page(
-              '/client/chantier/:key',
-              (state) => ClientChantierDetailScreen(
-                chantier: state.extra as ClientChantier,
+            GoRoute(
+              path: '/client/chantier/:key',
+              // Rouvert sans ses données (app restaurée, lien) : la liste,
+              // au lieu d'un plantage (revue du 30 nov.).
+              redirect: (context, state) => state.extra is ClientChantier ? null : '/client/chantiers',
+              pageBuilder: (context, state) => _fade(
+                state,
+                ClientChantierDetailScreen(chantier: state.extra as ClientChantier),
               ),
             ),
             _page('/client/tasks', (_) => const ClientTasksScreen()),

@@ -3,6 +3,7 @@ import { addHistory, readDb, writeDb } from "../../../../lib/db";
 import { fixText } from "../../../../lib/text";
 import { sendDeletionRequestEmail } from "../../../../lib/mailer";
 import { resolveAnySession, resolveIdentity } from "../../../../lib/account-identity";
+import { revoquerApple } from "../../../../lib/apple-revocation";
 
 // Droit a l'effacement (RGPD art. 17, 30 septembre) — demande traitee
 // MANUELLEMENT plutot qu'une suppression automatique et instantanee :
@@ -39,6 +40,14 @@ export async function POST(request) {
     status: "nouveau",
     createdAt: now
   };
+
+  // Compte ouvert avec « Se connecter avec Apple » : l'app envoie un code
+  // Apple tout juste obtenu, révoqué ici (exigence d'Apple, revue du 30 nov.).
+  // Le résultat est gardé avec la demande ; un échec ne la bloque jamais.
+  if (body.appleAuthorizationCode) {
+    const apple = await revoquerApple({ code: String(body.appleAuthorizationCode), clientId: String(body.appleClientId || "") });
+    deletionRequest.appleRevocation = { ...apple, le: new Date().toISOString() };
+  }
 
   db.accountDeletionRequests.unshift(deletionRequest);
   addHistory(db, {

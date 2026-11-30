@@ -4,6 +4,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:koji/app/koji_app_config.dart';
 import 'package:koji/app/koji_pro_api.dart';
 import 'package:koji/app/koji_web_api_client.dart' show KojiWebApiException;
+import 'package:koji/features/account/revocation_apple.dart';
 
 /// In-app account deletion request, required by the App Store (guideline
 /// 5.1.1(v)) and Google Play: the user starts it from the app instead of
@@ -74,6 +75,8 @@ Future<bool> confirmAccountDeletion(
     await api.post('/api/account/deletion-request', {
       'accountType': accountType,
       'reason': reason,
+      // Compte ouvert avec Apple : accès révoqué chez Apple.
+      ...await champsRevocationApple(),
     });
     messenger?.showSnackBar(const SnackBar(
       content: Text(
