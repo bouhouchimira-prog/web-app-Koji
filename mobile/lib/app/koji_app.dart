@@ -21,6 +21,7 @@ import 'package:koji/features/offline/offline_queue.dart';
 import 'package:koji/features/offline/sync_worker.dart';
 import 'package:koji/features/notifications/push_service.dart';
 import 'package:koji/features/quote/repository/quote_repository.dart';
+import 'package:koji/apps/client/lien_compte_site.dart';
 
 /// Shared start-up for both apps. Each entrypoint only picks [kind].
 Future<void> runKojiApp(KojiAppKind kind) async {
@@ -68,6 +69,8 @@ Future<void> runKojiApp(KojiAppKind kind) async {
   final container = ProviderContainer();
   if (kind == KojiAppKind.client) {
     await container.read(kojiWebApiClientProvider).restoreSession();
+    // Un seul compte (T-55) : se déconnecter de l'app ferme aussi le site.
+    fermerSiteALaDeconnexion(container.read(kojiWebApiClientProvider));
   }
 
   // Enregistrement des handlers de replay hors-ligne (SyncWorker).

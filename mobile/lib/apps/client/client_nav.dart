@@ -103,6 +103,8 @@ Future<void> openClientNav(
     BuildContext context, WidgetRef ref, String id) async {
   final router = GoRouter.of(context);
   if (id == 'deconnexion') {
+    // Les deux sessions se ferment (T-55) : celle du site d'abord.
+    await ref.read(kojiWebApiClientProvider).logout();
     await ref.read(authProvider.notifier).signOut();
     router.go('/login');
     return;

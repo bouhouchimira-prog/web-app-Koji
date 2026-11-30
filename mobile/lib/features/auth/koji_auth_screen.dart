@@ -25,6 +25,8 @@ import 'package:koji/features/demarrage/demarrage_logic.dart';
 import 'package:koji/features/quote/chantier_client_screen.dart';
 import 'package:koji/features/worker/worker_shell.dart';
 import 'package:koji/features/equipe/compagnon_app.dart';
+import 'package:koji/apps/client/lien_compte_site.dart';
+import 'package:koji/app/koji_web_api_client.dart';
 
 enum KojiAuthTab { login, signup }
 
@@ -181,6 +183,9 @@ class _KojiAuthScreenState extends ConsumerState<KojiAuthScreen> {
     if (!_isClient && user != null) await _enregistrerFicheEntreprise(siren);
     if (!mounted) return;
     if (user != null) {
+      // Un seul compte (T-55) : l'espace Koji du site s'ouvre avant l'accueil.
+      if (_isClient) await relierCompteSite(ref.read(kojiWebApiClientProvider), apresConnexion: true);
+      if (!mounted) return;
       context.go(_isClient ? '/client-home' : '/demarrage');
     }
   }
@@ -254,7 +259,9 @@ class _KojiAuthScreenState extends ConsumerState<KojiAuthScreen> {
     _navigating = true;
     try {
       if (_isClient) {
-        context.go('/client-home');
+        // Un seul compte (T-55) : l'espace Koji du site s'ouvre avant l'accueil.
+        await relierCompteSite(ref.read(kojiWebApiClientProvider), apresConnexion: true);
+        if (mounted) context.go('/client-home');
         return;
       }
       final data = await ref.read(userRepositoryProvider).getUser(user.id);
