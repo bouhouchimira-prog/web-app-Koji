@@ -189,7 +189,7 @@ h2 { font-family: var(--titre); font-weight: 700; font-size: 1.5rem; line-height
 <header class="entete">
   <p class="sur">Koji et Koji Pro · liste établie le 20 novembre 2026, mise à jour le 27 novembre</p>
   <h1>Tâches priorisées</h1>
-  <p class="chapo">Tout ce qui reste à faire après la refonte, classé de la tâche la plus urgente à la moins prioritaire. 55 tâches, quatre niveaux de priorité. Les points de décision détaillés restent dans le document des points à valider.</p>
+  <p class="chapo">Tout ce qui reste à faire après la refonte, classé de la tâche la plus urgente à la moins prioritaire. 56 tâches, quatre niveaux de priorité. Les points de décision détaillés restent dans le document des points à valider.</p>
   <p class="etat" id="etat-db" role="status" hidden></p>
 </header>
 
@@ -235,7 +235,7 @@ h2 { font-family: var(--titre); font-weight: 700; font-size: 1.5rem; line-height
     <tbody>
 <tr><td><a class="prio p0" href="#P0">P0</a></td><th scope="row">Critique</th><td>Échéance légale ou sécurité.</td><td>À traiter tout de suite.</td><td class="nb">5</td></tr>
 <tr><td><a class="prio p1" href="#P1">P1</a></td><th scope="row">Important</th><td>Nécessaire pour livrer aux utilisateurs.</td><td>Sprint en cours.</td><td class="nb">22</td></tr>
-<tr><td><a class="prio p2" href="#P2">P2</a></td><th scope="row">À planifier</th><td>Solidité et qualité du service.</td><td>Sprint suivant.</td><td class="nb">16</td></tr>
+<tr><td><a class="prio p2" href="#P2">P2</a></td><th scope="row">À planifier</th><td>Solidité et qualité du service.</td><td>Sprint suivant.</td><td class="nb">17</td></tr>
 <tr><td><a class="prio p3" href="#P3">P3</a></td><th scope="row">Plus tard</th><td>Confort, contenu, évolutions.</td><td>Quand le reste est fait.</td><td class="nb">12</td></tr>
     </tbody>
   </table>
@@ -736,7 +736,7 @@ h2 { font-family: var(--titre); font-weight: 700; font-size: 1.5rem; line-height
       <h2 id="titre-P2">À planifier</h2>
       <p>Solidité et qualité du service. Sprint suivant.</p>
     </div>
-    <p class="compte"><b>16</b> tâches<span class="avance" data-compte="P2" hidden></span></p>
+    <p class="compte"><b>17</b> tâches<span class="avance" data-compte="P2" hidden></span></p>
   </div>
   
 <article class="tache" id="T-22" data-id="T-22" data-prio="P2" data-deps="">
@@ -1240,6 +1240,23 @@ h2 { font-family: var(--titre); font-weight: 700; font-size: 1.5rem; line-height
     <div><dt>Importance</dt><dd><span class="niv niv4"><span class="points" aria-hidden="true"><i class="plein"></i><i class="plein"></i><i class="plein"></i><i class="plein"></i></span><b>Très haute</b></span> <span class="note">Sans correction, rejet probable et données visibles d'un compte à l'autre sur un même téléphone.</span></dd></div>
     <div><dt>Dépend de</dt><dd><span class="rien">Rien pour les corrections ; l'avocat pour les textes.</span></dd></div>
     <div class="resultat"><dt>Résultat attendu</dt><dd>Un nouveau compte créé dans l'app voit et crée ses projets ; la déconnexion vide tout ; les exigences d'Apple sont remplies ; l'app s'ouvre sur un iPhone en iOS 27 ; Koji est soumise à Apple.</dd></div>
+  </dl>
+</article>
+
+<article class="tache" id="T-56" data-id="T-56" data-prio="P2" data-deps="">
+  <header class="tete">
+    <span class="num">T-56</span>
+    <h3>Effacer les derniers mots de passe de devis en clair (migration 0020, étape 2)</h3>
+    <span class="prio p2">P2</span>
+    <label class="coche" hidden><input type="checkbox" id="fait-T-56" data-fait="T-56"><span>Fait</span></label>
+  </header>
+  <p class="desc">Lot A de la mise en conformité (1er décembre) : plus aucun mot de passe de devis n'est gardé en clair. <b>Étape 1 faite le 1er décembre</b> par le développement, avec l'accord de la responsable technique : 7 devis nettoyés en production (5 mots de passe Koji Client, 1 ancien mot de passe du site, 1 accès de l'app déjà converti). Il reste 9 devis envoyés depuis l'app Koji Pro et pas encore signés, dont l'accès en clair est gardé pour que leurs clients puissent encore signer. <b>Étape 2, à faire vers le 31 décembre</b> (30 jours, la durée d'un accès) : vider ces 9 accès (supabase/migrations/0020, partie « Étape 2 »), et poser le déclencheur qui empêche les anciennes versions de l'app Koji Pro d'en réécrire. Un client qui n'aurait pas signé d'ici là utilise « Recevoir un nouveau lien ». Décision validée le 1er décembre : quand un compte inactif est activé par un code reçu par e-mail, le mot de passe choisi à l'inscription est effacé.</p>
+  <dl class="fiche">
+    <div><dt>Qui</dt><dd>Développement, après accord de la responsable technique.</dd></div>
+    <div><dt>Urgence</dt><dd><span class="niv niv2"><span class="points" aria-hidden="true"><i class="plein"></i><i class="plein"></i><i class=""></i><i class=""></i></span><b>Moyenne</b></span> <span class="note">Pas avant le 31 décembre.</span></dd></div>
+    <div><dt>Importance</dt><dd><span class="niv niv3"><span class="points" aria-hidden="true"><i class="plein"></i><i class="plein"></i><i class="plein"></i><i class=""></i></span><b>Haute</b></span> <span class="note">Des mots de passe en clair dans la base.</span></dd></div>
+    <div><dt>Dépend de</dt><dd><span class="rien">Nouveau build de Koji Pro publié, pour que les anciennes versions cessent d'écrire des mots de passe.</span></dd></div>
+    <div class="resultat"><dt>Résultat attendu</dt><dd>Plus aucun mot de passe en clair dans la table des devis ; la base refuse d'en garder.</dd></div>
   </dl>
 </article>
 </section>
