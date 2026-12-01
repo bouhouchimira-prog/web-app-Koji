@@ -439,6 +439,97 @@ void main() {
       expect(conversations.single['entrepriseUserId'], 'e1');
     });
 
+    // Lot C : fils devis et KojiPage, choisir ou retirer, visite proposée.
+    MarketplaceRepository depotVers(
+            Future<http.Response> Function(http.Request) reponse) =>
+        MarketplaceRepository(KojiWebApiClient(
+          httpClient: MockClient(reponse),
+          storage: const FlutterSecureStorage(),
+        ));
+
+    test('sendFilMessage : POST /api/client/messages { fil, message }',
+        () async {
+      final repo = depotVers((request) async {
+        expect(request.method, 'POST');
+        expect(request.url.path, '/api/client/messages');
+        expect(jsonDecode(request.body), {'fil': 'devis:q1', 'message': 'Bonjour'});
+        return http.Response(
+            jsonEncode({'message': {'id': 'm1', 'message': 'Bonjour'}}), 201);
+      });
+      expect((await repo.sendFilMessage('devis:q1', 'Bonjour'))['id'], 'm1');
+    });
+
+    test('respondRdvFil : réponse KojiPage, adresse exacte seulement si acceptée',
+        () async {
+      final corps = <Map<String, dynamic>>[];
+      final repo = depotVers((request) async {
+        expect(request.url.path, '/api/client/messages');
+        corps.add(jsonDecode(request.body) as Map<String, dynamic>);
+        return http.Response(jsonEncode({'message': {'id': 'r1'}}), 201);
+      });
+      await repo.respondRdvFil('kojipage:l1',
+          respondsToId: 'p1', accepted: true, adresseExacte: ' 3 rue Brady ');
+      await repo.respondRdvFil('kojipage:l1',
+          respondsToId: 'p1', accepted: false, adresseExacte: '3 rue Brady');
+      expect(corps, [
+        {
+          'fil': 'kojipage:l1',
+          'kind': 'rdv_response',
+          'respondsToId': 'p1',
+          'rdvStatus': 'accepted',
+          'adresseExacte': '3 rue Brady',
+        },
+        {
+          'fil': 'kojipage:l1',
+          'kind': 'rdv_response',
+          'respondsToId': 'p1',
+          'rdvStatus': 'declined',
+        },
+      ]);
+    });
+
+    test('respondRdvFil : refus « adresse_requise » du site remonté avec son code',
+        () async {
+      final repo = depotVers((request) async => http.Response(
+          jsonEncode({'error': "Indiquez l'adresse exacte.", 'code': 'adresse_requise'}),
+          400));
+      await expectLater(
+        repo.respondRdvFil('kojipage:l1', respondsToId: 'p1', accepted: true),
+        throwsA(isA<KojiWebApiException>()
+            .having((e) => e.code, 'code', 'adresse_requise')),
+      );
+    });
+
+    test('proposeRdv : adresse exacte jointe quand elle est donnée', () async {
+      final repo = depotVers((request) async {
+        final body = jsonDecode(request.body) as Map<String, dynamic>;
+        expect(body['adresseExacte'], '12 rue de la Paix, 75002 Paris');
+        return http.Response(jsonEncode({'message': {'id': 'm3'}}), 201);
+      });
+      await repo.proposeRdv('o1',
+          entrepriseUserId: 'e1',
+          rdvDate: DateTime(2026, 12, 4, 9),
+          adresseExacte: '12 rue de la Paix, 75002 Paris');
+    });
+
+    test('choisirEntreprise et retirerDemande : PATCH /api/client/projets/{id}',
+        () async {
+      final corps = <Object?>[];
+      final repo = depotVers((request) async {
+        expect(request.method, 'PATCH');
+        expect(request.url.path, '/api/client/projets/radar-17');
+        corps.add(jsonDecode(request.body));
+        return http.Response(jsonEncode({'projet': {'etat': 'choisie'}}), 200);
+      });
+      final vue = await repo.choisirEntreprise('radar-17', 'u2');
+      expect((vue['projet'] as Map)['etat'], 'choisie');
+      await repo.retirerDemande('radar-17');
+      expect(corps, [
+        {'action': 'choisir', 'entrepriseUserId': 'u2'},
+        {'action': 'retirer'},
+      ]);
+    });
+
     test('markNotificationRead PATCHes the notification id', () async {
       final mockClient = MockClient((request) async {
         expect(request.url.path, '/api/notifications');

@@ -116,6 +116,63 @@ void main() {
     expect(find.text("Adresse exacte, nom et téléphone du client visibles après la confirmation d'un rendez-vous."), findsOneWidget);
   });
 
+  testWidgets('fiche : photos du client, ou « Demander l\'accès aux photos » (une fois)', (tester) async {
+    // PNG 1 × 1 en data URL : aucune image chargée sur le réseau.
+    const png = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8DwHwAFBQIAX8jx0gAAAABJRU5ErkJggg==';
+    await _ecran(tester, ProRadarFicheView(offre: {..._offre(), 'photosUnlocked': true, 'photosCount': 1, 'photos': const [png]}, onPositionner: () {}, onMesPositions: () {}, onDemanderPhotos: () async => null));
+    expect(find.text('Photos du client'), findsOneWidget);
+    expect(find.byType(Image), findsOneWidget);
+    expect(find.text("Demander l'accès aux photos"), findsNothing);
+
+    var demandes = 0;
+    await _ecran(tester, ProRadarFicheView(offre: {..._offre(), 'photosUnlocked': false, 'photosCount': 2, 'photos': const []}, onPositionner: () {}, onMesPositions: () {}, onDemanderPhotos: () async {
+      demandes++;
+      return null;
+    }));
+    expect(find.text('Photos du client'), findsNothing);
+    expect(find.textContaining('2 photos jointes par le client'), findsOneWidget);
+    await tester.tap(find.text("Demander l'accès aux photos"));
+    await tester.pumpAndSettle();
+    expect(demandes, 1);
+    expect(find.text('Demande envoyée au client'), findsOneWidget);
+    await tester.tap(find.text('Demande envoyée au client'));
+    await tester.pumpAndSettle();
+    expect(demandes, 1);
+
+    // Sans photo jointe : rien.
+    await _ecran(tester, ProRadarFicheView(offre: {..._offre(), 'photosCount': 0}, onPositionner: () {}, onMesPositions: () {}, onDemanderPhotos: () async => null));
+    expect(find.text("Demander l'accès aux photos"), findsNothing);
+  });
+
+  testWidgets('fiche : demande retirée, autre entreprise choisie, retenu ; « Ouvrir le fil »', (tester) async {
+    var fil = 0;
+    Future<void> etat(String etat, String libelle) => _ecran(
+        tester,
+        ProRadarFicheView(
+          offre: _offre(maPosition: {'etat': etat, 'libelle': libelle, 'etape': 'Le 30 nov.', 'termine': etat != 'retenu', 'jetons': {'texte': '3 jetons rendus'}}),
+          onPositionner: () {},
+          onMesPositions: () {},
+          onOuvrirFil: () => fil++,
+        ));
+    await etat('retiree', 'Retirée');
+    expect(find.text('Le client a retiré sa demande'), findsOneWidget);
+    expect(find.text('Le 30 nov. · 3 jetons rendus'), findsOneWidget);
+    expect(find.text('Me positionner'), findsNothing);
+    await etat('non-retenu', 'Non retenu');
+    expect(find.text('Le client a choisi une autre entreprise'), findsOneWidget);
+    expect(find.text('Non retenu'), findsOneWidget);
+    await etat('retenu', 'Retenu');
+    expect(find.text('Le client vous a choisi'), findsOneWidget);
+    await tester.tap(find.text('Ouvrir le fil'));
+    expect(fil, 1);
+
+    // Proposition en attente : « Ouvrir le fil » à côté de « Mes positions ».
+    await etat('attente', 'En attente');
+    expect(find.text('Proposition envoyée'), findsOneWidget);
+    await tester.tap(find.text('Ouvrir le fil'));
+    expect(fil, 2);
+  });
+
   test('offre du Radar : budget et adresse après la visite lus dans la liste', () {
     const offre = RadarOffre(data: {'id': 'r1', 'budget': ' 5 000 à 10 000 € ', 'adresseApresVisite': true});
     expect(offre.budget, '5 000 à 10 000 €');

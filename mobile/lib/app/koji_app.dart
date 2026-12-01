@@ -13,6 +13,7 @@ import 'package:koji/app/koji_web_api_client.dart';
 import 'package:koji/apps/client/client_push_lien.dart';
 import 'package:koji/apps/client/client_router.dart';
 import 'package:koji/apps/entreprise/entreprise_router.dart';
+import 'package:koji/apps/entreprise/pro_push_lien.dart';
 import 'package:koji/core/notification_service.dart';
 import 'package:koji/core/supabase_config.dart';
 import 'package:koji/core/theme_provider.dart';
@@ -139,6 +140,11 @@ class _KojiAppState extends ConsumerState<KojiApp> {
     if (KojiAppConfig.isClient) {
       _pushs = PushNotificationService.instance.notificationsOuvertes
           .listen((data) => _router.go(routeClientDuPush(data)));
+    } else {
+      // Koji Pro : la fiche du Radar, le fil ou la demande KojiPage, par-dessus
+      // l'écran en cours.
+      _pushs = PushNotificationService.instance.notificationsOuvertes
+          .listen((data) => _router.push(routeProDuPush(data)));
     }
   }
 

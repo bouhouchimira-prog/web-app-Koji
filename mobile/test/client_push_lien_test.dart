@@ -1,5 +1,6 @@
 import 'package:flutter_test/flutter_test.dart';
 
+import 'package:koji/apps/client/client_chantier_widgets.dart';
 import 'package:koji/apps/client/client_push_lien.dart';
 
 // Notification du téléphone touchée (CLI-04) : l'écran de l'app Koji qui
@@ -27,6 +28,22 @@ void main() {
         '/client/urgence/u1');
     expect(route('/client/paiements'), '/client/paiements');
     expect(route('/client'), '/client-home');
+  });
+
+  test(
+      'lien du site vers un fil (« Écrire à l\'entreprise » d\'un chantier, '
+      'proposition) : le fil dans Messages', () {
+    expect(routeAppDuLienSite('/client/messages?fil=devis%3Aq1'),
+        '/client/messages?fil=devis%3Aq1');
+    expect(routeAppDuLienSite('https://getkoji.io/client/messages?fil=kojipage:l1'),
+        '/client/messages?fil=kojipage%3Al1');
+    expect(routeAppDuLienSite('/client/messages'), '/client/messages');
+    expect(routeAppDuLienSite('/client/radar/radar-17?entreprise=u1'),
+        '/client/messages?fil=radar-17%3Au1');
+    expect(routeAppDuLienSite('https://ailleurs.example/client/messages?fil=devis%3Aq1'),
+        isNull);
+    expect(route('/client/messages?fil=devis%3Aq1', 'company.reply'),
+        '/client/messages?fil=devis%3Aq1');
   });
 
   test('lien absent, inconnu ou externe : la liste des notifications', () {

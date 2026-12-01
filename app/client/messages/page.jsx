@@ -23,6 +23,12 @@ import "../cli-complements.css";
 // « traduit du portugais · voir l'original ». Le nom de la personne qui
 // écrit n'apparaît que s'il est enregistré avec le message.
 //
+// Lot C (2 déc.) : aussi les fils des devis (« devis:<id> », ce que
+// l'entreprise écrit depuis Messages pendant le chantier) et des demandes
+// KojiPage (« kojipage:<id> », visite à confirmer avec l'adresse exacte),
+// envoyés par /api/client/messages. Proposer un rendez-vous, débloquer ses
+// photos, Signaler et Bloquer restent propres aux fils Radar.
+//
 // Bloquer (App Store, règle 1.2, comme l'app Koji) : « Bloquer cette
 // entreprise » passe par /api/client/blocages (lib/blocages.js) et vaut
 // pour toutes vos demandes ; ses messages sont masqués, elle ne peut plus
@@ -60,6 +66,14 @@ function Bulle({ m, reponduA, onRdv, envoi, adresse }) {
       {m.auteur ? <b>{m.auteur}</b> : null}
       {m.message}
       {tr && original ? <span className="kcx-orig" dir={tr.sens === "rtl" ? "rtl" : "auto"}>Original : {tr.original}</span> : null}
+      {(m.pieces || []).length ? (
+        <span className="kcx-orig">
+          {m.pieces.map((p, i) => (p.url
+            ? <a key={i} className="kc3-lien" href={p.url} target="_blank" rel="noopener noreferrer">{p.nom}</a>
+            : <span key={i}>{p.nom}</span>)).reduce((acc, el, i) => (i ? [...acc, " · ", el] : [el]), [])}
+        </span>
+      ) : null}
+      {m.kind === "rdv_proposal" && sortant && !reponduA.has(m.id) ? <small>En attente de la réponse de l'entreprise</small> : null}
       {proposition && !reponduA.has(m.id) ? (
         <>
           {adresse.demander ? (
@@ -95,11 +109,14 @@ function Messages() {
   const [adresseErreur, setAdresseErreur] = useState("");
   const [adresseForcee, setAdresseForcee] = useState(false);
   const chatOrdi = useRef(null);
+  const filInitial = useRef(fil);
 
   const charger = useCallback((silencieux = false) => {
     if (!compteLocal()?.id) { setEtat("deconnecte"); return; }
     if (silencieux !== true) setEtat("chargement");
-    fetch("/api/client/messages", { credentials: "same-origin" })
+    // Le fil demandé à l'ouverture (un devis encore sans message) est
+    // renvoyé même vide : le client peut écrire le premier.
+    fetch(`/api/client/messages${filInitial.current ? `?fil=${encodeURIComponent(filInitial.current)}` : ""}`, { credentials: "same-origin" })
       .then(async (r) => {
         const data = await r.json().catch(() => ({}));
         if (!r.ok) throw new Error(data.error || "Lecture impossible.");
@@ -110,7 +127,10 @@ function Messages() {
   }, []);
   useEffect(() => { charger(); }, [charger]);
 
-  const cle = (c) => cleFil(c.offerId, c.entrepriseUserId);
+  // Lot C : fils Radar (« demande:entreprise »), de devis (« devis:id ») et
+  // de demandes KojiPage (« kojipage:id »).
+  const cle = (c) => c.cle || cleFil(c.offerId, c.entrepriseUserId);
+  const radar = (c) => !c?.type || c.type === "radar";
   const choisie = conversations.find((c) => cle(c) === fil) || null;
   // Ordinateur : sans fil choisi, le plus récent s'ouvre à droite.
   const active = choisie || (ordinateur ? conversations[0] || null : null);
@@ -121,15 +141,20 @@ function Messages() {
     setAdresseExacte(""); setAdresseErreur(""); setAdresseForcee(false);
   }, [cleActive]);
   // Demande publiée avec la ville seule : pas encore d'adresse exacte.
-  const demanderAdresse = Boolean(active) && (adresseForcee || !String(active.offre?.address || "").trim());
+  const demanderAdresse = Boolean(active) && (adresseForcee || (active.type === "devis" ? false : active.type === "kojipage" ? Boolean(active.demanderAdresse) : !String(active.offre?.address || "").trim()));
 
   // Fil ouvert : ses notifications « message » passent en lues.
   useEffect(() => {
     if (!active?.unread) return;
+    const duFil = (n) => (active.type === "devis"
+      ? n.type === "company.reply" && n.quoteId === active.quoteId
+      : active.type === "kojipage"
+        ? n.type === "company.reply" && n.leadId === active.leadId
+        : n.type === "radar.message" && n.offerId === active.offerId && n.entrepriseUserId === active.entrepriseUserId);
     fetch("/api/notifications", { credentials: "same-origin" })
       .then((r) => r.json())
       .then((data) => {
-        const aLire = (data.notifications || []).filter((n) => n.type === "radar.message" && !n.read && n.offerId === active.offerId && n.entrepriseUserId === active.entrepriseUserId);
+        const aLire = (data.notifications || []).filter((n) => !n.read && duFil(n));
         return Promise.all(aLire.map((n) => fetch("/api/notifications", { method: "PATCH", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ id: n.id, action: "read" }) })));
       })
       .then(() => setConversations((prev) => prev.map((c) => (cle(c) === cleActive ? { ...c, unread: false } : c))))
@@ -151,19 +176,27 @@ function Messages() {
     setEnvoi(true);
     setErreur("");
     try {
-      const r = await fetch(`/api/marketplace/offres/${encodeURIComponent(active.offerId)}/messages`, {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        credentials: "same-origin",
-        body: JSON.stringify({ entrepriseUserId: active.entrepriseUserId, ...corps })
-      });
+      // Radar : la route de la demande ; devis et KojiPage : /api/client/messages.
+      const r = radar(active)
+        ? await fetch(`/api/marketplace/offres/${encodeURIComponent(active.offerId)}/messages`, {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          credentials: "same-origin",
+          body: JSON.stringify({ entrepriseUserId: active.entrepriseUserId, ...corps })
+        })
+        : await fetch("/api/client/messages", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          credentials: "same-origin",
+          body: JSON.stringify({ fil: cle(active), ...corps })
+        });
       const data = await r.json().catch(() => ({}));
       if (!r.ok) throw Object.assign(new Error(data.error || "Le message n'est pas parti."), { code: data.code });
       setConversations((prev) => prev.map((c) => {
         if (cle(c) === cleActive) c = { ...c, messages: [...c.messages, data.message] };
         // Adresse exacte donnée en confirmant la visite : elle vaut pour
         // tous les fils de la même demande.
-        if (corps.adresseExacte && c.offerId === active.offerId) c = { ...c, offre: { ...c.offre, address: corps.adresseExacte } };
+        if (corps.adresseExacte && (radar(active) ? radar(c) && c.offerId === active.offerId : cle(c) === cleActive)) c = { ...c, demanderAdresse: false, offre: { ...c.offre, address: corps.adresseExacte } };
         return c;
       }));
       return true;
@@ -231,6 +264,31 @@ function Messages() {
       setEnvoi(false);
     }
   }
+  // « Signaler » seul (CLI-03) : l'équipe Koji regarde la conversation, sans bloquer.
+  async function signaler() {
+    if (!active) return;
+    const nom = nomDe(active);
+    const id = `radar:${active.offerId}:${active.entrepriseUserId}`;
+    const extrait = (active.messages || []).filter((m) => m.senderType === "entreprise").slice(-5).map((m) => m.message).join(" / ");
+    try {
+      const r = await fetch("/api/support/report", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        credentials: "same-origin",
+        body: JSON.stringify({
+          message: `[Signalement contenu] Conversation avec ${nom}\nType : conversation · id : ${id}${extrait ? `\nDerniers messages : ${extrait}` : ""}`,
+          accountType: "particulier",
+          page: `site/conversation/${id}`,
+          nature: "contenu",
+          cible: { type: "conversation", id }
+        })
+      });
+      if (!r.ok) throw new Error();
+      setErreur("Merci, l'équipe Koji va regarder cette conversation.");
+    } catch {
+      setErreur("Le signalement n'est pas parti. Réessayez.");
+    }
+  }
   async function debloquer() {
     if (!active) return;
     setEnvoi(true);
@@ -252,10 +310,18 @@ function Messages() {
     }
   }
 
+  // Le client propose un créneau : l'entreprise peut le confirmer
+  // directement, donc l'adresse exacte part avec la proposition quand la
+  // demande n'a que la ville (maquette PRO-13.5).
   async function proposerRdv(event) {
     event.preventDefault();
     if (!rdvDate) return;
-    if (await poster({ kind: "rdv_proposal", rdvDate: new Date(rdvDate).toISOString() })) { setRdvOuvert(false); setRdvDate(""); }
+    const exacte = adresseExacte.replace(/\s+/g, " ").trim();
+    if (demanderAdresse && exacte.length < 6) { setAdresseErreur(MESSAGE_ADRESSE_VISITE); return; }
+    setAdresseErreur("");
+    if (await poster({ kind: "rdv_proposal", rdvDate: new Date(rdvDate).toISOString(), ...(demanderAdresse ? { adresseExacte: exacte } : {}) })) {
+      setRdvOuvert(false); setRdvDate(""); setAdresseForcee(false); setAdresseExacte("");
+    }
   }
 
   if (etat === "deconnecte") {
@@ -288,7 +354,8 @@ function Messages() {
   });
 
   const bloque = Boolean(active?.bloque);
-  const blocage = active ? (
+  // Bloquer, proposer un rendez-vous, débloquer ses photos : fils Radar.
+  const blocage = active && radar(active) ? (
     bloque ? (
       <p className="kc3-n">
         Vous avez bloqué {nomDe(active)} : ses messages sont masqués et elle ne peut plus vous écrire.{" "}
@@ -296,17 +363,21 @@ function Messages() {
       </p>
     ) : (
       <div className="kc3-outils">
+        <button type="button" className="kc3-lien" onClick={signaler} disabled={envoi}>Signaler la conversation</button>
         <button type="button" className="kc3-lien" onClick={bloquer} disabled={envoi}>Bloquer cette entreprise</button>
       </div>
     )
   ) : null;
 
-  const outils = active && bloque ? (
+  const outils = active && (bloque || !radar(active)) ? (
     erreur ? <p className="kc3-err" role="alert">{erreur}</p> : null
   ) : active ? (
     <>
       {rdvOuvert ? (
         <form className="kc3-rdvf" onSubmit={proposerRdv}>
+          {demanderAdresse ? (
+            <AdresseVisiteChamp id={`kc-adr-prop-${cleActive}`} value={adresseExacte} onChange={(v) => { setAdresseExacte(v); setAdresseErreur(""); }} erreur={adresseErreur} disabled={envoi} />
+          ) : null}
           <input type="datetime-local" value={rdvDate} onChange={(e) => setRdvDate(e.target.value)} required aria-label="Date et heure du rendez-vous" />
           <button type="submit" className="kc-sec" disabled={envoi || !rdvDate}>Proposer</button>
           <button type="button" className="kc3-lien" onClick={() => setRdvOuvert(false)}>Annuler</button>

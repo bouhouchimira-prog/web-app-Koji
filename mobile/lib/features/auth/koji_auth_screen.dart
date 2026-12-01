@@ -22,7 +22,6 @@ import 'package:koji/features/auth/repository/user_repository.dart';
 import 'package:koji/features/auth/pro_auth_widgets.dart';
 import 'package:koji/features/auth/pro_forgot_password_screen.dart';
 import 'package:koji/features/demarrage/demarrage_logic.dart';
-import 'package:koji/features/quote/chantier_client_screen.dart';
 import 'package:koji/features/worker/worker_shell.dart';
 import 'package:koji/features/equipe/compagnon_app.dart';
 import 'package:koji/apps/client/lien_compte_site.dart';
@@ -46,7 +45,10 @@ enum _LoginMode { email, code }
 /// "Connexion — entreprise (koji Pro)" pages of the design. The same screen
 /// serves both apps; [KojiAppConfig] decides the copy, the colours and the
 /// second login mode:
-///   • client app      → "Identifiant chantier" (code sent by the artisan)
+///   • client app      → none. L'ancien « Identifiant chantier » (signature
+///     sans information de rétractation, RPC login_with_access_code) est
+///     retiré le 1er déc. 2026 (lot B) : un devis reçu se signe par
+///     « J'ai reçu un lien de signature » (maquette CLI-07).
 ///   • entreprise app  → "Ouvrier" (worker code created by the entreprise)
 class KojiAuthScreen extends ConsumerStatefulWidget {
   const KojiAuthScreen({super.key, this.initialTab = KojiAuthTab.login});
@@ -215,24 +217,14 @@ class _KojiAuthScreenState extends ConsumerState<KojiAuthScreen> {
     }
   }
 
-  /// Sessionless login with the Identifiant + Mot de passe handed out by the
-  /// entreprise: a chantier code in the client app, a worker code in Koji Pro.
+  /// Sessionless login of a worker (Koji Pro) with the code or the
+  /// Identifiant + Mot de passe handed out by the entreprise.
   Future<void> _codeLogin() async {
-    if (!_codeFormValid || _codeLoading) return;
+    if (!_codeFormValid || _codeLoading || _isClient) return;
     setState(() => _codeLoading = true);
     final repo = ref.read(authRepositoryProvider);
     try {
-      if (_isClient) {
-        final quoteId = await repo.loginWithAccessCode(
-            code: _code.text, password: _codePassword.text);
-        if (!mounted) return;
-        if (quoteId != null) {
-          Navigator.of(context).push(MaterialPageRoute(
-            builder: (_) => ChantierClientScreen(quoteId: quoteId),
-          ));
-          return;
-        }
-      } else if (_codeInvitation && _codePassword.text.isEmpty) {
+      if (_codeInvitation && _codePassword.text.isEmpty) {
         await Navigator.of(context).push(MaterialPageRoute(
           builder: (_) => CompagnonApp(code: _code.text.trim().toUpperCase()),
         ));
@@ -752,7 +744,7 @@ class _KojiAuthScreenState extends ConsumerState<KojiAuthScreen> {
     final p = context.koji;
     final authLoading = ref.watch(authProvider).isLoading && _authAttempted;
     final isLogin = _tab == KojiAuthTab.login;
-    final isCode = isLogin && _mode == _LoginMode.code;
+    final isCode = isLogin && _mode == _LoginMode.code && !_isClient;
 
     final String subtitle;
     if (!isLogin) {
@@ -760,9 +752,7 @@ class _KojiAuthScreenState extends ConsumerState<KojiAuthScreen> {
           ? 'Créez votre espace pour suivre vos devis et vos travaux.'
           : 'Créez votre compte et vos premiers devis.';
     } else if (isCode) {
-      subtitle = _isClient
-          ? "Saisissez l'identifiant et le mot de passe reçus de votre artisan."
-          : "Saisissez l'identifiant et le mot de passe fournis par votre entreprise.";
+      subtitle = "Saisissez l'identifiant et le mot de passe fournis par votre entreprise.";
     } else {
       subtitle = _isClient
           ? 'Retrouvez vos devis, le suivi de vos travaux et vos messages.'
@@ -805,12 +795,12 @@ class _KojiAuthScreenState extends ConsumerState<KojiAuthScreen> {
           Text(subtitle,
               style: TextStyle(fontSize: 15.5, height: 1.5, color: p.muted)),
           const SizedBox(height: 22),
-          if (isLogin) ...[
+          if (isLogin && !_isClient) ...[
             KojiSegmented<_LoginMode>(
               compact: true,
-              options: {
-                _LoginMode.email: _isClient ? 'E-mail' : 'Entreprise',
-                _LoginMode.code: _isClient ? 'Identifiant chantier' : 'Ouvrier',
+              options: const {
+                _LoginMode.email: 'Entreprise',
+                _LoginMode.code: 'Ouvrier',
               },
               value: _mode,
               onChanged: (m) => setState(() => _mode = m),
@@ -822,9 +812,15 @@ class _KojiAuthScreenState extends ConsumerState<KojiAuthScreen> {
           else
             ..._emailFields(context, authLoading),
           // Koji (CLI-07) : un devis reçu par e-mail se signe dans l'app,
-          // sans compte, avec l'identifiant et le mot de passe reçus.
+          // sans compte, avec le lien, l'identifiant et le mot de passe reçus.
+          // Seul chemin de signature d'un devis reçu (l'ancien « Identifiant
+          // chantier » est retiré).
           if (_isClient && isLogin) ...[
             const SizedBox(height: 16),
+            Center(
+              child: Text('Un devis à signer reçu par e-mail ou par SMS ?',
+                  style: TextStyle(fontSize: 13.5, color: p.muted)),
+            ),
             Center(
               child: InkWell(
                 onTap: () => Navigator.of(context).push(MaterialPageRoute(
@@ -1026,7 +1022,7 @@ class _KojiAuthScreenState extends ConsumerState<KojiAuthScreen> {
       KojiField(
         label: 'Identifiant',
         controller: _code,
-        hint: _isClient ? 'Ex. Koji-CH8594' : 'Code reçu par SMS, ou OUV-123456',
+        hint: 'Code reçu par SMS, ou OUV-123456',
         icon: KojiIcons.user,
         textInputAction: TextInputAction.next,
         onChanged: (_) => setState(() {}),
@@ -1049,9 +1045,7 @@ class _KojiAuthScreenState extends ConsumerState<KojiAuthScreen> {
       ),
       const SizedBox(height: 22),
       KojiButton(
-        label: _isClient
-            ? 'Accéder à mon chantier'
-            : 'Accéder à mon espace ouvrier',
+        label: 'Accéder à mon espace ouvrier',
         trailingIcon: KojiIcons.arrowRight,
         height: 56,
         expand: true,

@@ -443,6 +443,7 @@ class ClCarteOffre extends StatelessWidget {
     required this.prix,
     this.lignes = const [],
     this.choisie = false,
+    this.etiquette = '',
     this.onTap,
   });
 
@@ -452,6 +453,9 @@ class ClCarteOffre extends StatelessWidget {
   final String prix;
   final List<String> lignes;
   final bool choisie;
+
+  /// Étiquette sous le nom (« Choisie »), vide sinon.
+  final String etiquette;
   final VoidCallback? onTap;
 
   @override
@@ -491,6 +495,13 @@ class ClCarteOffre extends StatelessWidget {
                     ],
                   ],
                 ),
+                if (etiquette.isNotEmpty) ...[
+                  const SizedBox(height: 4),
+                  Align(
+                    alignment: Alignment.centerLeft,
+                    child: ClEtiquette(etiquette),
+                  ),
+                ],
                 for (final l in lignes) ...[
                   const SizedBox(height: 3),
                   Text(l, style: ClCharte.texte(12, couleur: ClCharte.gris)),

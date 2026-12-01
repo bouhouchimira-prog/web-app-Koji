@@ -100,32 +100,43 @@ export default function SignatureParLien() {
   const [contact, setContact] = useState(null);
   const [acces, setAcces] = useState(null);
   const [detail, setDetail] = useState(false);
+  // Version lue (lot B) : son empreinte part avec la signature ; si une
+  // nouvelle version a été envoyée entre-temps, le serveur refuse (409) et la
+  // page relit le devis.
+  const [version, setVersion] = useState(null);
+
+  async function charger(vivant = () => true) {
+    const r = await fetch(`/api/signatures/${encodeURIComponent(token)}`, { cache: "no-store" });
+    if (r.status === 401) { window.location.replace(`/signature/login?signatureToken=${encodeURIComponent(token)}`); return; }
+    const data = await r.json().catch(() => ({}));
+    if (!vivant()) return;
+    if (r.status === 404 || r.status === 410) { setContact(data.entreprise || null); setEtat("invalide"); return; }
+    if (!r.ok || !data.vue) throw new Error(data.error || "Lecture impossible.");
+    setQuote(data.quote);
+    setVue(data.vue);
+    setVersion(data.version || null);
+    setEtat("pret");
+  }
 
   useEffect(() => {
     let vivant = true;
-    fetch(`/api/signatures/${encodeURIComponent(token)}`, { cache: "no-store" })
-      .then(async (r) => {
-        if (r.status === 401) { window.location.replace(`/signature/login?signatureToken=${encodeURIComponent(token)}`); return; }
-        const data = await r.json().catch(() => ({}));
-        if (!vivant) return;
-        if (r.status === 404 || r.status === 410) { setContact(data.entreprise || null); setEtat("invalide"); return; }
-        if (!r.ok || !data.vue) throw new Error(data.error || "Lecture impossible.");
-        setQuote(data.quote);
-        setVue(data.vue);
-        setEtat("pret");
-      })
-      .catch(() => { if (vivant) setEtat("erreur"); });
+    charger(() => vivant).catch(() => { if (vivant) setEtat("erreur"); });
     return () => { vivant = false; };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [token]);
 
   async function signer(donnees) {
     const r = await fetch(`/api/signatures/${encodeURIComponent(token)}`, {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify(donnees)
+      body: JSON.stringify({ ...donnees, empreinte: version?.empreinte || "" })
     });
     if (r.status === 401) { window.location.replace(`/signature/login?signatureToken=${encodeURIComponent(token)}`); return; }
     const data = await r.json().catch(() => ({}));
+    if (r.status === 409 && !data.quote) {
+      await charger().catch(() => null);
+      throw new Error(data.error || "Le devis a changé : relisez-le avant de signer.");
+    }
     if (!r.ok) throw new Error(data.error || "Signature impossible.");
     setQuote((q) => ({ ...data.quote, company: q?.company || data.quote?.company }));
     if (data.vue) setVue(data.vue);
@@ -167,7 +178,7 @@ export default function SignatureParLien() {
           <p className="kc-p">Il a déjà servi, il a expiré, ou l'entreprise a envoyé une nouvelle version.</p>
           <div className="ksg-why">
             <div><b>Déjà signé ?</b><span>Votre exemplaire vous a été envoyé par e-mail au moment de la signature.</span></div>
-            <div><b>Lien expiré ?</b><span>Un lien de signature vaut 30 jours, comme le devis. Demandez-en un nouveau ci-dessous.</span></div>
+            <div><b>Lien expiré ?</b><span>Un lien de signature vaut le temps de validité du devis. Demandez-en un nouveau ci-dessous.</span></div>
             <div><b>Nouvelle version ?</b><span>Utilisez le lien et le mot de passe du dernier e-mail reçu ; les versions précédentes ne se signent plus.</span></div>
           </div>
           <NouveauLienSignature />

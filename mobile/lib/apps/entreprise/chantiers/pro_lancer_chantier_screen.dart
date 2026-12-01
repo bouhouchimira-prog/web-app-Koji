@@ -3,6 +3,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:intl/intl.dart';
 
 import 'package:koji/apps/entreprise/chantiers/planning_chantier.dart';
+import 'package:koji/apps/entreprise/devis/signature_lieu.dart' show controleDemarrage, jourCourt;
 import 'package:koji/apps/entreprise/pro_home/pro_da.dart';
 import 'package:koji/apps/entreprise/pro_home/pro_home_data.dart';
 
@@ -226,6 +227,13 @@ class _ProLancerChantierScreenState
 
   Future<void> _creer() async {
     final planning = _planning;
+    // Délai de rétractation (PRO-03.7) : jamais de démarrage pendant le délai
+    // sans demande expresse du client, jamais après une rétractation.
+    final controle = controleDemarrage(_devis!, planning.debut);
+    if (!controle.autorise) {
+      setState(() => _erreur = controle.motif);
+      return;
+    }
     final lignes = [
       for (final lot in planning.lots)
         for (final l in lot.lignes) (lot, l),
@@ -377,12 +385,44 @@ class _ProLancerChantierScreenState
   Widget _corps(ProDa da) {
     final p = _planning;
     final envoi = _fait != null;
+    final controle = controleDemarrage(_devis!, p.debut);
     final total = p.lots.fold<int>(0, (n, l) => n + l.lignes.length);
     return ListView(
       padding: const EdgeInsets.fromLTRB(16, 14, 16, 24),
       children: [
         _kv(da, 'Démarrage', _jourLong(p.debut),
             onTap: envoi ? null : _choisirDebut),
+        if (!controle.autorise) ...[
+          const SizedBox(height: 8),
+          Container(
+            padding: const EdgeInsets.all(12),
+            decoration: BoxDecoration(
+              color: da.card,
+              border: Border.all(color: da.ink),
+              borderRadius: BorderRadius.circular(4),
+            ),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                Text(controle.motif, style: da.text(13, weight: FontWeight.w600, height: 1.4)),
+                if (controle.proposition.isNotEmpty) ...[
+                  const SizedBox(height: 8),
+                  TextButton(
+                    onPressed: envoi
+                        ? null
+                        : () => setState(() {
+                              _debut = premierOuvre(controle.proposition);
+                              _erreur = '';
+                            }),
+                    style: TextButton.styleFrom(foregroundColor: da.ink, alignment: Alignment.centerLeft),
+                    child: Text('Démarrer le ${jourCourt(controle.proposition)}',
+                        style: da.text(14, weight: FontWeight.w700)),
+                  ),
+                ],
+              ],
+            ),
+          ),
+        ],
         const SizedBox(height: 8),
         _kv(da, 'Fin prévue',
             '${_jour(p.fin)} · ${p.joursOuvres} j ouvré${p.joursOuvres > 1 ? 's' : ''}'),
@@ -457,7 +497,7 @@ class _ProLancerChantierScreenState
           label: envoi ? 'Planification… $_fait / $total' : 'Créer le chantier',
           icon: envoi ? null : Icons.check,
           expand: true,
-          onPressed: envoi || p.lots.isEmpty ? null : _creer,
+          onPressed: envoi || p.lots.isEmpty || !controle.autorise ? null : _creer,
         ),
         const SizedBox(height: 6),
         TextButton(

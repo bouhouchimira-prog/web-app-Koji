@@ -144,6 +144,59 @@ class DepotSimule extends MarketplaceRepository {
       _envoi('photos:$offerId:$entrepriseUserId', {});
 
   @override
+  Future<Map<String, dynamic>> proposeRdv(String offerId,
+      {required String entrepriseUserId,
+      required DateTime rdvDate,
+      String adresseExacte = ''}) {
+    if (adresseExigee && adresseExacte.trim().length < 6) {
+      appels.add('proposition-refusée');
+      throw KojiWebApiException(
+          400,
+          "Indiquez l'adresse exacte du chantier : elle est donnée à cette "
+          'entreprise seulement, pour la visite.',
+          code: 'adresse_requise');
+    }
+    return _envoi(
+        'proposition:$offerId:$entrepriseUserId'
+        '${adresseExacte.isEmpty ? '' : ':$adresseExacte'}',
+        {});
+  }
+
+  // Fils devis et KojiPage (POST /api/client/messages).
+  @override
+  Future<Map<String, dynamic>> sendFilMessage(String fil, String message) =>
+      _envoi('fil:$fil:$message', {});
+
+  @override
+  Future<Map<String, dynamic>> respondRdvFil(String fil,
+      {required String respondsToId,
+      required bool accepted,
+      String adresseExacte = ''}) {
+    if (accepted && adresseExigee && adresseExacte.trim().length < 6) {
+      appels.add('rdv-refusé:$respondsToId');
+      throw KojiWebApiException(
+          400,
+          "Indiquez l'adresse exacte du chantier : elle est donnée à cette "
+          'entreprise seulement, pour la visite.',
+          code: 'adresse_requise');
+    }
+    return _envoi(
+        'rdv-fil:$fil:$respondsToId:$accepted'
+        '${adresseExacte.isEmpty ? '' : ':$adresseExacte'}',
+        {});
+  }
+
+  // « Choisir cette entreprise », « Retirer ma demande ».
+  @override
+  Future<Map<String, dynamic>> choisirEntreprise(
+          String offerId, String entrepriseUserId) =>
+      _envoi('choisir:$offerId:$entrepriseUserId', {});
+
+  @override
+  Future<Map<String, dynamic>> retirerDemande(String offerId) =>
+      _envoi('retirer:$offerId', {});
+
+  @override
   Future<Map<String, dynamic>> updateClientProfile({
     Map<String, dynamic>? personal,
     String? profileKind,
@@ -194,12 +247,14 @@ class DepotSimule extends MarketplaceRepository {
     required bool demandeExpresse,
     required bool consent,
     required String signature,
+    String empreinte = '',
   }) {
     signatureEnvoyee = {
       'mentionTva': mentionTva,
       'demandeExpresse': demandeExpresse,
       'consent': consent,
       'signature': signature,
+      if (empreinte.isNotEmpty) 'empreinte': empreinte,
     };
     return _envoi('signer:$quoteId', reponseSignature);
   }

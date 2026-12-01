@@ -1,12 +1,17 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
+import 'package:url_launcher/url_launcher.dart';
 
 import 'package:koji/app/koji_web_api_client.dart';
+import 'package:koji/app/koji_web_api_config.dart';
+import 'package:koji/apps/client/client_chantier_widgets.dart'
+    show clientOuvrirFichierProvider;
 import 'package:koji/apps/client/client_dates.dart';
 import 'package:koji/design/koji_client_charte.dart';
 import 'package:koji/features/marketplace/marketplace_address.dart'
     show adresseExacteManquante;
+import 'package:koji/features/marketplace/marketplace_traduction.dart';
 import 'package:koji/features/marketplace/marketplace_visite_adresse.dart';
 import 'package:koji/features/marketplace/providers/marketplace_providers.dart';
 import 'package:koji/features/marketplace/repository/marketplace_repository.dart';
@@ -19,9 +24,24 @@ String _s(dynamic v) => v is String ? v.trim() : '';
 String cleModeration(Map<String, dynamic> fil) =>
     'radar:${fil['offerId']}:${fil['entrepriseUserId']}';
 
-/// Clé d'un fil : une demande et une entreprise.
-String _cle(Map<String, dynamic> fil) =>
-    '${fil['offerId']}:${fil['entrepriseUserId']}';
+/// Sorte de fil (/api/client/messages) : « radar » (une demande et une
+/// entreprise), « devis » (messages d'un devis signé ou envoyé) ou
+/// « kojipage » (demande envoyée depuis la KojiPage d'une entreprise).
+/// Sans `type` (ancienne réponse) : un fil du Radar.
+String typeFil(Map<String, dynamic> fil) {
+  final type = _s(fil['type']);
+  return type.isEmpty ? 'radar' : type;
+}
+
+/// Clé d'un fil, celle du site : « <demande>:<entreprise> » pour le Radar,
+/// « devis:<quoteId> », « kojipage:<leadId> ». C'est aussi le `fil` de
+/// /client/messages?fil=… et de l'envoi.
+String cleFil(Map<String, dynamic> fil) {
+  final cle = _s(fil['cle']);
+  return cle.isNotEmpty ? cle : '${fil['offerId']}:${fil['entrepriseUserId']}';
+}
+
+String _cle(Map<String, dynamic> fil) => cleFil(fil);
 
 String _nom(Map<String, dynamic> fil) {
   final snapshot = fil['entrepriseSnapshot'];
@@ -36,11 +56,22 @@ List<Map<String, dynamic>> _messages(Map<String, dynamic> fil) =>
 
 String _demande(Map<String, dynamic> fil) {
   final offre = fil['offre'];
-  return offre is Map ? _s(offre['description']) : '';
+  if (offre is! Map) return '';
+  final description = _s(offre['description']);
+  return description.isNotEmpty ? description : _s(offre['titre']);
 }
 
+/// Pièces jointes d'un message de devis (`pieces` : { nom, url }).
+List<Map<dynamic, dynamic>> _pieces(Map<String, dynamic> m) =>
+    ((m['pieces'] as List?) ?? const [])
+        .whereType<Map>()
+        .where((p) => _s(p['nom']).isNotEmpty)
+        .toList();
+
 /// « Messages » (maquette CLI-03) : un fil par entreprise et par demande
-/// (Radar des Chantiers, /api/client/messages), puis le fil ouvert avec ses
+/// (Radar des Chantiers, /api/client/messages), les fils des devis signés ou
+/// envoyés (« devis:<id> ») et des demandes KojiPage (« kojipage:<id> »),
+/// puis le fil ouvert avec ses
 /// bulles et « Écrire un message… ». Un message traduit par l'entreprise
 /// porte `traduction` : « traduit du portugais · voir l'original ». Le nom de
 /// la personne n'apparaît que s'il est enregistré avec le message.
@@ -49,7 +80,8 @@ String _demande(Map<String, dynamic> fil) {
 class ClientMessagesInboxScreen extends ConsumerStatefulWidget {
   const ClientMessagesInboxScreen({super.key, this.fil, this.maintenant});
 
-  /// Fil à ouvrir d'emblée (« demande:entreprise »), depuis une notification.
+  /// Fil à ouvrir d'emblée (« demande:entreprise », « devis:<id> »,
+  /// « kojipage:<id> »), depuis une notification ou un lien du site.
   final String? fil;
 
   /// Horloge figée des tests.
@@ -65,8 +97,6 @@ class _ClientMessagesInboxScreenState
   String? _ouvert;
   final _brouillon = TextEditingController();
   final _marques = <String>{};
-  // Messages traduits dont l'original est affiché.
-  final _originaux = <String>{};
   bool _envoi = false;
   String? _erreur;
 
@@ -112,17 +142,27 @@ class _ClientMessagesInboxScreenState
         _erreur = null;
       });
 
-  /// Ouvrir un fil le lit : ses notifications « radar.message » passent en
-  /// lues, comme sur le site. Jamais bloquant.
+  /// Ouvrir un fil le lit : ses notifications passent en lues, comme sur le
+  /// site (« radar.message » pour le Radar, « company.reply » du devis ou de
+  /// la demande KojiPage sinon). Jamais bloquant.
   Future<void> _marquerLu(Map<String, dynamic> fil) async {
     if (!_marques.add(_cle(fil))) return;
+    final type = typeFil(fil);
+    bool duFil(Map<String, dynamic> n) => switch (type) {
+          'devis' => n['type'] == 'company.reply' &&
+              _s(fil['quoteId']).isNotEmpty &&
+              n['quoteId'] == fil['quoteId'],
+          'kojipage' => n['type'] == 'company.reply' &&
+              _s(fil['leadId']).isNotEmpty &&
+              n['leadId'] == fil['leadId'],
+          _ => n['type'] == 'radar.message' &&
+              n['offerId'] == fil['offerId'] &&
+              n['entrepriseUserId'] == fil['entrepriseUserId'],
+        };
     try {
       final notifications = await _repo.getNotifications();
-      final aMarquer = notifications.where((n) =>
-          n['type'] == 'radar.message' &&
-          n['read'] != true &&
-          n['offerId'] == fil['offerId'] &&
-          n['entrepriseUserId'] == fil['entrepriseUserId']);
+      final aMarquer =
+          notifications.where((n) => n['read'] != true && duFil(n));
       for (final n in aMarquer) {
         await _repo.markNotificationRead(n['id'] as String);
       }
@@ -162,21 +202,34 @@ class _ClientMessagesInboxScreenState
       Map<String, dynamic> fil, String propositionId) async {
     if (_envoi) return;
     setState(() => _erreur = null);
+    final radar = typeFil(fil) == 'radar';
     try {
       await confirmerVisite(
         context,
-        adresseManquante: adresseExacteManquante(
-            fil['offre'] is Map ? fil['offre'] as Map : null),
+        // Fil KojiPage : le site dit lui-même si l'adresse exacte manque.
+        adresseManquante: radar
+            ? adresseExacteManquante(
+                fil['offre'] is Map ? fil['offre'] as Map : null)
+            : fil['demanderAdresse'] == true,
         envoyer: (adresse) async {
           setState(() => _envoi = true);
           try {
-            await _repo.respondRdv(
-              _s(fil['offerId']),
-              entrepriseUserId: _s(fil['entrepriseUserId']),
-              respondsToId: propositionId,
-              accepted: true,
-              adresseExacte: adresse,
-            );
+            if (radar) {
+              await _repo.respondRdv(
+                _s(fil['offerId']),
+                entrepriseUserId: _s(fil['entrepriseUserId']),
+                respondsToId: propositionId,
+                accepted: true,
+                adresseExacte: adresse,
+              );
+            } else {
+              await _repo.respondRdvFil(
+                _cle(fil),
+                respondsToId: propositionId,
+                accepted: true,
+                adresseExacte: adresse,
+              );
+            }
           } finally {
             if (mounted) setState(() => _envoi = false);
           }
@@ -196,13 +249,39 @@ class _ClientMessagesInboxScreenState
     final texte = _brouillon.text.trim();
     if (texte.isEmpty) return;
     _poster(() async {
-      await _repo.sendMessage(
-        fil['offerId'] as String,
-        entrepriseUserId: fil['entrepriseUserId'] as String,
-        message: texte,
-      );
+      if (typeFil(fil) == 'radar') {
+        await _repo.sendMessage(
+          fil['offerId'] as String,
+          entrepriseUserId: fil['entrepriseUserId'] as String,
+          message: texte,
+        );
+      } else {
+        await _repo.sendFilMessage(_cle(fil), texte);
+      }
       _brouillon.clear();
     });
+  }
+
+  /// Pièce jointe d'un message de devis : un fichier de l'espace client se
+  /// télécharge avec la session ; une adresse du site ou un lien signé
+  /// s'ouvre dans le navigateur.
+  Future<void> _ouvrirPiece(String url, String nom) async {
+    try {
+      if (url.startsWith('/api/client/')) {
+        await ref.read(clientOuvrirFichierProvider)(url, nom);
+        return;
+      }
+      final uri = Uri.tryParse(
+          url.startsWith('/') ? '${KojiWebApiConfig.baseUrl}$url' : url);
+      if (uri == null || (uri.scheme != 'https' && uri.scheme != 'http')) {
+        throw const FormatException();
+      }
+      if (!await launchUrl(uri, mode: LaunchMode.externalApplication)) {
+        throw const FormatException();
+      }
+    } catch (_) {
+      if (mounted) setState(() => _erreur = "Impossible d'ouvrir $nom.");
+    }
   }
 
   @override
@@ -230,6 +309,22 @@ class _ClientMessagesInboxScreenState
     Map<String, dynamic>? ouvert;
     for (final f in fils) {
       if (_cle(f) == _ouvert) ouvert = f;
+    }
+    // « Écrire à l'entreprise » depuis un devis sans message encore : le fil
+    // s'ouvre vide, le premier message le crée.
+    final demande = _ouvert;
+    if (ouvert == null &&
+        demande != null &&
+        demande.startsWith('devis:') &&
+        demande.length > 6 &&
+        async.hasValue &&
+        !async.isLoading) {
+      ouvert = {
+        'type': 'devis',
+        'cle': demande,
+        'quoteId': demande.substring(6),
+        'messages': const <Map<String, dynamic>>[],
+      };
     }
     if (ouvert != null && ouvert['unread'] == true) {
       final fil = ouvert;
@@ -313,7 +408,8 @@ class _ClientMessagesInboxScreenState
   }
 
   String _apercu(Map<String, dynamic> fil) {
-    if (ref.read(moderationProvider).blockedThreads.contains(cleModeration(fil))) {
+    if (typeFil(fil) == 'radar' &&
+        ref.read(moderationProvider).blockedThreads.contains(cleModeration(fil))) {
       return 'Entreprise bloquée';
     }
     final messages = _messages(fil);
@@ -332,6 +428,7 @@ class _ClientMessagesInboxScreenState
   /// Ce qui est signalé : le fil avec cette entreprise, et un extrait de ses
   /// derniers messages pour l'équipe Koji.
   ReportTarget _cible(Map<String, dynamic> fil) {
+    final radar = typeFil(fil) == 'radar';
     final recus = _messages(fil)
         .where((m) => m['senderType'] == 'entreprise')
         .map((m) => _s(m['message']))
@@ -342,7 +439,7 @@ class _ClientMessagesInboxScreenState
         demande.length > 40 ? '${demande.substring(0, 40)}…' : demande;
     return ReportTarget(
       kind: 'conversation',
-      id: cleModeration(fil),
+      id: radar ? cleModeration(fil) : _cle(fil),
       label:
           'Conversation avec ${_nom(fil)}${court.isEmpty ? '' : ' · $court'}',
       excerpt: recus.reversed.take(5).toList().reversed.join(' / '),
@@ -375,26 +472,35 @@ class _ClientMessagesInboxScreenState
     }
   }
 
-  Widget _menu(Map<String, dynamic> fil, bool bloque) =>
-      PopupMenuButton<String>(
-        tooltip: 'Signaler ou bloquer',
-        icon: const Icon(Icons.more_vert, color: ClCharte.blanc),
-        onSelected: (a) => _moderer(a, fil),
-        itemBuilder: (_) => [
-          const PopupMenuItem(
-              value: 'signaler', child: Text('Signaler la conversation')),
+  /// Bloquer n'existe que dans le Radar (blocage tenu par le serveur) ;
+  /// Signaler, dans tous les fils.
+  Widget _menu(Map<String, dynamic> fil, bool bloque) {
+    final radar = typeFil(fil) == 'radar';
+    return PopupMenuButton<String>(
+      tooltip: radar ? 'Signaler ou bloquer' : 'Signaler la conversation',
+      icon: const Icon(Icons.more_vert, color: ClCharte.blanc),
+      onSelected: (a) => _moderer(a, fil),
+      itemBuilder: (_) => [
+        const PopupMenuItem(
+            value: 'signaler', child: Text('Signaler la conversation')),
+        if (radar)
           bloque
               ? const PopupMenuItem(
                   value: 'debloquer', child: Text('Débloquer cette entreprise'))
               : const PopupMenuItem(
                   value: 'bloquer', child: Text('Bloquer cette entreprise')),
-        ],
-      );
+      ],
+    );
+  }
 
   Widget _fil(Map<String, dynamic> fil, DateTime maintenant) {
     final nom = _nom(fil);
-    final bloque = ref.watch(moderationProvider
-        .select((m) => m.blockedThreads.contains(cleModeration(fil))));
+    final type = typeFil(fil);
+    final radar = type == 'radar';
+    // Blocage, photos, « Voir la demande » : fils du Radar seulement.
+    final bloque = radar &&
+        ref.watch(moderationProvider
+            .select((m) => m.blockedThreads.contains(cleModeration(fil))));
     // Bloquée : les messages de l'entreprise sont masqués, la réponse fermée.
     final messages = _messages(fil)
         .where((m) => !bloque || m['senderType'] != 'entreprise')
@@ -405,95 +511,107 @@ class _ClientMessagesInboxScreenState
         .map((m) => m['respondsToId'])
         .whereType<String>()
         .toSet();
-    final photosDemandees = messages.any((m) => m['kind'] == 'photo_request');
+    final photosDemandees =
+        radar && messages.any((m) => m['kind'] == 'photo_request');
     final photosMontrees = messages.any((m) => m['kind'] == 'photo_grant');
+    final quoteId = _s(fil['quoteId']);
 
     Widget bulle(Map<String, dynamic> m) {
       final date = lireDate(m['createdAt']);
-      final aRepondre = m['kind'] == 'rdv_proposal' &&
+      // Visite proposée par l'entreprise (Radar ou KojiPage), sans réponse.
+      final aRepondre = type != 'devis' &&
+          m['kind'] == 'rdv_proposal' &&
           m['senderType'] == 'entreprise' &&
           !repondus.contains(m['id']);
       void repondre(bool accepte) => accepte
           ? _accepterVisite(fil, m['id'] as String)
-          : _poster(() => _repo.respondRdv(
-                offerId,
-                entrepriseUserId: entrepriseUserId,
-                respondsToId: m['id'] as String,
-                accepted: false,
-              ));
+          : _poster(() => radar
+              ? _repo.respondRdv(
+                  offerId,
+                  entrepriseUserId: entrepriseUserId,
+                  respondsToId: m['id'] as String,
+                  accepted: false,
+                )
+              : _repo.respondRdvFil(
+                  _cle(fil),
+                  respondsToId: m['id'] as String,
+                  accepted: false,
+                ));
+      final envoyee = m['senderType'] == 'particulier';
       // Traduit par l'entreprise avant l'envoi (CLI-03) : « traduit du
       // portugais · voir l'original » ; un appui montre l'original.
-      final traduction =
-          m['traduction'] is Map ? m['traduction'] as Map : const {};
-      final original = _s(traduction['original']);
-      final id = _s(m['id']);
-      final voir = _originaux.contains(id);
-      final envoyee = m['senderType'] == 'particulier';
-      final traduite = original.isEmpty
-          ? null
-          : Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                if (voir)
-                  Padding(
-                    padding: const EdgeInsets.only(bottom: 6),
-                    child: Text('Original : $original',
-                        textDirection: traduction['sens'] == 'rtl'
-                            ? TextDirection.rtl
-                            : null,
-                        style: ClCharte.texte(13,
-                            couleur: envoyee ? ClCharte.clair : ClCharte.gris,
-                            hauteur: 1.45)),
+      final traduction = traductionDuMessage(m);
+      final encre = envoyee ? ClCharte.blanc : ClCharte.marine;
+      final sous = <Widget>[
+        // Pièces jointes d'un message de devis : le nom, ouvrable s'il a
+        // une adresse.
+        for (final p in _pieces(m))
+          Semantics(
+            link: _s(p['url']).isNotEmpty,
+            child: GestureDetector(
+              behavior: HitTestBehavior.opaque,
+              onTap: _s(p['url']).isEmpty
+                  ? null
+                  : () => _ouvrirPiece(_s(p['url']), _s(p['nom'])),
+              child: Row(
+                children: [
+                  Icon(Icons.attach_file, size: 15, color: encre),
+                  const SizedBox(width: 4),
+                  Expanded(
+                    child: Text(_s(p['nom']),
+                        style: ClCharte.texte(13, couleur: encre).copyWith(
+                            decoration: _s(p['url']).isEmpty
+                                ? null
+                                : TextDecoration.underline,
+                            decorationColor: encre)),
                   ),
-                Semantics(
-                  button: true,
-                  child: GestureDetector(
-                    behavior: HitTestBehavior.opaque,
-                    onTap: () => setState(() =>
-                        voir ? _originaux.remove(id) : _originaux.add(id)),
-                    child: Text.rich(
-                      TextSpan(children: [
-                        TextSpan(
-                            text: 'traduit du ${_s(traduction['langue'])} · '),
-                        TextSpan(
-                          text: voir ? "masquer l'original" : "voir l'original",
-                          style: const TextStyle(
-                              decoration: TextDecoration.underline),
-                        ),
-                      ]),
-                      style: ClCharte.texte(11,
-                          couleur: envoyee ? ClCharte.clair : ClCharte.gris),
-                    ),
-                  ),
-                ),
-              ],
-            );
+                ],
+              ),
+            ),
+          ),
+        if (traduction != null)
+          MentionTraduction(
+              key: ValueKey('traduction-${_s(m['id'])}'),
+              traduction: traduction,
+              envoyee: envoyee),
+        if (aRepondre)
+          Row(
+            children: [
+              Expanded(
+                child: ClBouton('Accepter',
+                    compact: true,
+                    onPressed: _envoi ? null : () => repondre(true)),
+              ),
+              const SizedBox(width: 8),
+              Expanded(
+                child: ClBouton('Refuser',
+                    secondaire: true,
+                    compact: true,
+                    onPressed: _envoi ? null : () => repondre(false)),
+              ),
+            ],
+          ),
+      ];
       return ClBulle(
         texte: _s(m['message']),
         envoyee: envoyee,
         // Nom de la personne seulement s'il est enregistré avec le message.
         auteur: _s(m['auteur']),
         note: date == null ? '' : horodatage(date, maintenant),
-        actions: traduite != null && !aRepondre
-            ? traduite
-            : aRepondre
-            ? Row(
-                children: [
-                  Expanded(
-                    child: ClBouton('Accepter',
-                        compact: true,
-                        onPressed: _envoi ? null : () => repondre(true)),
-                  ),
-                  const SizedBox(width: 8),
-                  Expanded(
-                    child: ClBouton('Refuser',
-                        secondaire: true,
-                        compact: true,
-                        onPressed: _envoi ? null : () => repondre(false)),
-                  ),
+        actions: switch (sous.length) {
+          0 => null,
+          1 => sous.first,
+          _ => Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                for (final (i, w) in sous.indexed) ...[
+                  if (i > 0) const SizedBox(height: 6),
+                  w,
                 ],
-              )
-            : null,
+              ],
+            ),
+        },
       );
     }
 
@@ -513,13 +631,25 @@ class _ClientMessagesInboxScreenState
                 : () => _poster(() => _repo.grantPhotos(offerId,
                     entrepriseUserId: entrepriseUserId))),
       for (final m in messages.reversed) bulle(m),
-      Align(
-        alignment: Alignment.centerLeft,
-        child: ClLien('Voir la demande : visite, photos, paiements',
-            taille: 12,
-            onTap: () =>
-                context.push('/client/marketplace/${Uri.encodeComponent(offerId)}')),
-      ),
+      if (messages.isEmpty && !radar)
+        Text('Votre message arrive à $nom, dans Koji.',
+            style: ClCharte.texte(13, couleur: ClCharte.gris)),
+      if (radar)
+        Align(
+          alignment: Alignment.centerLeft,
+          child: ClLien('Voir la demande : visite, photos, paiements',
+              taille: 12,
+              onTap: () => context.push(
+                  '/client/marketplace/${Uri.encodeComponent(offerId)}')),
+        )
+      else if (type == 'devis' && quoteId.isNotEmpty)
+        Align(
+          alignment: Alignment.centerLeft,
+          child: ClLien('Voir le devis et le chantier',
+              taille: 12,
+              onTap: () => context
+                  .push('/client/devis/${Uri.encodeComponent(quoteId)}')),
+        ),
     ];
 
     return ClEcran(

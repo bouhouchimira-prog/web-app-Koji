@@ -68,22 +68,29 @@ async function charger(entreprise, db) {
     if (!o) continue;
     const bloque = clientsBloques.has(o.userId);
     const m = bloque ? tous.filter((x) => x.senderType !== "particulier") : tous;
+    const reponses = new Map(tous.filter((x) => x.kind === "rdv_response" && x.respondsToId).map((x) => [x.respondsToId, x.rdvStatus]));
     fils.push({
       cle: `radar:${offerId}`, type: "radar", pro: false, offreId: offerId, projectId: "", bloque,
       titre: nomCourt(o.clientName), sousTitre: [o.metier, String(o.description || "").slice(0, 50)].filter(Boolean).join(" · "),
       // traduction : message écrit dans la langue de l'artisan, envoyé en
-      // français (son original reste consultable).
-      messages: m.map((x) => ({ id: x.id, texte: x.message || "", le: x.createdAt, entreprise: x.senderType === "entreprise", kind: x.kind || "text", traduction: traductionPublique(x) }))
+      // français (son original reste consultable). Visites (lot C) : date,
+      // réponse, et si la proposition a déjà reçu sa réponse.
+      messages: m.map((x) => ({
+        id: x.id, texte: x.message || "", le: x.createdAt, entreprise: x.senderType === "entreprise", kind: x.kind || "text", traduction: traductionPublique(x),
+        rdvDate: x.rdvDate || null, respondsToId: x.respondsToId || null, rdvStatus: x.rdvStatus || null,
+        repondu: x.kind === "rdv_proposal" ? reponses.has(x.id) : false, reponse: x.kind === "rdv_proposal" ? reponses.get(x.id) || null : null
+      }))
     });
   }
   // Demandes reçues par la KojiPage (PRO-13.1) : la demande du client, puis
-  // les réponses envoyées par e-mail.
+  // les échanges. Lot C : une demande reliée à un compte Koji (clientUserId)
+  // a un fil à double sens (le client répond dans Koji Client).
   for (const d of (db.companySiteLeads || []).filter((x) => x.userId === userId)) {
     const premier = d.message || (d.projet ? texteProjet(d.projet).split(String.fromCharCode(10)).join(" · ") : "Demande de devis");
     fils.push({
       cle: `kojipage:${d.id}`, type: "kojipage", pro: false, leadId: d.id, projectId: "",
       titre: clientAffiche(d).nom || "Client", sousTitre: `KojiPage · ${d.prestation || d.projet?.piece || "demande de devis"}`,
-      messages: [{ id: `${d.id}-0`, texte: premier, le: d.createdAt, entreprise: false }, ...(d.messages || []).map((m, i) => ({ id: `${d.id}-${i + 1}`, texte: m.texte, le: m.le, entreprise: true }))]
+      messages: [{ id: `${d.id}-0`, texte: premier, le: d.createdAt, entreprise: false }, ...(d.messages || []).map((m, i) => ({ id: m.id || `${d.id}-${i + 1}`, texte: m.texte, le: m.le, entreprise: m.entreprise !== false, kind: m.kind || "text", rdvDate: m.rdvDate || null, rdvStatus: m.rdvStatus || null }))]
     });
   }
   // Échanges du Réseau pro (PRO-14) : les fils « Pros » de la messagerie.
@@ -221,7 +228,7 @@ export async function GET(request) {
     const contexte = f.type === "client" ? contexteDevis(db, userId, f, ctx) : f.type === "reseau" ? { chantier: "Réseau pro", etiquettes: [{ texte: "Réseau pro · sans jeton", alerte: false }, ...(f.retenu ? [{ texte: "Retenu", alerte: false }] : [])], details: [["Sujet", f.sousTitre.replace(/^Réseau pro · /, "")]], documents: [{ titre: "Ouvrir dans le Réseau pro", lien: `/reseau-pro?tab=echanges&e=${f.echangeId}` }], dansCeFil: `${f.titre} et vous, entre professionnels.` } : f.type === "kojipage" ? (() => {
       const d = (db.companySiteLeads || []).find((x) => x.id === f.leadId) || {};
       const etat = etatDemande(d);
-      return { chantier: "Demande KojiPage", etiquettes: [{ texte: "Demande KojiPage · sans jeton", alerte: false }, { texte: ETATS_DEMANDE[etat], alerte: etat === "a_repondre" }], details: [["Demande", (d.projet ? texteProjet(d.projet) : d.message || "").slice(0, 200)], d.city ? ["Ville", d.city] : null].filter(Boolean), documents: [{ titre: "Fiche de la demande", lien: `/kojipage/demandes?id=${d.id}` }], dansCeFil: `${f.titre} et vous. Vos réponses partent par e-mail.` };
+      return { chantier: "Demande KojiPage", etiquettes: [{ texte: "Demande KojiPage · sans jeton", alerte: false }, { texte: ETATS_DEMANDE[etat], alerte: etat === "a_repondre" }], details: [["Demande", (d.projet ? texteProjet(d.projet) : d.message || "").slice(0, 200)], d.city ? ["Ville", d.city] : null].filter(Boolean), documents: [{ titre: "Fiche de la demande", lien: `/kojipage/demandes?id=${d.id}` }], dansCeFil: d.clientUserId ? `${f.titre} et vous. Le client lit vos réponses dans Koji et vous répond ici.` : `${f.titre} et vous. Vos réponses partent par e-mail.` };
     })() : (() => {
       const o = (db.chantierOffres || []).find((x) => x.id === f.offreId);
       return { chantier: o?.metier || "Demande Radar", etiquettes: [{ texte: "Demande du Radar", alerte: false }], details: [["Demande", String(o?.description || "").slice(0, 160)]], documents: [{ titre: "Fiche de la demande", lien: `/marketplace/${f.offreId}` }], dansCeFil: `${f.titre} et vous.` };

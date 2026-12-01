@@ -12,6 +12,7 @@ import {
 } from "../../../../../lib/document-generator";
 import { avecProfil } from "../../../../../lib/document-profil.js";
 import { avecLignesApp } from "../../../../../lib/devis-app-lignes.js";
+import { lireExemplaire } from "../../../../../lib/exemplaire-signe.js";
 import { getSupabaseAdmin } from "../../../../../lib/supabase.js";
 import { fixObjectText } from "../../../../../lib/text";
 import { checkTrialGenerateLimit, checkTrialEditLimit, persistTrialPatch } from "../../../../../lib/plan";
@@ -45,6 +46,12 @@ export async function GET(request, context) {
     .maybeSingle();
   if (error) return badRequest(`Lecture du devis impossible: ${error.message}`, 500);
   if (!row) return badRequest("Devis introuvable.", 404);
+  // Lot B : un devis signé se télécharge tel qu'il a été signé (exemplaire
+  // conservé, empreinte vérifiée), jamais refabriqué.
+  if (type === "quote" && format === "pdf") {
+    const stocke = await lireExemplaire(getSupabaseAdmin(), row).catch(() => null);
+    if (stocke) return responseFor(stocke, quoteDocumentFilename(mapQuote(row), type, format), "application/pdf", inline);
+  }
   // Devis de l'app : lignes lues dans quote_rooms / quote_tasks (PRO-25).
   const quote = fixObjectText(await avecLignesApp(getSupabaseAdmin(), mapQuote(row)));
 

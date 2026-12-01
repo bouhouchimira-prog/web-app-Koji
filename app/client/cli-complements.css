@@ -31,3 +31,11 @@
 .kcx-zoom img{max-width:100%;max-height:80vh;object-fit:contain}
 .kcx-zoom p{margin:0;color:#FFFFFF;font-size:13px}
 .kcx-zoom button{background:#FFFFFF;color:#101529;border:1px solid #FFFFFF;padding:8px 14px;font:inherit;font-size:14px;cursor:pointer}
+
+/* « Recevoir les propositions » (CLI-01, lot C) : inscription au dernier
+   moment, par-dessus la page, sans perdre le projet. */
+.kcx-insc-voile{position:fixed;inset:0;z-index:80;background:rgba(16,21,41,.45)}
+.kcx-insc{position:fixed;z-index:81;left:50%;top:50%;transform:translate(-50%,-50%);width:min(460px,calc(100% - 32px));max-height:calc(100% - 32px);overflow:auto;background:#FFFFFF;border:1px solid #E6E2DA;padding:20px;display:flex;flex-direction:column;gap:12px}
+.kcx-insc-h{display:flex;justify-content:space-between;align-items:center;gap:12px}
+.kcx-insc-h h2{margin:0;font-size:18px}
+.kcx-insc form{display:flex;flex-direction:column;gap:10px}

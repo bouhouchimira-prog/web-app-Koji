@@ -286,7 +286,12 @@ String relanceAction(Invoice invoice, {DateTime? now}) {
 bool isCompanyClient(Invoice invoice, List<Map<String, dynamic>> quotes) =>
     quotes.any((q) => q['id'] == invoice['quoteId'] && q['clientType'] == 'societe');
 
-bool isSignedQuote(Map<String, dynamic> quote) => quote['status'] == 'Signe' || quote['signatureStatus'] == 'Signe';
+// Un devis rétracté (retracteLe, ou signatureStatus « Retracte ») ne se
+// facture plus (PRO-03.7) : ni acompte, ni situation.
+bool isSignedQuote(Map<String, dynamic> quote) =>
+    '${quote['retracteLe'] ?? ''}'.isEmpty &&
+    quote['signatureStatus'] != 'Retracte' &&
+    (quote['status'] == 'Signe' || quote['signatureStatus'] == 'Signe');
 
 const amountModes = {
   'deposit': 'Acompte',

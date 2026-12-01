@@ -211,6 +211,9 @@ class ProKojiWebClient {
 
   Future<void> retirerPosition(String offreId) => _send('DELETE', '/api/marketplace/offres/$offreId/positionner');
 
+  /// « Demander l'accès aux photos » du client (fil du Radar).
+  Future<void> demanderPhotos(String offreId) => _send('POST', '/api/marketplace/offres/$offreId/messages', {'kind': 'photo_request'});
+
   Future<void> masquerOffre(String offreId, String raison) => _send('POST', '/api/marketplace/offres/$offreId/masquer', {'raison': raison});
 
   Future<Map<String, dynamic>> mesPositions() async {

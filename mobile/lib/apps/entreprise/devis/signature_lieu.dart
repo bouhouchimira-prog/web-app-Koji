@@ -92,6 +92,35 @@ String lundiApres(String fin) {
   return j;
 }
 
+/// Contrôle de « Lancer le chantier » (PRO-03.7 / PRO-02.1).
+/// - devis rétracté : aucun lancement ;
+/// - démarrage pendant le délai de rétractation : seulement si le client
+///   l'a demandé expressément à la signature (`demarrageDemande`), et pas
+///   avant la date qu'il a demandée ; sinon Koji propose le lundi qui suit
+///   la fin du délai (ou la date demandée par le client).
+/// [devis] : le devis au format du site (retracteLe, signatureStatus,
+/// retractationJusquau, demarrageDemande).
+typedef ControleDemarrage = ({bool autorise, String motif, String proposition});
+
+ControleDemarrage controleDemarrage(Map devis, String debut) {
+  String s(dynamic v) => v == null ? '' : '$v';
+  if (s(devis['retracteLe']).isNotEmpty || devis['signatureStatus'] == 'Retracte') {
+    return (autorise: false, motif: "Le client s'est rétracté : le devis est annulé, le chantier ne se lance pas.", proposition: '');
+  }
+  final fin = _j(s(devis['retractationJusquau']));
+  final jour = _j(debut);
+  if (fin.isEmpty || jour.isEmpty || jour.compareTo(fin) > 0) return (autorise: true, motif: '', proposition: '');
+  final demande = _j(s(devis['demarrageDemande']));
+  if (demande.isNotEmpty && jour.compareTo(demande) >= 0) return (autorise: true, motif: '', proposition: '');
+  return (
+    autorise: false,
+    motif: demande.isEmpty
+        ? "Démarrage pendant le délai de rétractation (jusqu'au ${_court(fin)} inclus) sans demande expresse du client."
+        : 'Le client a demandé un démarrage le ${_court(demande)}, pas avant, pendant le délai de rétractation.',
+    proposition: demande.isEmpty ? lundiApres(fin) : demande,
+  );
+}
+
 String libelleLundi(String jour) => 'lundi ${_court(jour)}';
 String jourCourt(String jour) => _court(jour);
 

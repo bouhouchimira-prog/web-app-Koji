@@ -143,10 +143,19 @@ describe("Koji Client : chantier, paiements et documents (CLI-02)", () => {
     assert.ok(!avecFichier.some((d) => d.id === "retractation"), "délai terminé : plus de formulaire");
   });
 
-  it("écrit à l'entreprise par la demande Radar, sinon par e-mail", () => {
-    assert.equal(contactEntreprise(devis({ chantierOffreId: "radar-1" }), entreprise).lien, "/client/radar/radar-1?entreprise=e1");
-    assert.equal(contactEntreprise(devis(), entreprise).lien, "mailto:contact@abl.fr?subject=Devis%202026-041");
-    assert.equal(contactEntreprise(devis(), { nom: "X" }), null);
+  it("écrit à l'entreprise dans Koji : le fil de la demande Radar, sinon celui du devis", () => {
+    assert.equal(contactEntreprise(devis({ chantierOffreId: "radar-1" }), entreprise).lien, "/client/messages?fil=radar-1%3Ae1");
+    const fil = contactEntreprise(devis(), entreprise);
+    assert.equal(fil.lien, "/client/messages?fil=devis%3Aq1");
+    assert.equal(fil.externe, false);
+    assert.equal(contactEntreprise(devis(), { nom: "X" }).lien, "/client/messages?fil=devis%3Aq1", "jamais de mailto hors de Koji");
+  });
+
+  it("sans espace Koji (lien de signature) : la demande Radar, sinon par e-mail", () => {
+    const sans = { messagerie: false };
+    assert.equal(contactEntreprise(devis({ chantierOffreId: "radar-1" }), entreprise, sans).lien, "/client/radar/radar-1?entreprise=e1");
+    assert.equal(contactEntreprise(devis(), entreprise, sans).lien, "mailto:contact@abl.fr?subject=Devis%202026-041");
+    assert.equal(contactEntreprise(devis(), { nom: "X" }, sans), null);
   });
 
   it("assemble la page : onglet par défaut, sans secret", () => {
@@ -174,7 +183,10 @@ describe("Koji Client : chantier, paiements et documents (CLI-02)", () => {
     assert.equal(v.emailMasque, "s••••@••••.fr");
     assert.equal(v.apres.texte, "Signé le 3 nov. 2026 à 09:12. Votre exemplaire et le formulaire de rétractation partent à s••••@••••.fr.");
     assert.deepEqual(v.apres.etapes.map((e) => e.titre), ["Acompte", "Date de début", "Suivre le chantier"]);
-    eq(v.apres.etapes[0].texte, "ABL Expert Renov vous envoie la facture d'acompte (30 % · 1 739,56 €).");
+    // Lot B (CLI-07) : payable après le délai, ou avant sur demande.
+    eq(v.apres.etapes[0].texte, "ABL Expert Renov vous envoie la facture d'acompte (30 % · 1 739,56 €), payable après le délai de rétractation.");
+    const anticipe = vueLienSignature(devis({ clientEmail: "sophie.l@exemple.fr", startDate: "2026-11-12", demarrageDemande: "2026-11-12" }), { entreprise, maintenant });
+    eq(anticipe.apres.etapes[0].texte, "ABL Expert Renov vous envoie la facture d'acompte (30 % · 1 739,56 €), payable avant la fin du délai de rétractation puisque vous avez demandé un démarrage anticipé.");
     assert.equal(v.devis.pdf, "/api/signatures/tok/pdf");
     assert.equal(emailMasque("x"), "");
     const aSigner = vueLienSignature(devis({ status: "Envoye", signatureStatus: "", signedAt: "", retractationJusquau: "" }), { entreprise, maintenant });

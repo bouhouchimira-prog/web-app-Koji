@@ -105,6 +105,8 @@ Map<String, dynamic> _vue({bool aSigner = true, bool mentionTva = true}) => {
       'ongletParDefaut': aSigner ? 'devis' : 'chantier',
       'projectId': 'p_7',
       'finChantier': null,
+      // Version envoyée lue par le client (PRO-03.6), renvoyée à la signature.
+      'version': aSigner ? {'numero': '002', 'empreinte': 'sha256-v2'} : null,
       'devis': _devis(aSigner: aSigner, mentionTva: mentionTva),
       'chantier': aSigner
           ? null
@@ -291,6 +293,8 @@ void main() {
     final envoye = depot.signatureEnvoyee!;
     expect(envoye['consent'], isTrue);
     expect(envoye['mentionTva'], isTrue);
+    // La version lue part avec la signature (le serveur refuse une autre).
+    expect(envoye['empreinte'], 'sha256-v2');
     // Démarrage anticipé non demandé : la case est restée vide.
     expect(envoye['demandeExpresse'], isFalse);
     final image = envoye['signature'] as String;
@@ -337,6 +341,8 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.text("Ce devis n'est pas à signer."), findsOneWidget);
     expect(find.text('Devis à signer'), findsOneWidget);
+    // 409 : la page est relue avant de laisser signer à nouveau.
+    expect(depot.appels.where((a) => a == 'chantier:q_41').length, greaterThanOrEqualTo(2));
   });
 
   testWidgets('chantier : avancement, étapes, signaler et écrire à l\'entreprise',

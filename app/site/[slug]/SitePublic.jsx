@@ -1,5 +1,7 @@
 "use client";
 
+import { confirmationDemande } from "../../../lib/compte-particulier-demande";
+
 import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import { DM_Sans, Shippori } from "../../fonts";
@@ -110,11 +112,12 @@ function MessageSimple({ site, prestation, source }) {
       const r = await fetch(`/api/site/${site.slug}/lead`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ ...f, prestation, photos, consentement, source }) });
       const d = await r.json();
       if (!r.ok) throw new Error(d.error || "Envoi impossible.");
-      setOk(true);
+      setOk(confirmationDemande(d, site.title || site.name || "L'entreprise"));
     } catch (er) { setErreur(er.message); }
     setBusy(false);
   }
-  if (ok) return <p className="kps-ok" role="status">Votre demande est envoyée à {site.title || site.name}. L'entreprise vous répond par e-mail ou par téléphone.</p>;
+  // Lot C : la réponse arrive dans l'espace Koji du client (créé ou relié à l'envoi).
+  if (ok) return <p className="kps-ok" role="status">Votre demande est envoyée à {site.title || site.name}. {ok.texte}{ok.lien ? <> <a href={ok.lien}>{ok.libelle}</a></> : null}</p>;
   return (
     <form className="kps-form" onSubmit={envoyer}>
       {prestation ? <p className="kps-mut">À propos de : <b>{prestation}</b></p> : null}

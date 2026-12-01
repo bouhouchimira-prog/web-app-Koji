@@ -24,8 +24,22 @@ const STATUS_LABEL = {
   Publiee: "Publiée",
   "En attente": "En attente",
   Terminee: "Terminée",
-  SansSuite: "Sans suite"
+  SansSuite: "Sans suite",
+  Attribuee: "Entreprise choisie",
+  Retiree: "Retirée"
 };
+
+// « traduit du portugais · voir l'original » (CLI-03), comme dans Messages.
+function Traduction({ tr }) {
+  const [voir, setVoir] = useState(false);
+  if (!tr) return null;
+  return (
+    <>
+      {voir ? <span className="kcx-orig" dir={tr.sens === "rtl" ? "rtl" : "auto"}>Original : {tr.original}</span> : null}
+      <small>traduit du {tr.langue} · <button type="button" className="kc3-lien" onClick={() => setVoir((v) => !v)} aria-expanded={voir}>{voir ? "masquer l'original" : "voir l'original"}</button></small>
+    </>
+  );
+}
 
 function SendIcon() {
   return (
@@ -55,6 +69,8 @@ export default function RadarOffreDetailPage() {
   const [draft, setDraft] = useState("");
   const [sending, setSending] = useState(false);
   const [positioned, setPositioned] = useState([]);
+  const [kojiPages, setKojiPages] = useState({});
+  const [retrait, setRetrait] = useState(false);
   const [showRdvForm, setShowRdvForm] = useState(false);
   const [rdvDate, setRdvDate] = useState("");
   const [paiements, setPaiements] = useState([]);
@@ -84,8 +100,16 @@ export default function RadarOffreDetailPage() {
 
     fetch(`/api/marketplace/offres/${params.id}/positionner`)
       .then((r) => r.json())
-      .then((data) => setPositioned((data.positionnements || []).map((p) => p.entrepriseUserId)))
+      .then((data) => {
+        setPositioned((data.positionnements || []).map((p) => p.entrepriseUserId));
+        setKojiPages(Object.fromEntries((data.positionnements || []).filter((p) => p.kojiPage).map((p) => [p.entrepriseUserId, p.kojiPage])));
+      })
       .catch(() => {});
+
+    // « Prendre rendez-vous », « Écrire à l'entreprise » (lot C) :
+    // ?entreprise= ouvre directement le fil de cette entreprise.
+    const entreprise = new URLSearchParams(window.location.search).get("entreprise");
+    if (entreprise) setActiveEntrepriseId(entreprise);
 
     fetch(`/api/marketplace/offres/${params.id}/paiement`)
       .then((r) => r.json())
@@ -133,19 +157,37 @@ export default function RadarOffreDetailPage() {
     }
   }
 
+  const demanderAdresse = Boolean(offre) && (adresseForcee || adresseExacteManquante(offre));
+
+  // Le client propose un créneau ; l'entreprise peut le confirmer
+  // directement, donc l'adresse exacte part avec la proposition quand la
+  // demande n'a que la ville (maquette PRO-13.5).
   async function proposeRdv(event) {
     event.preventDefault();
     if (!rdvDate || !activeEntrepriseId) return;
+    const exacte = adresseExacte.replace(/\s+/g, " ").trim();
+    if (demanderAdresse && exacte.length < 6) { setAdresseErreur(MESSAGE_ADRESSE_VISITE); return; }
     setSending(true);
+    setAdresseErreur("");
     try {
       const response = await fetch(`/api/marketplace/offres/${params.id}/messages`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ kind: "rdv_proposal", rdvDate: new Date(rdvDate).toISOString(), entrepriseUserId: activeEntrepriseId })
+        body: JSON.stringify({ kind: "rdv_proposal", rdvDate: new Date(rdvDate).toISOString(), entrepriseUserId: activeEntrepriseId, ...(demanderAdresse ? { adresseExacte: exacte } : {}) })
       });
       const data = await response.json();
+      if (!response.ok && data.code === "adresse_requise") {
+        setAdresseForcee(true);
+        setAdresseErreur(data.error || MESSAGE_ADRESSE_VISITE);
+        return;
+      }
       if (!response.ok) throw new Error(data.error || "Erreur lors de l'envoi.");
       setMessages((prev) => [...prev, data.message]);
+      if (demanderAdresse) {
+        setOffre((o) => (o ? { ...o, address: exacte } : o));
+        setAdresseForcee(false);
+        setAdresseExacte("");
+      }
       setShowRdvForm(false);
       setRdvDate("");
     } catch (err) {
@@ -155,7 +197,27 @@ export default function RadarOffreDetailPage() {
     }
   }
 
-  const demanderAdresse = Boolean(offre) && (adresseForcee || adresseExacteManquante(offre));
+  // Retirer sa demande (CLI-01, lot C) : les entreprises positionnées sont
+  // prévenues et leurs jetons réservés leur sont rendus.
+  async function retirerDemande() {
+    if (!window.confirm("Retirer votre demande ?\n\nElle quitte le Radar et les entreprises qui vous ont répondu sont prévenues. Vos messages restent consultables.")) return;
+    setRetrait(true);
+    setError("");
+    try {
+      const response = await fetch(`/api/client/projets/${encodeURIComponent(params.id)}`, {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ action: "retirer" })
+      });
+      const data = await response.json().catch(() => ({}));
+      if (!response.ok) throw new Error(data.error || "La demande n'a pas pu être retirée.");
+      setOffre((o) => (o ? { ...o, status: "Retiree" } : o));
+    } catch (err) {
+      setError(err.message);
+    } finally {
+      setRetrait(false);
+    }
+  }
 
   async function respondRdv(proposalId, rdvStatus) {
     if (!activeEntrepriseId) return;
@@ -284,9 +346,20 @@ export default function RadarOffreDetailPage() {
         </div>
       ) : null}
 
-      <div className="kc-info">
-        Dès qu'une entreprise dont la zone couvre votre adresse se positionne, vous recevrez son devis ici.
-      </div>
+      {offre.status === "Retiree" ? (
+        <div className="kc-info">Vous avez retiré cette demande. Les entreprises qui vous avaient répondu ont été prévenues.</div>
+      ) : offre.status === "Attribuee" ? (
+        <div className="kc-info">Vous avez choisi une entreprise pour ce projet. Les autres ont été prévenues.</div>
+      ) : (
+        <>
+          <div className="kc-info">
+            Dès qu'une entreprise dont la zone couvre votre adresse se positionne, vous recevrez son devis ici.
+          </div>
+          <div className="kc3-outils">
+            <button type="button" className="kc3-lien" onClick={retirerDemande} disabled={retrait}>{retrait ? "Retrait…" : "Retirer ma demande"}</button>
+          </div>
+        </>
+      )}
     </section>
   ) : null;
 
@@ -330,20 +403,27 @@ export default function RadarOffreDetailPage() {
             </a>
           ) : null}
         </div>
-        {activeConversation.snapshot?.isPro ? (
-          <a
-            className="kc2-row"
-            href={`/api/marketplace/offres/${params.id}/entreprise-card?entrepriseUserId=${activeConversation.entrepriseUserId}&preview=1`}
-            target="_blank"
-            rel="noopener noreferrer"
-          >
-            <span className="ic"><CardIcon /></span>
-            <div>
-              <strong>Carte de visite Koji</strong>
-              <small>Voir la carte de cette entreprise</small>
-            </div>
-            <span className="chev" aria-hidden="true">›</span>
-          </a>
+        {/* Lot C : la KojiPage et la carte de visite de l'entreprise (plus
+            l'ancien PDF réservé aux comptes payants). */}
+        {kojiPages[activeConversation.entrepriseUserId] ? (
+          <>
+            <a className="kc2-row" href={kojiPages[activeConversation.entrepriseUserId].page} target="_blank" rel="noopener noreferrer">
+              <span className="ic"><CardIcon /></span>
+              <div>
+                <strong>Sa page Koji</strong>
+                <small>Réalisations, avis et informations de l'entreprise</small>
+              </div>
+              <span className="chev" aria-hidden="true">›</span>
+            </a>
+            <a className="kc2-row" href={kojiPages[activeConversation.entrepriseUserId].carte} target="_blank" rel="noopener noreferrer">
+              <span className="ic"><CardIcon /></span>
+              <div>
+                <strong>Sa carte de visite</strong>
+                <small>Appeler, enregistrer le contact</small>
+              </div>
+              <span className="chev" aria-hidden="true">›</span>
+            </a>
+          </>
         ) : null}
       </div>
 
@@ -399,6 +479,8 @@ export default function RadarOffreDetailPage() {
                   </span>
                 </>
               ) : null}
+              {m.kind === "rdv_proposal" && m.senderType === "particulier" && !hasResponse(m.id) ? <small>En attente de la réponse de l'entreprise</small> : null}
+              <Traduction tr={m.traduction} />
               <small>{shortDate(m.createdAt)}</small>
             </div>
           ))}
@@ -413,6 +495,15 @@ export default function RadarOffreDetailPage() {
 
         {showRdvForm ? (
           <form className="kc3-rdvf" onSubmit={proposeRdv}>
+            {demanderAdresse ? (
+              <AdresseVisiteChamp
+                id="kc-adr-proposition"
+                value={adresseExacte}
+                onChange={(v) => { setAdresseExacte(v); setAdresseErreur(""); }}
+                erreur={adresseErreur}
+                disabled={sending}
+              />
+            ) : null}
             <input type="datetime-local" value={rdvDate} onChange={(e) => setRdvDate(e.target.value)} required aria-label="Date et heure du rendez-vous" />
             <button type="submit" className="kc-sec" disabled={sending || !rdvDate}>Proposer</button>
             <button type="button" className="kc3-lien" onClick={() => setShowRdvForm(false)}>Annuler</button>

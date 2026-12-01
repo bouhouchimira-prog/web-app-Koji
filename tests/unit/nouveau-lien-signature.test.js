@@ -67,8 +67,19 @@ describe("Nouveau lien de signature", () => {
     assert.deepEqual(choisis.map((q) => q.id), ["q5", "q4", "q3"]);
   });
 
-  it("donne 30 jours d'accès, jamais au-delà de la validité du devis", () => {
+  // Lot B (audit n° 45) : l'accès dure la validité du devis, ni plus ni
+  // moins (un devis valable 90 jours se signe 90 jours).
+  it("donne un accès jusqu'à la fin de validité du devis", () => {
     assert.equal(finNouvelAcces(devis(), MAINTENANT), "2026-12-20T23:59:59.000Z");
-    assert.equal(finNouvelAcces(devis({ validityDays: 90 }), MAINTENANT), "2026-12-30T15:00:00.000Z");
+    assert.equal(finNouvelAcces(devis({ validityDays: 90 }), MAINTENANT), "2027-02-18T23:59:59.000Z");
+  });
+
+  // Lot B (audit n° 39) : signé, le délai de rétractation court encore.
+  it("renvoie un lien à un devis signé pendant le délai de rétractation, jusqu'à sa fin", () => {
+    const signe = devis({ status: "Signe", signatureStatus: "Signe", signedAt: "2026-11-25T10:00:00.000Z", retractationJusquau: "2026-12-09" });
+    assert.equal(devisRenvoyable(signe, "marie@exemple.fr", MAINTENANT), true);
+    assert.equal(finNouvelAcces(signe, MAINTENANT), "2026-12-09T23:59:59.000Z");
+    assert.equal(devisRenvoyable({ ...signe, retractationJusquau: "2026-11-29" }, "marie@exemple.fr", MAINTENANT), false);
+    assert.equal(devisRenvoyable({ ...signe, retracteLe: "2026-11-28T10:00:00.000Z", status: "Annule" }, "marie@exemple.fr", MAINTENANT), false);
   });
 });

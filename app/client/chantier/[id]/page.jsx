@@ -361,9 +361,14 @@ function OngletDevis({ vue, onSigne }) {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       credentials: "same-origin",
-      body: JSON.stringify(donnees)
+      // Version lue (lot B) : refus 409 si une nouvelle version est partie.
+      body: JSON.stringify({ ...donnees, empreinte: vue.version?.empreinte || "" })
     });
     const data = await r.json().catch(() => ({}));
+    if (r.status === 409 && vue.version) {
+      const relue = await fetch(`/api/client/chantier/${encodeURIComponent(vue.id)}`, { credentials: "same-origin", cache: "no-store" }).then((x) => (x.ok ? x.json() : null)).catch(() => null);
+      if (relue) onSigne(relue);
+    }
     if (!r.ok) throw new Error(data.error || "La signature n'a pas pu être enregistrée.");
     setMerci(`Merci, c'est signé.${data.exemplaire?.envoye ? " Votre exemplaire part par e-mail." : ""}`);
     onSigne(data.vue);

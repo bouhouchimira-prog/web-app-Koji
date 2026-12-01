@@ -8,6 +8,7 @@ import { RechargeJetons } from "../../../components/RechargeJetons";
 import { apiGet, apiSend } from "../../../lib/client-api";
 import { euro, shortDate } from "../../../lib/pricing";
 import { estNouveau, notePrix, prixCourt, prixPartiel, publication, titreCourt, villeSeule } from "../../../lib/radar-display";
+import { corpsTraduit } from "../../../lib/traduction-envoi";
 
 // Fiche d'un chantier du Radar (maquette PRO-04 v3) : projet du client à
 // gauche, « Se positionner » à droite (places, jetons, solde), puis le
@@ -70,7 +71,11 @@ export default function MarketplaceOffreDetailPage() {
   const [pasInteresse, setPasInteresse] = useState(false);
   const [raison, setRaison] = useState("");
   const [recharge, setRecharge] = useState(false);
+  // Bloquer / Signaler ce contact (lib/blocages.js, comme l'app Koji Pro).
+  const [bloque, setBloque] = useState(false);
+  const [info, setInfo] = useState("");
   const messagesEndRef = useRef(null);
+  const ouvertureDemandee = useRef(false);
 
   function reload() {
     apiGet(`/api/marketplace/offres/${params.id}`)
@@ -78,6 +83,15 @@ export default function MarketplaceOffreDetailPage() {
         setOffre(data.offre);
         setMessage((m) => m || data.offre?.messagePropose || "");
         setCreneaux((c) => (c.length ? c : (data.offre?.creneaux || []).slice(0, 2)));
+        // « Me positionner » depuis l'accueil (?positionner=1) : le même
+        // panneau s'ouvre ici, s'il est encore possible de se positionner.
+        const o = data.offre || {};
+        if (!ouvertureDemandee.current && new URLSearchParams(window.location.search).get("positionner") === "1") {
+          ouvertureDemandee.current = true;
+          const possible = !o.maPosition && !o.places?.complet && !o.retiree && !o.expiree && (o.solde?.solde ?? 0) >= (o.jetons || 0);
+          if (possible) setPanneau(true);
+          router.replace(`/marketplace/${params.id}`, { scroll: false });
+        }
       })
       .catch((err) => setError(err.message))
       .finally(() => setLoading(false));
@@ -88,6 +102,53 @@ export default function MarketplaceOffreDetailPage() {
     apiGet(`/api/marketplace/offres/${params.id}/paiement`)
       .then((data) => setPaiements(data.paiements || []))
       .catch(() => {});
+    apiGet("/api/marketplace/blocages")
+      .then((data) => setBloque((data.cles || []).includes(`radar:${params.id}`)))
+      .catch(() => {});
+  }
+
+  async function bloquerContact() {
+    if (!window.confirm("Bloquer ce client ?\n\nSes messages seront masqués et il ne pourra plus vous écrire, pour toutes ses demandes. L'équipe Koji est prévenue. Vous pourrez le débloquer depuis cette fiche.")) return;
+    setSending(true);
+    setError("");
+    try {
+      await apiSend("/api/marketplace/blocages", { offerId: params.id });
+      signalerContact("blocage").catch(() => {});
+      setBloque(true);
+      reload();
+    } catch (err) {
+      setError(err.message);
+    } finally {
+      setSending(false);
+    }
+  }
+
+  async function debloquerContact() {
+    setSending(true);
+    setError("");
+    try {
+      await apiSend("/api/marketplace/blocages", { action: "debloquer", offerId: params.id });
+      setBloque(false);
+      reload();
+    } catch (err) {
+      setError(err.message);
+    } finally {
+      setSending(false);
+    }
+  }
+
+  // Signalement à l'équipe Koji (/api/support/report), comme depuis l'app.
+  async function signalerContact(nature = "contenu") {
+    const id = `radar:${params.id}`;
+    const extrait = messages.filter((m) => m.senderType === "particulier").slice(-5).map((m) => m.message).join(" / ");
+    await apiSend("/api/support/report", {
+      message: `[${nature === "blocage" ? "Blocage" : "Signalement contenu"}] Conversation Radar avec le client\nType : conversation · id : ${id}${extrait ? `\nDerniers messages : ${extrait}` : ""}`,
+      accountType: "entreprise",
+      page: `marketplace/${params.id}`,
+      nature,
+      cible: { type: "conversation", id }
+    });
+    if (nature !== "blocage") setInfo("Merci, l'équipe Koji va regarder cette conversation.");
   }
 
   useEffect(() => {
@@ -167,7 +228,9 @@ export default function MarketplaceOffreDetailPage() {
     if (!draft.trim()) return;
     setSending(true);
     try {
-      const data = await apiSend(`/api/marketplace/offres/${params.id}/messages`, { message: draft.trim() });
+      // Écrit dans la langue de l'artisan : part en français, avec l'original.
+      const corps = await corpsTraduit(draft.trim(), offre?.langue, (b) => apiSend("/api/traduire", b));
+      const data = await apiSend(`/api/marketplace/offres/${params.id}/messages`, corps);
       setMessages((prev) => [...prev, data.message]);
       setDraft("");
     } catch (err) {
@@ -224,6 +287,15 @@ export default function MarketplaceOffreDetailPage() {
         </section>
       );
     }
+    if (pos?.etat === "retenu") {
+      return (
+        <section className="card rd-pos">
+          <div className="rx-fh"><div><span className="eyebrow">{ville} · choisi par le client</span><h2>{title}</h2></div><span className="tag tag-e">Retenu</span></div>
+          <p className="rx-p">Le client vous a choisi. Convenez de la visite dans le fil, puis préparez votre devis. {pos.jetons?.texte} : rien n'est débité sans visite confirmée.</p>
+          <Link href={`/marketplace/${params.id}/proposition-devis`} className="btn btn-main rd-go">Préparer le devis</Link>
+        </section>
+      );
+    }
     if (pos?.etat === "attente") {
       return (
         <section className="card rd-pos">
@@ -258,6 +330,15 @@ export default function MarketplaceOffreDetailPage() {
         <section className="card rd-pos">
           <div className="rx-fh"><div><span className="eyebrow">{ville}</span><h2>{title}</h2></div><span className="tag tag-o dim">{pos.libelle}</span></div>
           <p className="rx-p">{pos.etape}. {pos.jetons?.texte}.</p>
+          <Link className="btn btn-sec" href="/marketplace">Retour au Radar</Link>
+        </section>
+      );
+    }
+    if (!pos && offre.status && offre.status !== "Publiee") {
+      return (
+        <section className="card rd-pos">
+          <div className="rx-fh"><div><span className="eyebrow">{ville}</span><h2>{title}</h2></div><span className="tag tag-o dim">Fermé</span></div>
+          <p className="rx-p">Le client a déjà fait son choix : ce chantier n'est plus sur le Radar.</p>
           <Link className="btn btn-sec" href="/marketplace">Retour au Radar</Link>
         </section>
       );
@@ -389,29 +470,44 @@ export default function MarketplaceOffreDetailPage() {
                   {messages.map((m) => (
                     <div key={m.id} className={`msg ${m.senderType === "particulier" ? "k" : "u"}`}>
                       {m.message}
-                      {m.kind === "rdv_proposal" && m.senderType === "particulier" && !hasResponse(m.id) ? (
+                      {/* Visite proposée par le client : l'entreprise l'accepte
+                          (mêmes effets qu'une visite acceptée par le client) ou
+                          la refuse ; sa propre proposition attend le client. */}
+                      {m.kind === "rdv_proposal" && m.senderType === "particulier" && !hasResponse(m.id) && pos && ["attente", "retenu"].includes(pos.etat) && !bloque ? (
                         <span className="rd-rdv-act">
-                          <button type="button" className="btn btn-sec" onClick={() => respondRdv(m.id, "accepted")} disabled={sending}>Accepter</button>
+                          <button type="button" className="btn btn-sec" onClick={() => respondRdv(m.id, "accepted")} disabled={sending}>Accepter la visite</button>
                           <button type="button" className="btn btn-sec" onClick={() => respondRdv(m.id, "declined")} disabled={sending}>Refuser</button>
                         </span>
                       ) : null}
+                      {m.kind === "rdv_proposal" && m.senderType === "entreprise" && !hasResponse(m.id) ? <small>En attente de la réponse du client</small> : null}
+                      {m.kind === "rdv_proposal" && hasResponse(m.id) ? <small>{messages.find((r) => r.respondsToId === m.id)?.rdvStatus === "accepted" ? "Visite confirmée" : "Créneau refusé"}</small> : null}
+                      {m.traduction ? <small>traduit du {m.traduction.langue} · votre original : {m.traduction.original}</small> : null}
                       <small>{shortDate(m.createdAt)}</small>
                     </div>
                   ))}
                   <div ref={messagesEndRef} />
                 </div>
-                {pos && !pos.termine && pos.etat !== "rdv" ? (
+                {pos && !pos.termine && pos.etat !== "rdv" && !bloque ? (
                   <form className="pform rd-rdv" onSubmit={proposerCreneau}>
                     <input type="datetime-local" value={autreCreneau} onChange={(e) => setAutreCreneau(e.target.value)} aria-label="Proposer un autre créneau" />
                     <button type="submit" className="btn btn-sec" disabled={sending || !autreCreneau}>Proposer un autre créneau</button>
                   </form>
                 ) : null}
-                <form className="composer" onSubmit={sendMessage}>
-                  <input value={draft} onChange={(e) => setDraft(e.target.value)} placeholder="Écrire au client…" aria-label="Message au client" />
-                  <button type="submit" className="send" disabled={sending || !draft.trim()} aria-label="Envoyer">
-                    <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 12l16-8-6 16-2-7z" /></svg>
-                  </button>
-                </form>
+                {bloque ? (
+                  <p className="muted">Vous avez bloqué ce client : ses messages sont masqués et il ne peut plus vous écrire. <button type="button" className="link" onClick={debloquerContact} disabled={sending}>Débloquer</button></p>
+                ) : pos && !["retire", "retiree", "non-retenu"].includes(pos.etat) ? (
+                  <form className="composer" onSubmit={sendMessage}>
+                    <input value={draft} onChange={(e) => setDraft(e.target.value)} placeholder="Écrire au client…" aria-label="Message au client" />
+                    <button type="submit" className="send" disabled={sending || !draft.trim()} aria-label="Envoyer">
+                      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 12l16-8-6 16-2-7z" /></svg>
+                    </button>
+                  </form>
+                ) : null}
+                <div className="rx-mf">
+                  <button type="button" className="link" onClick={() => signalerContact().catch((e) => setError(e.message))} disabled={sending}>Signaler</button>
+                  {bloque ? null : <button type="button" className="link" onClick={bloquerContact} disabled={sending}>Bloquer ce contact</button>}
+                </div>
+                {info ? <p className="muted" role="status">{info}</p> : null}
                 {error ? <p className="err" role="alert">{error}</p> : null}
               </section>
             ) : null}

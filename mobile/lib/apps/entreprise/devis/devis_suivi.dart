@@ -69,7 +69,33 @@ String _pourcent(num n) {
 
 String _point(String t) => t.endsWith('.') ? t : '$t.';
 
-bool _estSigne(Map q) => q['status'] == 'Signe' || q['signatureStatus'] == 'Signe';
+bool _estSigne(Map q) => estSigneDevis(q);
+
+/// Rétractation reçue (PRO-03.7) : « Rétracté le 5 nov. », ou "" si le
+/// devis n'est pas rétracté.
+String retracteLeTexte(Map q) {
+  if (!estRetracte(q)) return '';
+  final le = _s(q['retracteLe']).isNotEmpty ? _s(q['retracteLe']) : _s(q['cancelledAt']);
+  final jour = _partsParis(le)?.jour ?? _j(le);
+  return jour.isEmpty ? 'Rétracté par le client' : 'Rétracté le ${_court(jour)}';
+}
+
+const rappelRemboursement = 'Remboursement des sommes versées sous 14 jours';
+
+/// Après signature, plus de version (PRO-03.6) : même texte que le serveur
+/// quand il refuse de renvoyer un devis signé.
+const devisSigneNonModifiable = 'Ce devis est signé : il ne se renvoie plus. Toute modification passe par un avenant.';
+
+/// Acompte bloqué (PRO-03.4 / PRO-03.7) : premier jour où la facture
+/// d'acompte peut partir, s'il est encore à venir ; "" sinon. Un devis
+/// rétracté n'a plus d'acompte (bloqué sans date : voir [acompteInterdit]).
+String acompteBloqueJusquau(Map q, String aujourdhui) {
+  final a = _j(q['acompteAPartirDu']);
+  return a.isNotEmpty && a.compareTo(aujourdhui) > 0 ? a : '';
+}
+
+/// Aucun acompte possible : devis rétracté ou pas signé.
+bool acompteInterdit(Map q) => estRetracte(q) || !_estSigne(q);
 bool _enLigne(Map q) => q['signatureProvider'] != 'manuel' && q['signatureProvider'] != 'sur-place';
 bool _surPlace(Map q) => q['signatureProvider'] == 'sur-place';
 String _lieuSurPlace(Map q) => q['signatureLieu'] == 'locaux' ? 'dans vos locaux' : 'chez le client';
@@ -103,6 +129,14 @@ List<EtapeSuivi> etapesSuivi(Map q, {required String aujourdhui, bool chantierLa
   final fin = finValidite(q);
   final relance = prochaineRelance(q);
   EtapeSuivi signature;
+  if (estRetracte(q)) {
+    return [
+      EtapeSuivi('envoye', 'Envoyé', 'done', quandParis(_s(q['sentAt']))),
+      EtapeSuivi('vu', 'Vu par le client', 'done', _s(q['viewedAt']).isNotEmpty ? quandParis(_s(q['viewedAt'])) : ''),
+      EtapeSuivi('signature', 'Signé', 'done', quandParis(_s(q['signedAt']))),
+      EtapeSuivi('chantier', retracteLeTexte(q), 'now', 'devis annulé, chantier retiré du planning'),
+    ];
+  }
   if (signe) {
     final comment = _enLigne(q) || _surPlace(q)
         ? '${_surPlace(q) ? _lieuSurPlace(q) : 'en ligne'}${q['mentionTva'] == true ? ', mention TVA certifiée' : ''}'
@@ -132,6 +166,9 @@ List<EtapeSuivi> etapesSuivi(Map q, {required String aujourdhui, bool chantierLa
 }
 
 String noteSuivi(Map q, {required String aujourdhui, int messages = 0}) {
+  if (estRetracte(q)) {
+    return '${retracteLeTexte(q)}, dans le délai légal. Devis annulé, chantier retiré du planning. $rappelRemboursement.';
+  }
   if (_estSigne(q)) {
     final retract = retractationJusquau(q);
     return [

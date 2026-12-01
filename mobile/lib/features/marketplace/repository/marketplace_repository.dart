@@ -46,6 +46,26 @@ class MarketplaceRepository {
     ) as Map<String, dynamic>;
   }
 
+  /// « Choisir cette entreprise » sur la comparaison (maquette CLI-01) :
+  /// les autres entreprises sont prévenues et leurs jetons rendus par le
+  /// site. Renvoie la comparaison à jour (même forme que le GET).
+  Future<Map<String, dynamic>> choisirEntreprise(
+      String offerId, String entrepriseUserId) async {
+    return await _api.patchJson(
+      '/api/client/projets/${Uri.encodeComponent(offerId)}',
+      {'action': 'choisir', 'entrepriseUserId': entrepriseUserId},
+    ) as Map<String, dynamic>;
+  }
+
+  /// « Retirer ma demande » : la demande quitte le Radar, les entreprises
+  /// positionnées sont prévenues. Renvoie la comparaison à jour.
+  Future<Map<String, dynamic>> retirerDemande(String offerId) async {
+    return await _api.patchJson(
+      '/api/client/projets/${Uri.encodeComponent(offerId)}',
+      const {'action': 'retirer'},
+    ) as Map<String, dynamic>;
+  }
+
   // --- Koji Client · signer, suivre, payer (maquette CLI-02) --------------
   // Gabarit web : app/client/chantier/[id]/page.jsx et lib/chantier-client.js.
   // Tous les libellés et montants viennent du site, déjà formatés.
@@ -66,6 +86,9 @@ class MarketplaceRepository {
     required bool demandeExpresse,
     required bool consent,
     required String signature,
+    // Empreinte de la version lue (`version.empreinte` du GET, PRO-03.6) :
+    // le serveur refuse (409) une version qui n'est plus la dernière envoyée.
+    String empreinte = '',
   }) async {
     return await _api.postJson(
       '/api/client/chantier/${Uri.encodeComponent(quoteId)}/signer',
@@ -74,6 +97,7 @@ class MarketplaceRepository {
         'demandeExpresse': demandeExpresse,
         'consent': consent,
         'signature': signature,
+        if (empreinte.isNotEmpty) 'empreinte': empreinte,
       },
     ) as Map<String, dynamic>;
   }
@@ -292,15 +316,20 @@ class MarketplaceRepository {
     return data['message'] as Map<String, dynamic>;
   }
 
+  /// Proposition de visite par le particulier. Demande publiée avec la ville
+  /// seule : [adresseExacte] est exigée (sinon 400, code
+  /// « adresse_requise »), comme pour accepter une visite.
   Future<Map<String, dynamic>> proposeRdv(
     String offerId, {
     required String entrepriseUserId,
     required DateTime rdvDate,
+    String adresseExacte = '',
   }) async {
     final data = await _api.postJson('/api/marketplace/offres/$offerId/messages', {
       'entrepriseUserId': entrepriseUserId,
       'kind': 'rdv_proposal',
       'rdvDate': rdvDate.toIso8601String(),
+      if (adresseExacte.trim().isNotEmpty) 'adresseExacte': adresseExacte.trim(),
     }) as Map<String, dynamic>;
     return data['message'] as Map<String, dynamic>;
   }
@@ -390,10 +419,43 @@ class MarketplaceRepository {
   // tout devis), via /api/client/messages — un simple regroupement de ce qui
   // existe déjà dans db.chantierOffreMessages, pas un nouveau stockage.
 
+  // Chaque fil porte `type` (« radar », « devis », « kojipage ») et `cle`
+  // (« <demande>:<entreprise> », « devis:<quoteId> », « kojipage:<leadId> »).
   Future<List<Map<String, dynamic>>> getClientMessages() async {
     final data = await _api.get('/api/client/messages') as Map<String, dynamic>;
     return (data['conversations'] as List? ?? const [])
         .cast<Map<String, dynamic>>();
+  }
+
+  /// Message dans un fil qui n'est pas du Radar (devis signé ou envoyé,
+  /// demande KojiPage) : POST /api/client/messages { fil, message }, avec
+  /// la session du site. Les fils du Radar passent par [sendMessage].
+  Future<Map<String, dynamic>> sendFilMessage(String fil, String message) async {
+    final data = await _api.postJson('/api/client/messages', {
+      'fil': fil,
+      'message': message,
+    }) as Map<String, dynamic>;
+    return (data['message'] as Map<String, dynamic>?) ?? const {};
+  }
+
+  /// Réponse à une visite proposée dans un fil KojiPage. L'adresse exacte
+  /// est exigée pour accepter quand le fil la demande (400, code
+  /// « adresse_requise »), comme dans le Radar.
+  Future<Map<String, dynamic>> respondRdvFil(
+    String fil, {
+    required String respondsToId,
+    required bool accepted,
+    String adresseExacte = '',
+  }) async {
+    final data = await _api.postJson('/api/client/messages', {
+      'fil': fil,
+      'kind': 'rdv_response',
+      'respondsToId': respondsToId,
+      'rdvStatus': accepted ? 'accepted' : 'declined',
+      if (accepted && adresseExacte.trim().isNotEmpty)
+        'adresseExacte': adresseExacte.trim(),
+    }) as Map<String, dynamic>;
+    return (data['message'] as Map<String, dynamic>?) ?? const {};
   }
 
   Future<List<Map<String, dynamic>>> getNotifications() async {

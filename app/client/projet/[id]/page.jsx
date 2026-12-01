@@ -53,6 +53,28 @@ export default function ComparerPropositions() {
 
   useEffect(() => { if (id) charger(); }, [id, charger]);
 
+  // Lot C : choisir une entreprise, ou retirer la demande. Les autres
+  // entreprises sont prévenues et leurs jetons réservés rendus.
+  const [action, setAction] = useState(false);
+  const [erreur, setErreur] = useState("");
+  async function agir(corps, question) {
+    if (!window.confirm(question)) return;
+    setAction(true);
+    setErreur("");
+    try {
+      const r = await fetch(`/api/client/projets/${encodeURIComponent(id)}`, { method: "PATCH", credentials: "same-origin", headers: { "Content-Type": "application/json" }, body: JSON.stringify(corps) });
+      const data = await r.json().catch(() => ({}));
+      if (!r.ok) throw new Error(data.error || "L'action n'a pas abouti.");
+      if (data.propositions) setVue(data); else charger();
+    } catch (e) {
+      setErreur(e.message);
+    } finally {
+      setAction(false);
+    }
+  }
+  const choisir = (p) => agir({ action: "choisir", entrepriseUserId: p.entrepriseId }, `Choisir ${p.nom} ?\n\nLes autres entreprises sont prévenues que vous avez fait votre choix. Vous continuez avec ${p.nom} pour la visite et le devis.`);
+  const retirer = () => agir({ action: "retirer" }, "Retirer votre demande ?\n\nElle quitte le Radar et les entreprises qui vous ont répondu sont prévenues.");
+
   const propositions = vue?.propositions || [];
   const choisie = propositions[Math.min(choix, propositions.length - 1)] || null;
   const titreBarre = etat === "pret" ? vue.titre : etat === "introuvable" ? "Projet introuvable" : "Propositions";
@@ -98,7 +120,7 @@ export default function ComparerPropositions() {
                 <div className="kc-tw">
                   <table className="kc-tb">
                     <thead>
-                      <tr><th />{propositions.map((p) => <th key={p.entrepriseId} scope="col">{p.nom}</th>)}</tr>
+                      <tr><th />{propositions.map((p) => <th key={p.entrepriseId} scope="col">{p.nom}{p.choisie ? <small> · choisie</small> : null}</th>)}</tr>
                     </thead>
                     <tbody>
                       <tr className="prix">
@@ -108,14 +130,26 @@ export default function ComparerPropositions() {
                       {LIGNES.map(([cle, libelle]) => (
                         <tr key={cle}><td>{libelle}</td>{propositions.map((p) => <td key={p.entrepriseId}>{p[cle]}</td>)}</tr>
                       ))}
+                      <tr><td>Réponse</td>{propositions.map((p) => <td key={p.entrepriseId}>{p.delaiReponse || "—"}</td>)}</tr>
+                      <tr>
+                        <td>Entreprise</td>
+                        {propositions.map((p) => <td key={p.entrepriseId}>{p.kojiPage ? <><a className="kc-lien" href={p.kojiPage.page} target="_blank" rel="noopener noreferrer">Sa page Koji</a> · <a className="kc-lien" href={p.kojiPage.carte} target="_blank" rel="noopener noreferrer">sa carte</a></> : "—"}</td>)}
+                      </tr>
                       <tr><td />{propositions.map((p) => <td key={p.entrepriseId}><Action action={p.action} /></td>)}</tr>
+                      {vue.peutChoisir ? (
+                        <tr><td />{propositions.map((p) => <td key={p.entrepriseId}><button type="button" className="kc-sec" onClick={() => choisir(p)} disabled={action}>Choisir cette entreprise</button></td>)}</tr>
+                      ) : null}
                     </tbody>
                   </table>
                 </div>
               ) : (
                 <p className="kc-vide">{vue.vide}</p>
               )}
+              {vue.projet.etat === "retiree" ? <p className="kc-info">Vous avez retiré cette demande. Les entreprises ont été prévenues.</p> : null}
+              {vue.projet.etat === "choisie" ? <p className="kc-info">{vue.projet.detail}. Les autres entreprises ont été prévenues.</p> : null}
+              {erreur ? <p className="kc3-err" role="alert">{erreur}</p> : null}
               <p className="kc-n">{vue.note}</p>
+              {vue.peutRetirer ? <p className="kc-n"><button type="button" className="kc3-lien" onClick={retirer} disabled={action}>Retirer ma demande</button></p> : null}
               <p className="kc-n"><Link href={fiche} className="kc-lien">Voir ma demande et mes échanges avec les entreprises</Link></p>
             </div>
 
@@ -123,12 +157,19 @@ export default function ComparerPropositions() {
             <div className="kc-t kc-body">
               {propositions.length ? propositions.map((p, i) => (
                 <button type="button" key={p.entrepriseId} className={`kc-of${i === choix ? " on" : ""}`} aria-pressed={i === choix} onClick={() => setChoix(i)}>
-                  <span className="t"><b>{p.nom}</b><em>{p.prix}</em></span>
+                  <span className="t"><b>{p.nom}{p.choisie ? " · choisie" : ""}</b><em>{p.prix}</em></span>
                   {p.prixNote ? <small>{p.prixNote}</small> : null}
                   {p.resume.map((ligne) => <small key={ligne}>{ligne}</small>)}
+                  {p.delaiReponse ? <small>{p.delaiReponse}</small> : null}
                 </button>
               )) : <div className="kc-info">{vue.vide}</div>}
+              {vue.projet.etat === "retiree" ? <div className="kc-info">Vous avez retiré cette demande. Les entreprises ont été prévenues.</div> : null}
+              {vue.projet.etat === "choisie" ? <div className="kc-info">{vue.projet.detail}.</div> : null}
+              {erreur ? <p className="kc3-err" role="alert">{erreur}</p> : null}
               <p className="kc-s">{vue.note}</p>
+              {choisie?.kojiPage ? <a className="kc-lien" href={choisie.kojiPage.page} target="_blank" rel="noopener noreferrer">Voir la page Koji de {choisie.nom}</a> : null}
+              {choisie && vue.peutChoisir ? <button type="button" className="kc-sec" onClick={() => choisir(choisie)} disabled={action}>Choisir {choisie.nom}</button> : null}
+              {vue.peutRetirer ? <button type="button" className="kc3-lien" onClick={retirer} disabled={action}>Retirer ma demande</button> : null}
               <Link href={fiche} className="kc-lien">Voir ma demande</Link>
               {choisie ? (
                 /^https?:/.test(choisie.action.lien)

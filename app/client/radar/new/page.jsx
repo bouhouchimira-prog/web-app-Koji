@@ -8,6 +8,7 @@ import { RadarAddressAutocomplete } from "../../../../components/RadarAddressAut
 import { normesFor } from "../../../../lib/renovation-question-bank";
 import ChoiceList from "../../../../components/ChoiceList";
 import { MESSAGE_LIEU, budgetDonne } from "../../../../lib/adresse-demande";
+import { InscriptionPublication } from "../../../../components/InscriptionPublication";
 import "../../cli02.css";
 import "../../cli03.css";
 import "../../cli-complements.css";
@@ -252,6 +253,15 @@ export default function NewRadarOffrePage() {
   // Detail de la fourchette par lot (1er oct, demande d'Amira : "le prix
   // soit cliquable et detaille, le total de chaque metier").
   const [showBreakdown, setShowBreakdown] = useState(false);
+  // « Recevoir les propositions » (CLI-01, lot C) : un visiteur sans compte
+  // crée son espace au moment de l'analyse ou de la publication, puis
+  // l'action reprend ({ action, suite } ; null = fermé).
+  const [inscription, setInscription] = useState(null);
+  function exigerCompte(action, suite) {
+    if (getStoredUser()?.id) return true;
+    setInscription({ action, suite });
+    return false;
+  }
 
   // Etat du nouveau chat 100% IA (12 oct, meme moteur que app/client/radar/
   // new-chat/page.jsx — voir sendToEngine plus bas) — plus de liste de
@@ -645,6 +655,7 @@ export default function NewRadarOffrePage() {
     const answers = mode === "ia"
       ? (overrideAnswers || expertiseAnswers)
       : { intro: description.trim(), adresse: texteLieu(address), cotes: surface.trim() };
+    if (!exigerCompte("lancer l'analyse de votre projet", () => launchExpertise(answers))) return;
     if (mode === "manuel") setAddress(await completerCoordonnees(address));
     setPhase("loading");
     setError("");
@@ -655,6 +666,14 @@ export default function NewRadarOffrePage() {
         body: JSON.stringify({ answers, photos })
       });
       const data = await response.json();
+      // Session absente ou expirée : l'inscription au dernier moment, puis
+      // l'analyse reprend, sans rien perdre.
+      if (response.status === 401) {
+        try { localStorage.removeItem("koji-user"); } catch { /* rien */ }
+        setPhase(mode === "ia" ? "recap" : "form");
+        setInscription({ action: "lancer l'analyse de votre projet", suite: () => launchExpertise(answers) });
+        return;
+      }
       if (!response.ok) throw new Error(data.error || "L'expertise n'a pas pu se terminer.");
       setExpertise(data);
       setSelectedConseils(new Set());
@@ -677,6 +696,7 @@ export default function NewRadarOffrePage() {
   async function publish() {
     if (!lieuValide(address)) { setError(MESSAGE_LIEU); return; }
     if (!accepte) { setError("Cochez la case d'accord pour publier votre projet."); return; }
+    if (!exigerCompte("recevoir les propositions", () => publish())) return;
     setPublishing(true);
     setError("");
     try {
@@ -702,6 +722,11 @@ export default function NewRadarOffrePage() {
         })
       });
       const data = await response.json();
+      if (response.status === 401) {
+        try { localStorage.removeItem("koji-user"); } catch { /* rien */ }
+        setInscription({ action: "recevoir les propositions", suite: () => publish() });
+        return;
+      }
       if (!response.ok) throw new Error(data.error || "Erreur lors de la publication.");
       router.push("/client");
     } catch (err) {
@@ -1104,6 +1129,16 @@ export default function NewRadarOffrePage() {
         <div className="kcx-zoom" role="dialog" aria-modal="true" aria-label="Photo agrandie" onClick={() => setLightboxPhoto(null)}>
           <img src={lightboxPhoto} alt="Photo agrandie" onClick={(e) => e.stopPropagation()} />
           <button type="button" onClick={() => setLightboxPhoto(null)}>Fermer</button>
+        </div>
+      ) : null}
+
+      {inscription ? (
+        <div className={CHARTE_CLIENT}>
+          <InscriptionPublication
+            action={inscription.action}
+            onAnnuler={() => setInscription(null)}
+            onConnecte={() => { const suite = inscription.suite; setInscription(null); suite?.(); }}
+          />
         </div>
       ) : null}
     </>

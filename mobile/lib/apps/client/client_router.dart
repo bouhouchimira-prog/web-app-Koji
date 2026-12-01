@@ -19,7 +19,6 @@ import 'package:koji/apps/client/screens/client_propositions_screen.dart';
 import 'package:koji/apps/client/screens/client_retrouver_screen.dart';
 import 'package:koji/apps/client/screens/client_urgence_screen.dart';
 import 'package:koji/features/auth/koji_auth_screen.dart';
-import 'package:koji/features/client/client_messages_screen.dart';
 import 'package:koji/features/marketplace/marketplace_login_screen.dart';
 import 'package:koji/features/marketplace/marketplace_new_screen.dart';
 import 'package:koji/features/marketplace/marketplace_offer_detail_screen.dart';
@@ -131,25 +130,23 @@ GoRouter buildClientRouter({bool requireSession = true}) => GoRouter(
                 ClientChantierDetailScreen(chantier: state.extra as ClientChantier),
               ),
             ),
-            // /client/messages is the Radar des Chantiers inbox on the site
-            // (app/client/messages/page.jsx) — a different feature from the
-            // per-devis chat below (ClientChatScreen, Supabase
-            // quote_messages). ClientMessagesPage (per-devis list) has no
-            // confirmed site equivalent at this route; kept but no longer
-            // wired here — see the mobile mission report for this call.
-            // « ?fil=demande:entreprise » ouvre un fil (notification).
+            // « Messages » du site (app/client/messages/page.jsx) : fils du
+            // Radar, des devis et des demandes KojiPage, tous par
+            // /api/client/messages. « ?fil=demande:entreprise »,
+            // « ?fil=devis:<id> » ou « ?fil=kojipage:<id> » ouvre un fil.
             _page(
               '/client/messages',
               (state) => ClientMessagesInboxScreen(
                 fil: state.uri.queryParameters['fil'],
               ),
             ),
-            _page(
-              '/client/messages/:quoteId',
-              (state) => ClientChatScreen(
-                quoteId: state.pathParameters['quoteId']!,
-                artisanName: state.extra as String?,
-              ),
+            // Ancienne adresse des messages d'un devis : le fil
+            // « devis:<id> » de Messages (lecture et envoi par le site, avec
+            // la notification de l'entreprise).
+            GoRoute(
+              path: '/client/messages/:quoteId',
+              redirect: (context, state) => '/client/messages?fil='
+                  '${Uri.encodeQueryComponent('devis:${state.pathParameters['quoteId']}')}',
             ),
             _page('/client/paiements', (_) => const ClientPaiementsScreen()),
             _page('/client/profil', (_) => const ClientProfilScreen()),

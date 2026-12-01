@@ -62,7 +62,8 @@ export function ClientTopbar({ backHref = "/client", showBack = false, titre = "
       .then((data) => {
         const liste = (data.notifications || []).filter((n) => !n.read && !n.archived);
         setNonLus(liste.filter((n) => NOTIFS_CLIENT.has(n.type) || String(n.type || "").startsWith("urgence.")).length);
-        setMessages(liste.filter((n) => n.type === "radar.message").length);
+        // Lot C : les réponses dans les fils de devis et de KojiPage comptent aussi.
+        setMessages(liste.filter((n) => n.type === "radar.message" || (n.type === "company.reply" && (n.quoteId || n.leadId))).length);
       })
       .catch(() => {});
   }, []);

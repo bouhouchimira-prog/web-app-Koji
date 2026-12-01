@@ -11,6 +11,7 @@ import 'package:koji/apps/client/client_paiement_en_ligne.dart';
 import 'package:koji/apps/client/client_photos_chantier.dart';
 import 'package:koji/apps/client/client_shell.dart';
 import 'package:koji/apps/client/client_signature_pad.dart';
+import 'package:koji/apps/client/signature_lien/signature_lien_api.dart' show empreinteVersion, messageNouvelleVersion;
 import 'package:koji/design/koji_client_charte.dart';
 import 'package:koji/design/koji_icons.dart';
 import 'package:koji/features/marketplace/providers/marketplace_providers.dart';
@@ -182,6 +183,9 @@ class _ClientDevisChantierScreenState
                 demandeExpresse: regles['demarrage'] != null && _demarrage,
                 consent: _accord,
                 signature: image,
+                empreinte: empreinteVersion(_vueSignee ??
+                    ref.read(clientChantierSiteProvider(widget.quoteId)).valueOrNull ??
+                    const {}),
               );
       final exemplaire = mapSite(reponse['exemplaire']);
       final vue = reponse['vue'];
@@ -198,6 +202,15 @@ class _ClientDevisChantierScreenState
       ref.invalidate(clientProjetsProvider);
     } catch (err) {
       if (!mounted) return;
+      if (err is KojiWebApiException && err.statusCode == 409) {
+        // Nouvelle version envoyée pendant la lecture (PRO-03.6) : la page
+        // se recharge, le client la lit avant de signer.
+        await _actualiser();
+        if (mounted) {
+          setState(() => _erreur = err.message.isNotEmpty ? err.message : messageNouvelleVersion);
+        }
+        return;
+      }
       setState(() => _erreur = err is KojiWebApiException
           ? err.message
           : "La signature n'a pas pu être enregistrée.");

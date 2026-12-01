@@ -9,6 +9,32 @@ import { originalDuMessage, traductionPublique } from "../../../../../../lib/tra
 import { MESSAGE_SUSPENDU, particulierSuspendu } from "../../../../../../lib/moderation";
 import { adresseExacteDonnee, adresseExacteManquante, MESSAGE_ADRESSE_VISITE } from "../../../../../../lib/adresse-demande";
 import { messagesVisiblesEntreprise, messagesVisiblesParticulier, refusEcriture } from "../../../../../../lib/blocages";
+import { notifierEntreprise, notifMessageClient, notifPhotosDebloquees, notifVisiteRefusee } from "../../../../../../lib/notifications-entreprise";
+import { filFerme } from "../../../../../../lib/choix-entreprise";
+
+// Visite confirmée, par le client (créneau de l'entreprise) ou par
+// l'entreprise (créneau proposé par le client) : le client est prévenu
+// (Koji Client, CLI-04) et la visite entre dans le calendrier de
+// l'entreprise avec l'adresse exacte. Les jetons sont débités par la
+// réponse elle-même (lib/radar-jetons.js, rdvConfirme).
+async function confirmerVisite(db, { offre, entrepriseUserId, entrepriseName, rdvDate, now }) {
+  notifierParticuliers(db, [offre.userId], notifVisiteConfirmee(offre, { entrepriseUserId, entrepriseName, rdvDate: rdvDate || "" }), now);
+  if (!rdvDate) return;
+  const fin = new Date(new Date(rdvDate).getTime() + 3600000).toISOString();
+  await getSupabaseAdmin().from("calendar_events").insert({
+    user_id: entrepriseUserId,
+    title: `Visite · ${fixText(offre.clientName || "client")}`,
+    event_type: "Visite technique",
+    client_name: fixText(offre.clientName || ""),
+    address: fixText(offre.address || ""),
+    start_at: rdvDate,
+    end_at: fin,
+    all_day: false,
+    status: "Confirmé",
+    progress: 0,
+    notes: fixText(offre.description || "").slice(0, 1000)
+  }).then(() => null, () => null);
+}
 
 // Messagerie interne Radar des Chantiers (module 4.5 du cahier des charges)
 // — un fil par (offre, entreprise). Cote entreprise : un seul fil, le sien.
@@ -119,6 +145,9 @@ export async function POST(request, context) {
 
   const kindFields = normalizeKindFields(body);
   if (!kindFields) return badRequest("Demande de rendez-vous incomplète.");
+  if (kindFields.kind === "rdv_proposal" && !(new Date(kindFields.rdvDate).getTime() > Date.now())) {
+    return badRequest("Choisissez une date et une heure à venir.");
+  }
   const message = fixText(body.message || "") || defaultMessageText(kindFields);
   if (!message.trim()) return badRequest("Écrivez un message.");
 
@@ -131,12 +160,28 @@ export async function POST(request, context) {
     // positionnement et des jetons.
     const position = (db.chantierPositionnements || []).find((p) => p.offerId === id && p.entrepriseUserId === entreprise.userId && p.status === "Active");
     if (!position) return badRequest("Positionnez-vous d'abord sur ce chantier pour pouvoir écrire.", 403);
-    if (kindFields.kind === "rdv_response" || kindFields.kind === "photo_grant") {
+    // Demande retirée, ou une autre entreprise choisie (lot C) : le fil se ferme.
+    const ferme = filFerme(offre, entreprise.userId);
+    if (ferme) return badRequest(ferme, 403);
+    if (kindFields.kind === "photo_grant") {
       return badRequest("Seul le particulier peut envoyer ce message.");
     }
     // Bloquer (lib/blocages.js) : refus neutre, rien n'est enregistré.
     const refus = refusEcriture(db, { auteur: "entreprise", particulierUserId: offre.userId, entrepriseUserId: entreprise.userId });
     if (refus) return badRequest(refus, 403);
+    // Visite proposée par le client (CLI-03 « Proposer un rendez-vous ») :
+    // l'entreprise l'accepte ou la refuse, avec les mêmes effets qu'une
+    // visite acceptée par le client (jetons débités, calendrier, client
+    // prévenu). La proposition doit être celle du client, dans ce fil, sans
+    // réponse et à venir.
+    const propositionClient = kindFields.kind === "rdv_response"
+      ? (db.chantierOffreMessages || []).find((m) => m.id === kindFields.respondsToId && m.offerId === id && m.entrepriseUserId === entreprise.userId && m.kind === "rdv_proposal" && m.senderType === "particulier")
+      : null;
+    if (kindFields.kind === "rdv_response") {
+      const dejaRepondue = (db.chantierOffreMessages || []).some((m) => m.respondsToId === kindFields.respondsToId && m.kind === "rdv_response");
+      if (!propositionClient || dejaRepondue) return badRequest("Proposition introuvable ou déjà traitée.", 404);
+      if (propositionClient.rdvDate && new Date(propositionClient.rdvDate) < new Date()) return badRequest("Impossible de répondre à une proposition passée.", 400);
+    }
     // Cote entreprise : ouvre ou poursuit son fil avec le particulier.
     const entrepriseSnapshot = await loadEntrepriseSnapshot(entreprise);
     const entry = {
@@ -153,22 +198,26 @@ export async function POST(request, context) {
     };
     db.chantierOffreMessages.push(entry);
 
-    db.notifications.unshift({
-      id: makeToken("notif"),
-      userId: offre.userId,
-      accountType: "particulier",
-      type: "radar.message",
-      title: `${entrepriseSnapshot.raisonSociale} vous a contacté`,
-      message: message.slice(0, 140),
-      offerId: id,
-      entrepriseUserId: entreprise.userId,
-      entrepriseName: entrepriseSnapshot.raisonSociale,
-      entrepriseAddress: entrepriseSnapshot.address,
-      entrepriseWebsite: entrepriseSnapshot.website,
-      entrepriseIsPro: entrepriseSnapshot.isPro,
-      read: false,
-      createdAt: now
-    });
+    if (kindFields.kind === "rdv_response" && kindFields.rdvStatus === "accepted") {
+      await confirmerVisite(db, { offre, entrepriseUserId: entreprise.userId, entrepriseName: entrepriseSnapshot.raisonSociale, rdvDate: propositionClient.rdvDate, now });
+    } else {
+      db.notifications.unshift({
+        id: makeToken("notif"),
+        userId: offre.userId,
+        accountType: "particulier",
+        type: "radar.message",
+        title: kindFields.kind === "rdv_response" ? `${entrepriseSnapshot.raisonSociale} ne peut pas venir à ce moment-là` : `${entrepriseSnapshot.raisonSociale} vous a contacté`,
+        message: message.slice(0, 140),
+        offerId: id,
+        entrepriseUserId: entreprise.userId,
+        entrepriseName: entrepriseSnapshot.raisonSociale,
+        entrepriseAddress: entrepriseSnapshot.address,
+        entrepriseWebsite: entrepriseSnapshot.website,
+        entrepriseIsPro: entrepriseSnapshot.isPro,
+        read: false,
+        createdAt: now
+      });
+    }
 
     addHistory(db, {
       userId: entreprise.userId,
@@ -195,7 +244,8 @@ export async function POST(request, context) {
     const proposal = kindFields.kind === "rdv_response"
       ? (db.chantierOffreMessages || []).find((m) => m.id === kindFields.respondsToId && m.offerId === id && m.kind === "rdv_proposal" && m.senderType === "entreprise" && !m.rdvStatus)
       : null;
-    if (kindFields.kind === "rdv_response" && !proposal) return badRequest("Proposition introuvable ou déjà traitée.", 404);
+    const dejaRepondue = kindFields.kind === "rdv_response" && (db.chantierOffreMessages || []).some((m) => m.respondsToId === kindFields.respondsToId && m.kind === "rdv_response");
+    if (kindFields.kind === "rdv_response" && (!proposal || dejaRepondue)) return badRequest("Proposition introuvable ou déjà traitée.", 404);
     if (kindFields.kind === "rdv_response" && proposal?.rdvDate && new Date(proposal.rdvDate) < new Date()) {
       return badRequest("Impossible de répondre à une proposition passée.", 400);
     }
@@ -203,7 +253,10 @@ export async function POST(request, context) {
     // Visite confirmée sur une demande publiée avec la ville seule (maquette
     // PRO-13.5) : l'adresse exacte est demandée maintenant, puis montrée à
     // cette entreprise seulement (lib/offer-privacy.js, après la visite).
-    if (kindFields.kind === "rdv_response" && kindFields.rdvStatus === "accepted" && adresseExacteManquante(offre)) {
+    // Une visite proposée par le client peut être confirmée directement par
+    // l'entreprise : l'adresse exacte est donc demandée dès la proposition.
+    const demandeAdresse = (kindFields.kind === "rdv_response" && kindFields.rdvStatus === "accepted") || kindFields.kind === "rdv_proposal";
+    if (demandeAdresse && adresseExacteManquante(offre)) {
       const exacte = adresseExacteDonnee(body.adresseExacte);
       if (!exacte) return ok({ error: MESSAGE_ADRESSE_VISITE, code: "adresse_requise" }, 400);
       offre.address = fixText(exacte);
@@ -236,46 +289,28 @@ export async function POST(request, context) {
     // Rendez-vous confirmé (maquette PRO-04) : les jetons réservés sont
     // débités, l'entreprise est prévenue, la visite entre dans son
     // calendrier et les coordonnées du client deviennent visibles.
+    // L'entreprise est aussi prévenue quand le client écrit, refuse une
+    // visite, propose un créneau ou débloque ses photos (lot C).
     if (kindFields.kind === "rdv_response" && kindFields.rdvStatus === "accepted") {
-      const proposition = (db.chantierOffreMessages || []).find((m) => m.id === kindFields.respondsToId && m.offerId === id && m.entrepriseUserId === entrepriseUserId);
       const position = (db.chantierPositionnements || []).find((p) => p.offerId === id && p.entrepriseUserId === entrepriseUserId && p.status === "Active");
       const jetons = Number(position?.jetons) || 0;
-      const quand = proposition?.rdvDate ? new Intl.DateTimeFormat("fr-FR", { timeZone: "Europe/Paris", weekday: "long", day: "numeric", month: "long", hour: "numeric", minute: "2-digit" }).format(new Date(proposition.rdvDate)) : "";
-      db.notifications.unshift({
-        id: makeToken("notif"),
+      const quand = proposal?.rdvDate ? new Intl.DateTimeFormat("fr-FR", { timeZone: "Europe/Paris", weekday: "long", day: "numeric", month: "long", hour: "numeric", minute: "2-digit" }).format(new Date(proposal.rdvDate)) : "";
+      notifierEntreprise(db, {
         userId: entrepriseUserId,
         type: "radar.rdv_confirme",
         title: `Le client a confirmé la visite${quand ? ` : ${quand}` : ""}`,
         message: `${fixText(offre.description || "").slice(0, 90)}${jetons ? ` · ${jetons} jeton${jetons > 1 ? "s" : ""} débité${jetons > 1 ? "s" : ""}` : ""} · coordonnées complètes disponibles`,
         offerId: id,
         actionUrl: `/marketplace/${id}`,
-        actionLabel: "Ouvrir le fil",
-        read: false,
-        createdAt: now
-      });
-      // Koji Client (CLI-04) : la visite confirmée reste dans les
-      // notifications du particulier, avec le lien du fil.
-      notifierParticuliers(db, [offre.userId], notifVisiteConfirmee(offre, {
-        entrepriseUserId,
-        entrepriseName: existingThread.entrepriseSnapshot?.raisonSociale || "",
-        rdvDate: proposition?.rdvDate || ""
-      }), now);
-      if (proposition?.rdvDate) {
-        const fin =new Date(new Date(proposition.rdvDate).getTime() + 3600000).toISOString();
-        await getSupabaseAdmin().from("calendar_events").insert({
-          user_id: entrepriseUserId,
-          title: `Visite · ${fixText(offre.clientName || "client")}`,
-          event_type: "Visite technique",
-          client_name: fixText(offre.clientName || ""),
-          address: fixText(offre.address || ""),
-          start_at: proposition.rdvDate,
-          end_at: fin,
-          all_day: false,
-          status: "Confirmé",
-          progress: 0,
-          notes: fixText(offre.description || "").slice(0, 1000)
-        }).then(() => null, () => null);
-      }
+        actionLabel: "Ouvrir le fil"
+      }, { maintenant: now });
+      await confirmerVisite(db, { offre, entrepriseUserId, entrepriseName: existingThread.entrepriseSnapshot?.raisonSociale || "", rdvDate: proposal?.rdvDate || "", now });
+    } else if (kindFields.kind === "rdv_response") {
+      notifierEntreprise(db, notifVisiteRefusee(offre, { entrepriseUserId, rdvDate: proposal?.rdvDate || "" }), { particulierUserId: offre.userId, maintenant: now });
+    } else if (kindFields.kind === "photo_grant") {
+      notifierEntreprise(db, notifPhotosDebloquees(offre, { entrepriseUserId }), { particulierUserId: offre.userId, maintenant: now });
+    } else {
+      notifierEntreprise(db, notifMessageClient(offre, { entrepriseUserId, texte: message }), { particulierUserId: offre.userId, maintenant: now });
     }
     await writeDb(db);
     return ok({ message: publicMessage(entry) }, 201);

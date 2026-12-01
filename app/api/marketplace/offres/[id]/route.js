@@ -15,6 +15,8 @@ import { creneauxProposes, messagePositionnement, PRIX_JETON_HT, RAISONS_PAS_INT
 import { listeAVerifier } from "../../../../../lib/visite-mode";
 import { villeSeule } from "../../../../../lib/radar-display";
 import { distanceKm } from "../../../../../lib/geo";
+import { prefsCompte } from "../../../../../lib/compte-serveur";
+import { paireBloquee } from "../../../../../lib/blocages";
 
 // Detail cote entreprise (Koji Pro) d'une offre Radar des Chantiers.
 // Regle unique (decisions du 4 septembre) : aucune coordonnee visible
@@ -65,6 +67,11 @@ export async function GET(request, context) {
   const db = await readDb();
   const offre = (db.chantierOffres || []).find((entry) => entry.id === id);
   if (!offre) return badRequest("Offre introuvable.", 404);
+  // Blocage (lib/blocages.js) : la fiche d'un client bloqué, ou qui a
+  // bloqué l'entreprise, n'est plus lisible (sauf position en cours, pour
+  // garder l'historique et pouvoir débloquer).
+  const enCours = (db.chantierPositionnements || []).some((p) => p.offerId === id && p.entrepriseUserId === userId);
+  if (!enCours && paireBloquee(db, offre.userId, userId)) return badRequest("Offre introuvable.", 404);
 
   const rdvUnlocked = hasConfirmedRdv(db.chantierOffreMessages, id, userId);
   const photosUnlocked = hasPhotoAccess(db.chantierOffreMessages, id, userId);
@@ -110,7 +117,10 @@ export async function GET(request, context) {
         ville: villeSeule([offre.postalCode, offre.city].filter(Boolean).join(" "))
       }),
       aVerifier: listeAVerifier([offre.description, ...(offre.ouvrages || []).flatMap((o) => [o.room, ...(o.postes || [])])].join(" ")).map((p) => p.libelle),
-      raisonsPasInteresse: RAISONS_PAS_INTERESSE
+      raisonsPasInteresse: RAISONS_PAS_INTERESSE,
+      // Langue de l'artisan (PRO-15.1) : ses messages au client partent
+      // traduits en français, avec l'original (« voir l'original »).
+      langue: prefsCompte(db, userId).langue
     };
   } catch { /* la fiche s'affiche sans les jetons */ }
   return ok({ offre: { ...detailOffer(offre, rdvUnlocked, photosUnlocked), prixRecommande, ...radar } });

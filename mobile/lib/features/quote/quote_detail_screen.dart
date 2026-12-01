@@ -25,6 +25,9 @@ import 'package:koji/apps/entreprise/devis/pro_devis_guide_view.dart';
 import 'package:koji/apps/entreprise/devis/devis_envoi.dart';
 import 'package:koji/apps/entreprise/devis/pro_envoi_devis_screen.dart';
 import 'package:koji/apps/entreprise/devis/pro_suivi_devis_view.dart';
+import 'package:koji/apps/entreprise/devis/devis_liste.dart' show estRetracte;
+import 'package:koji/apps/entreprise/devis/devis_suivi.dart' show devisSigneNonModifiable;
+import 'package:koji/apps/entreprise/avenant/pro_avenant_screens.dart' show ouvrirAvenant;
 import 'package:koji/apps/entreprise/devis/pro_facture_acompte_screen.dart';
 import 'package:koji/apps/entreprise/devis/pro_faire_signer_screen.dart';
 import 'package:koji/apps/entreprise/devis/signature_lieu.dart' show finRetractation;
@@ -337,12 +340,23 @@ class _QuoteDetailScreenState extends ConsumerState<QuoteDetailScreen> {
   Map<String, dynamic>? _factureAcompte;
   double _dejaFacture = 0;
 
-  bool get _devisSigne {
-    final st = (_statut ?? '').toLowerCase();
-    return st == 'signe' || st == 'signé' || st == 'signed' || widget.data['signed_at'] != null || _suiviWeb?['signatureStatus'] == 'Signe';
+  /// Rétracté par le client (PRO-03.7) : jamais « Signé », plus rien à faire.
+  bool get _devisRetracte {
+    final extras = widget.data['web_extras'] is Map ? widget.data['web_extras'] as Map : const {};
+    return estRetracte({...extras, ...?_suiviWeb});
   }
 
-  bool get _enSuivi => !_editionApresEnvoi && (_devisSigne || _statut == 'Envoye');
+  bool get _devisSigne {
+    if (_devisRetracte) return false;
+    final st = (_statut ?? '').toLowerCase();
+    return st == 'signe' || st == 'signé' || st == 'signed' || st == 'accepte' || widget.data['signed_at'] != null || _suiviWeb?['signatureStatus'] == 'Signe';
+  }
+
+  /// Signé ou rétracté : le devis est figé, lecture seule (toute
+  /// modification passe par un avenant, PRO-05).
+  bool get _devisFige => _devisSigne || _devisRetracte;
+
+  bool get _enSuivi => _devisFige || (!_editionApresEnvoi && _statut == 'Envoye');
 
   Future<void> _chargerSuivi() async {
     final id = _idDevis;
@@ -382,7 +396,8 @@ class _QuoteDetailScreenState extends ConsumerState<QuoteDetailScreen> {
         'quoteNumber': _quoteNumber,
         'client': _clientName,
         'clientEmail': _clientEmail,
-        'status': _devisSigne ? 'Signe' : (_statut ?? 'Envoye'),
+        'status': _devisRetracte ? 'Annule' : _devisSigne ? 'Signe' : (_statut ?? 'Envoye'),
+        if (_devisRetracte && '${_suiviWeb?['retracteLe'] ?? ''}'.isEmpty) 'signatureStatus': 'Retracte',
         if (_devisSigne) 'signatureStatus': 'Signe',
         if ((_suiviWeb?['signedAt'] ?? '').toString().isEmpty && widget.data['signed_at'] != null)
           'signedAt': '${widget.data['signed_at']}',
@@ -451,6 +466,8 @@ class _QuoteDetailScreenState extends ConsumerState<QuoteDetailScreen> {
       factureAcompte: _factureAcompte,
       onCreerAcompte: projet.isEmpty ? null : () => _ouvrirAcompte(devis, projet),
       onFaireSigner: () => _faireSigner(devis, projet),
+      // Devis signé : plus de version, toute modification passe par un avenant.
+      onAvenant: () => ouvrirAvenant(context, ref, devis),
     );
   }
 
@@ -637,6 +654,9 @@ class _QuoteDetailScreenState extends ConsumerState<QuoteDetailScreen> {
   // Enregistrement après chaque action de Koji : sans quitter l'écran, avec
   // les mêmes limites de formule que le bouton Enregistrer.
   Future<({String id, String le})> _enregistrerAuto() async {
+    // Un devis signé ou rétracté ne se modifie plus (l'app écrit directement
+    // dans Supabase : la garde est ici).
+    if (_devisFige) throw devisSigneNonModifiable;
     final user = ref.read(authProvider).value;
     if (user == null) throw 'Session expirée. Reconnecte-toi.';
     final existingId = _idDevis;
@@ -1217,6 +1237,10 @@ class _QuoteDetailScreenState extends ConsumerState<QuoteDetailScreen> {
   // ── Save ─────────────────────────────────────────────────────────────────────
   Future<void> _generateQuote() async {
     if (_isSaving) return;
+    if (_devisFige) {
+      _snack(devisSigneNonModifiable, error: true);
+      return;
+    }
     setState(() => _isSaving = true);
 
     final user = ref.read(authProvider).value;

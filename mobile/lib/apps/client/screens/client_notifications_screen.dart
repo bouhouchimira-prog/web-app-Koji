@@ -14,6 +14,7 @@ String _s(dynamic v) => v is String ? v.trim() : '';
 /// Nom de la famille d'une notification, quand le site n'a pas mis de titre.
 const _famille = {
   'radar.message': 'Nouveau message',
+  'company.reply': 'Nouveau message',
   'radar.positionnement': 'Entreprise positionnée',
   'radar.expertise_publiee': 'Demande publiée',
   // CLI-04 (lib/notifications-particulier.js du site).
@@ -26,7 +27,7 @@ const _famille = {
 };
 
 String _icone(dynamic type) => switch (type) {
-      'radar.message' => ClIcones.messages,
+      'radar.message' || 'company.reply' => ClIcones.messages,
       'radar.positionnement' => ClIcones.lieu,
       'radar.rdv_confirme' || 'visite.confirmee' => ClIcones.calendrier,
       'radar.expertise_publiee' ||
@@ -66,6 +67,20 @@ String _titre(Map<String, dynamic> n) {
   }
   if (n['type'] == 'radar.message' && offerId.isNotEmpty && entreprise.isNotEmpty) {
     return ('Ouvrir la conversation', _lienFil(offerId, entreprise));
+  }
+  // Message de l'entreprise sur un devis ou une demande KojiPage : son fil.
+  if (n['type'] == 'company.reply') {
+    final fil = _s(n['leadId']).isNotEmpty
+        ? 'kojipage:${_s(n['leadId'])}'
+        : _s(n['quoteId']).isNotEmpty
+            ? 'devis:${_s(n['quoteId'])}'
+            : '';
+    if (fil.isNotEmpty) {
+      return (
+        'Ouvrir la conversation',
+        '/client/messages?fil=${Uri.encodeQueryComponent(fil)}',
+      );
+    }
   }
   if (n['type'] == 'radar.positionnement' && offerId.isNotEmpty) {
     return ('Voir les propositions', '/client/projet/${Uri.encodeComponent(offerId)}');

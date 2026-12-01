@@ -59,9 +59,11 @@ export async function GET(request, context) {
 
   // Entreprises bloquées par le particulier : retirées de sa liste.
   const bloquees = entreprisesBloqueesPar(db, portalUserId);
+  // Lot C : la KojiPage publiée de chaque entreprise (page et carte de visite).
+  const slugs = new Map((db.companySites || []).filter((s) => s.published && /^[a-z0-9-]+$/i.test(String(s.slug || ""))).map((s) => [s.userId, s.slug]));
   const list = (db.chantierPositionnements || [])
     .filter((p) => p.offerId === id && p.status === "Active" && !bloquees.has(p.entrepriseUserId))
-    .map(publicPositionnement);
+    .map((p) => ({ ...publicPositionnement(p), kojiPage: slugs.has(p.entrepriseUserId) ? { page: `/site/${slugs.get(p.entrepriseUserId)}`, carte: `/site/${slugs.get(p.entrepriseUserId)}/carte` } : null }));
   return ok({ positionnements: list });
 }
 

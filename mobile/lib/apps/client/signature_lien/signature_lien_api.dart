@@ -67,6 +67,19 @@ class LienSignatureInvalide implements Exception {
   );
 }
 
+/// Empreinte de la version envoyée que le client lit (`version.empreinte`
+/// des réponses GET /api/signatures/{jeton} et GET /api/client/chantier/{id}) :
+/// renvoyée avec la signature, pour que le serveur refuse (409) de faire
+/// signer une version que le client n'a pas lue (PRO-03.6). "" si absente.
+String empreinteVersion(Map<String, dynamic> reponse) {
+  final v = reponse['version'];
+  return v is Map && v['empreinte'] is String ? (v['empreinte'] as String).trim() : '';
+}
+
+/// 409 à la signature : une nouvelle version est partie entre-temps.
+const messageNouvelleVersion =
+    "Une nouvelle version du devis vient d'être envoyée. Rechargez la page pour la lire avant de signer.";
+
 class SignatureLienApi {
   SignatureLienApi({http.Client? httpClient, FlutterSecureStorage? storage})
       : _http = httpClient ?? http.Client(),
@@ -162,7 +175,8 @@ class SignatureLienApi {
     return _verifier(res, 'Le devis n\'a pas pu être chargé.');
   }
 
-  /// Signe : `{ signerName, mentionTva, demandeExpresse, consent, signature }`.
+  /// Signe : `{ signerName, mentionTva, demandeExpresse, consent, signature,
+  /// empreinte }` ; 409 si la version lue n'est plus la dernière envoyée.
   Future<Map<String, dynamic>> signer(
       String jeton, Map<String, dynamic> corps) async {
     final res = await _http.post(_uri(_devis(jeton)),

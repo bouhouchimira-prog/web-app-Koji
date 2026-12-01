@@ -12,6 +12,7 @@ import 'package:koji/features/demarrage/demarrage_logic.dart';
 import 'package:koji/apps/client/lien_compte_site.dart';
 import 'package:koji/app/koji_web_api_client.dart';
 import 'package:koji/apps/client/client_push_lien.dart';
+import 'package:koji/apps/entreprise/pro_push_lien.dart';
 import 'package:koji/features/notifications/push_service.dart';
 
 /// Écran de démarrage de chaque app (maquettes PRO-00.1 et CLI-05) : pas de
@@ -160,8 +161,17 @@ class _SplashScreenState extends ConsumerState<SplashScreen>
         // renseignés, sauf si l'artisan a choisi « Plus tard ».
         if (!essentielsFaitsDepuisLigne(userData) && !await demarragePasse()) {
           if (mounted) context.go('/demarrage');
-        } else {
-          if (mounted) context.go('/home');
+        } else if (mounted) {
+          final router = GoRouter.of(context);
+          router.go('/home');
+          // App lancée en touchant une notification : son écran par-dessus
+          // l'accueil (fiche du Radar, fil, demande KojiPage).
+          final push =
+              PushNotificationService.instance.prendreNotificationDeDemarrage();
+          if (push != null) {
+            WidgetsBinding.instance.addPostFrameCallback(
+                (_) => router.push(routeProDuPush(push)));
+          }
         }
       } catch (e) {
         // Profil illisible : le démarrage guidé sait réessayer ou passer.

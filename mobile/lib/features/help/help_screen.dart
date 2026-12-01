@@ -14,9 +14,10 @@ class KojiHelpScreen extends StatelessWidget {
   static const _clientFaq = [
     (
       'Comment accéder à mon chantier ?',
-      "Votre artisan vous envoie un identifiant et un mot de passe. Sur la page "
-          "de connexion, choisissez « Identifiant chantier » et saisissez-les : "
-          "vous retrouvez votre devis, le suivi des travaux et la messagerie.",
+      "Votre artisan vous envoie un lien de signature avec un identifiant et un "
+          "mot de passe. Sur la page de connexion, touchez « J'ai reçu un lien de "
+          "signature » : vous lisez et signez le devis, puis vous suivez le "
+          "chantier dans votre espace Koji.",
     ),
     (
       'Comment signer un devis ?',
@@ -28,7 +29,7 @@ class KojiHelpScreen extends StatelessWidget {
       'Je ne vois pas mes devis avec mon e-mail',
       "Les devis sont rattachés à l'adresse e-mail que votre artisan a "
           "renseignée sur le chantier. Vérifiez avec lui qu'il s'agit bien de "
-          "l'adresse de votre compte, ou utilisez l'identifiant chantier.",
+          "l'adresse de votre compte, ou ouvrez le lien de signature reçu.",
     ),
     (
       'Comment contacter mon artisan ?',

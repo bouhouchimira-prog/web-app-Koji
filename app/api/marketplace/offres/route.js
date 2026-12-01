@@ -8,6 +8,7 @@ import { prixRecommandesPour } from "../../../../lib/prix-recommande-server";
 import { positionApprochee, zoneDeTravail } from "../../../../lib/radar-position";
 import { contexteRadar, decorerOffre } from "../../../../lib/radar-server";
 import { particuliersEnBlocage } from "../../../../lib/blocages";
+import { correspondZoneMetier } from "../../../../lib/radar-diffusion";
 
 // Cote entreprise (Koji Pro) de Radar des Chantiers : liste des offres
 // publiees par des particuliers. Diffusion par zone/metier (cahier des
@@ -45,23 +46,8 @@ function publicMarketplaceOffer(offer, prixRecommande = null, radar = {}, zone =
   };
 }
 
-function matchesZoneAndMetier(offer, zone, professions) {
-  if (professions.length > 0 && offer.metier) {
-    const metier = offer.metier.toLowerCase();
-    const matchesProfession = professions.some((p) => {
-      const prof = String(p || "").toLowerCase();
-      return prof && (metier.includes(prof) || prof.includes(metier));
-    });
-    if (!matchesProfession) return false;
-  }
-
-  if (zone && Number.isFinite(offer.lat) && Number.isFinite(offer.lon)) {
-    const d = distanceKm(zone.lat, zone.lon, offer.lat, offer.lon);
-    if (d > zone.radiusKm) return false;
-  }
-
-  return true;
-}
+// Même règle que l'alerte « nouveau chantier » (lib/radar-diffusion.js).
+const matchesZoneAndMetier = correspondZoneMetier;
 
 export async function GET(request) {
   const entreprise = await resolveEntreprise(request);

@@ -3,6 +3,24 @@ import { addHistory, findScopedIndex, getUserScope, readDb, resolveUserId, scope
 import { getVerifiedUserId } from "../../../lib/server-auth";
 import { fixObjectText, fixText } from "../../../lib/text";
 import { addWorkerNotification } from "../../../lib/worker-portal";
+import { getSupabaseAdmin } from "../../../lib/supabase";
+import { mapQuote } from "../../../lib/quote-mapping";
+import { controleDemarrage } from "../../../lib/signature-lieu";
+
+// « Lancer le chantier » (lot B, audit n° 19) : une tâche d'un devis ne se
+// planifie pas pendant le délai de rétractation sans la demande expresse du
+// client, ni sur un devis rétracté. Message d'erreur, ou "".
+async function demarrageRefuse(userId, quoteId, debut) {
+  if (!quoteId || !debut) return "";
+  try {
+    const { data: row } = await getSupabaseAdmin().from("quotes").select("*").eq("id", quoteId).eq("user_id", userId).maybeSingle();
+    if (!row) return "";
+    const controle = controleDemarrage(mapQuote(row), debut);
+    return controle.ok ? "" : controle.message;
+  } catch {
+    return "";
+  }
+}
 
 function normalizeTask(task) {
   return {
@@ -37,6 +55,8 @@ export async function POST(request) {
   const db = await readDb();
   const userId = await getVerifiedUserId(request, body);
   if (!userId) return badRequest("Session expirée. Reconnectez-vous.", 401);
+  const refus = await demarrageRefuse(userId, body.quoteId, body.startDate || body.dueDate);
+  if (refus) return badRequest(refus, 409);
   const task = {
     id: `t-${Date.now()}`,
     userId,
@@ -95,6 +115,10 @@ export async function PATCH(request) {
   if (index === -1) return ok({ error: "Tache introuvable." }, 404);
 
   const task = db.tasks[index];
+  if (body.action !== "delete" && body.startDate && body.startDate !== task.startDate) {
+    const refus = await demarrageRefuse(task.userId || userId, body.quoteId || task.quoteId, body.startDate);
+    if (refus) return badRequest(refus, 409);
+  }
   if (body.action === "delete") {
     db.tasks.splice(index, 1);
     addHistory(db, {

@@ -24,7 +24,9 @@ List<Map<String, dynamic>> listeSite(dynamic v) =>
 
 /// Page de l'app pour un lien du site, ou nul quand l'app n'en a pas :
 /// `/client/chantier/{id}` ouvre l'écran CLI-02, la conversation d'une
-/// demande ouvre son fil dans Messages, `/client/paiements` l'onglet.
+/// demande (`/client/radar/{id}?entreprise=…`) ou un fil
+/// (`/client/messages?fil=…`) l'ouvre dans Messages, `/client/paiements`
+/// l'onglet.
 String? routeAppDuLienSite(String lien) {
   final uri = Uri.tryParse(lien.trim());
   if (uri == null) return null;
@@ -45,6 +47,16 @@ String? routeAppDuLienSite(String lien) {
       (uri.queryParameters['entreprise'] ?? '').isNotEmpty) {
     final fil = '${morceaux[2]}:${uri.queryParameters['entreprise']}';
     return '/client/messages?fil=${Uri.encodeQueryComponent(fil)}';
+  }
+  // Fil de Messages : « ?fil=<demande>:<entreprise> », « ?fil=devis:<id> »
+  // (« Écrire à l'entreprise » d'un chantier), « ?fil=kojipage:<id> ».
+  if (morceaux.length == 2 &&
+      morceaux[0] == 'client' &&
+      morceaux[1] == 'messages') {
+    final fil = uri.queryParameters['fil'] ?? '';
+    return fil.isEmpty
+        ? '/client/messages'
+        : '/client/messages?fil=${Uri.encodeQueryComponent(fil)}';
   }
   if (morceaux.length == 2 &&
       morceaux[0] == 'client' &&

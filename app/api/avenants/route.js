@@ -8,6 +8,7 @@ import { makeToken } from "../../../lib/db";
 import { sendClientMessageEmail } from "../../../lib/mailer";
 import { buildAvenantPdf, avenantDocumentFilename } from "../../../lib/document-generator";
 import { numeroCourt } from "../../../lib/avenant-koji";
+import { champsEnvoiAvenant } from "../../../lib/avenant-signature";
 import { avecProfil } from "../../../lib/document-profil.js";
 
 // Avenants (contract amendments) attach to an already-SIGNED devis and carry
@@ -161,6 +162,9 @@ export async function PATCH(request) {
     // Signature en ligne par le client (PRO-05), comme le devis : lien
     // unique, e-mail avec le PDF s'il est demandé.
     avenant.signatureToken = avenant.signatureToken || makeToken("avsig");
+    // Lot B : contenu figé à l'envoi (empreinte) et lien qui expire
+    // (lib/avenant-signature.js).
+    Object.assign(avenant, champsEnvoiAvenant(avenant, { now }));
     const appUrl = process.env.NEXT_PUBLIC_APP_URL || new URL(request.url).origin;
     avenant.signatureUrl = `${appUrl}/signature/avenant/${avenant.signatureToken}`;
     if (body.email !== false && avenant.clientEmail) {

@@ -1,6 +1,7 @@
 import { badRequest, ok } from "../../../../../lib/http";
 import { getAuth, getVerifiedUserId } from "../../../../../lib/server-auth";
 import { fixText } from "../../../../../lib/text";
+import { notifierMessageDevisAuClient } from "../../../../../lib/fils-client-serveur";
 
 // Messages du devis (maquette PRO-03.3, carte « Messages ») : le fil que le
 // client remplit depuis la page de signature, et que l'app Koji Pro lit déjà
@@ -61,5 +62,7 @@ export async function POST(request, context) {
     .select()
     .single();
   if (error) return badRequest("Le message n'est pas parti.", 500);
+  // Lot C : le client le lit dans Koji Client (fil « devis:<id> ») et en est prévenu.
+  await notifierMessageDevisAuClient(d.row.id, texte);
   return ok({ message: versMessage(data, d.email) });
 }

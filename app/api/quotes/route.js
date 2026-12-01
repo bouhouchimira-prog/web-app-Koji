@@ -9,6 +9,13 @@ import { mapQuote, quoteToRow, nextQuoteNumberFor } from "../../../lib/quote-map
 import { creerAccesSignature, liensSignature, messagesAccesSignature, origineDeRequete, sansMotDePasse } from "../../../lib/acces-signature";
 import { nomFichierDevis } from "../../../lib/devis-envoi";
 import { avecProfil } from "../../../lib/document-profil.js";
+import { figerVersion, versionEnvoyee } from "../../../lib/devis-fige.js";
+import { assurerVersionFigee } from "../../../lib/devis-fige-serveur.js";
+import { preuveDeRequete } from "../../../lib/signature-devis.js";
+import { estRetracte } from "../../../lib/signature-lieu";
+import { conserverExemplaire } from "../../../lib/exemplaire-signe.js";
+import { avecLignesApp } from "../../../lib/devis-app-lignes.js";
+import { finNouvelAcces } from "../../../lib/nouveau-lien-signature.js";
 
 // Réponses TVA du devis (PRO-03.5) : seulement les valeurs connues.
 function tvaPropre(v) {
@@ -53,6 +60,7 @@ const QUOTE_HISTORY_LABEL = {
   ready: (q) => `Devis prêt à envoyer : ${q.quoteNumber}`,
   send: (q) => `Lien de signature cree: ${q.quoteNumber}`,
   "accept-manually": (q) => `Devis accepte manuellement: ${q.quoteNumber}`,
+  "signer-sur-place": (q) => `Devis signé sur place : ${q.quoteNumber}`,
   refuse: (q) => `Devis marque refuse: ${q.quoteNumber}`,
   archive: (q) => `Devis archive: ${q.quoteNumber}`,
   cancel: (q) => `Devis annule: ${q.quoteNumber}`,
@@ -75,7 +83,9 @@ function normalizePhone(value = "") {
 function buildSignatureAccess(db, quote, body, request, now) {
   const email = normalizeEmail(body.clientEmail || quote.clientEmail || "");
   const phone = fixText(body.clientPhone || quote.clientPhone || "");
-  const { access, password, champs } = creerAccesSignature({ quote, email, phone, origin: origineDeRequete(request), now });
+  // Lot B : accès jusqu'à la fin de validité du devis ; nouvelle version =
+  // nouveau jeton (l'ancien lien ne mène plus à rien, PRO-03.6).
+  const { access, password, champs } = creerAccesSignature({ quote, email, phone, origin: origineDeRequete(request), now, validityDays: quote.validityDays, nouveauJeton: Boolean(quote.sentAt) });
   Object.assign(quote, champs);
   quote.clientEmail = email || quote.clientEmail || "";
   quote.clientPhone = phone || quote.clientPhone || "";
@@ -328,12 +338,25 @@ export async function PATCH(request) {
   let emailSendResult = null;
   const sideDb = await readDb();
 
-  if (action === "send" && quote.signatureStatus === "Signe" && !body.confirmReopenSigned) {
-    // Used to silently reset an already-signed quote back to "En attente" and
-    // regenerate its signature access, discarding the signer's name/date/etc.
-    // without ever checking whether it was signed. A caller that genuinely
-    // needs to reopen a signed quote must now pass confirmReopenSigned: true.
-    return badRequest("Ce devis est déjà signé. Renvoyer l'invitation effacerait la signature existante.", 409);
+  // Lot B (audit n° 9 et 53) : un devis signé (ou rétracté) ne se renvoie
+  // plus et ne se modifie plus, sans contournement : toute modification passe
+  // par un avenant (PRO-05).
+  const signeOuRetracte = quote.signatureStatus === "Signe" || quote.status === "Signe" || quote.status === "accepte" || estRetracte(quote);
+  if (action === "send" && signeOuRetracte) {
+    return badRequest("Ce devis est signé : il ne se renvoie plus. Toute modification passe par un avenant.", 409);
+  }
+  if ((action === "accept-manually" || action === "signer-sur-place") && estRetracte(quote)) {
+    return badRequest("Le client s'est rétracté : ce devis ne se signe plus. Envoyez-lui un nouveau devis.", 409);
+  }
+  if (action === "update" && signeOuRetracte) {
+    return badRequest("Ce devis est signé : il ne se modifie plus. Toute modification passe par un avenant.", 409);
+  }
+  // Devis envoyé avant le lot B, sans version figée : figé tel qu'il est en
+  // base AVANT la première modification (« Modifier » ne touche plus ce que
+  // le client lit).
+  let rowFige = existingRow;
+  if (action === "update" && quote.status === "Envoye" && !versionEnvoyee(existingRow)) {
+    rowFige = await assurerVersionFigee(getSupabaseAdmin(), existingRow).catch(() => existingRow);
   }
 
   // Déjà envoyé une fois : ce nouvel envoi est une nouvelle version (CLI-04).
@@ -461,6 +484,9 @@ export async function PATCH(request) {
     quote.retractationJusquau = finRetractation(jour, lieu, quote.clientType);
     quote.acompteAPartirDu = acompteAPartirDu(jour, lieu, quote.clientType);
     quote.demarrageDemande = c.demandeExpresse ? String(quote.startDate || "").slice(0, 10) : "";
+    // Preuve (audit n° 36) : heure du serveur, adresse et appareil de
+    // l'entreprise, sur lequel le client a signé.
+    quote.preuveSignature = { ...preuveDeRequete(request.headers, now), origine: "sur place, appareil de l'entreprise" };
     surPlace = true;
   }
 
@@ -473,6 +499,15 @@ export async function PATCH(request) {
       quote.acceptanceNote = fixText(body.acceptanceNote || "");
       quote.signerName = fixText(body.signerName || quote.client || "Client");
       quote.signedAt = now;
+      // Lot B (audit n° 40) : un particulier garde son droit de rétractation
+      // quel que soit le chemin. Lieu donné par l'entreprise (domicile,
+      // locaux) ; sans réponse, accord à distance : 14 jours (la règle la
+      // plus protectrice, PRO-03.7).
+      const lieuAccord = ["domicile", "locaux"].includes(body.lieu) ? body.lieu : "en-ligne";
+      const jourAccord = new Intl.DateTimeFormat("en-CA", { timeZone: "Europe/Paris" }).format(new Date(now));
+      quote.signatureLieu = lieuAccord;
+      quote.retractationJusquau = finRetractation(jourAccord, lieuAccord, quote.clientType);
+      quote.acompteAPartirDu = acompteAPartirDu(jourAccord, lieuAccord, quote.clientType);
     }
     quote.projectId = await ensureChantierForQuote(auth.supabase, quote, now);
     generateTasksForSignedQuote(sideDb, quote, now);
@@ -554,7 +589,7 @@ export async function PATCH(request) {
     let extras = { ...(existingRow.web_extras || {}) };
     let nouvelAcces = null;
     if (sansAcces) {
-      nouvelAcces = creerAccesSignature({ quote, email: normalizeEmail(quote.clientEmail), phone: quote.clientPhone || "", origin: origine, now });
+      nouvelAcces = creerAccesSignature({ quote, email: normalizeEmail(quote.clientEmail), phone: quote.clientPhone || "", origin: origine, now, expiresAt: finNouvelAcces(quote, now) });
       extras = { ...extras, ...nouvelAcces.champs, signatureProvider: extras.signatureProvider || "koji-signature" };
       // Enregistré avant l'envoi : le client ne reçoit jamais un accès inconnu.
       const { error: accesErreur } = await auth.supabase.from("quotes")
@@ -601,7 +636,9 @@ export async function PATCH(request) {
   }
 
   if (action === "restore") {
-    quote.status = body.status || (quote.signatureStatus === "Signe" ? "Signe" : "Brouillon");
+    // Jamais « Signe » sans signature (audit n° 64).
+    const demande = ["Signe", "accepte"].includes(body.status) && quote.signatureStatus !== "Signe" ? "" : body.status;
+    quote.status = demande || (quote.signatureStatus === "Signe" ? "Signe" : "Brouillon");
     quote.archivedAt = "";
     quote.restoredAt = now;
   }
@@ -643,15 +680,13 @@ export async function PATCH(request) {
         else if (key === "paymentMilestones") quote[key] = Array.isArray(body[key]) ? body[key] : null;
         else if (key === "tva") quote[key] = tvaPropre(body[key]);
         else if (key === "autoliquidation") quote[key] = body[key] === true;
+        // Le statut « signé » ne s'écrit que par une signature (audit n° 64).
+        else if (key === "status" && ["Signe", "accepte"].includes(body[key]) && body[key] !== quote.status) continue;
         else quote[key] = fixObjectText(body[key]);
       }
     }
-    // A manual save (Générer/Aperçu/Enregistrer/Envoyer, as opposed to the
-    // silent autosave) on an already-created devis counts as a new revision.
-    if (body.manualSave) {
-      const currentVer = parseInt(quote.versionNumber || "001", 10);
-      quote.versionNumber = String(currentVer + 1).padStart(3, "0");
-    }
+    // Le numéro de version n'augmente qu'à l'envoi (audit n° 30) : un
+    // enregistrement manuel n'est pas une version envoyée.
   }
 
   syncDraftNotification(sideDb, quote, auth.userId);
@@ -700,14 +735,59 @@ export async function PATCH(request) {
     };
     recalculated.versions = [...quote.versions.filter((version) => version.number !== snapshot.number), snapshot].slice(-10);
   }
-  const row = quoteToRow(recalculated, auth.userId);
-  const { data: updatedRow, error: updateError } = await auth.supabase
+  const complet = quoteToRow(recalculated, auth.userId);
+  // Les champs que quoteToRow ne connaît pas sont gardés (lot B) : version
+  // figée, exemplaire signé, brouillon écarté, et metadata.recap / lots /
+  // mentions des devis faits dans l'app.
+  const row = {
+    ...complet,
+    metadata: { ...(rowFige.metadata || {}), ...complet.metadata },
+    web_extras: { ...(rowFige.web_extras || {}), ...complet.web_extras }
+  };
+  if (signeOuRetracte) {
+    // Devis signé (archivage, annulation, restauration…) : le contenu signé
+    // n'est jamais réécrit (totaux recalculés, lignes de l'app absentes de
+    // `items`) ; la base le refuse aussi (migration 0021).
+    for (const colonne of ["rooms", "items", "total_ht", "total_ttc", "tva_rate"]) delete row[colonne];
+  }
+  if (action === "send") {
+    // Version envoyée figée (PRO-03.6, lib/devis-fige.js) : ce que le client
+    // lit et signe, jusqu'au prochain envoi.
+    row.web_extras.versionEnvoyee = await figerVersion(getSupabaseAdmin(), { ...row, id: body.id }, { numero: recalculated.versionNumber, now });
+    delete row.web_extras.brouillonEcarte;
+  }
+  if (surPlace) {
+    // Signé sur ce que l'entreprise a montré : la ligne courante.
+    const signee = await figerVersion(getSupabaseAdmin(), { ...row, id: body.id }, { numero: recalculated.versionNumber, now });
+    row.web_extras.versionEnvoyee = signee;
+    row.web_extras.versionSignee = { numero: signee.numero, empreinte: signee.empreinte, envoyeeLe: signee.envoyeeLe, signeeLe: now, confirmeeParLeClient: true };
+  }
+  let { data: updatedRow, error: updateError } = await auth.supabase
     .from("quotes")
     .update(row)
     .eq("id", body.id)
     .select()
     .single();
   if (updateError) return badRequest(`Mise à jour du devis impossible: ${updateError.message}`, 500);
+
+  // Exemplaire signé sur place, conservé avec son empreinte (lot B).
+  let pdfSurPlace = null;
+  if (surPlace) {
+    try {
+      await avecProfil(sideDb, updatedRow.user_id);
+      const conserve = await conserverExemplaire(getSupabaseAdmin(), {
+        pdf: buildQuotePdf({ quote: await avecLignesApp(getSupabaseAdmin(), mapQuote(updatedRow)), project: null, db: sideDb }),
+        userId: updatedRow.user_id, quoteId: updatedRow.id, numero: updatedRow.web_extras?.versionNumber, le: now
+      });
+      pdfSurPlace = conserve.pdf;
+      const { data: avecExemplaire } = await auth.supabase.from("quotes")
+        .update({ web_extras: { ...(updatedRow.web_extras || {}), exemplaireSigne: conserve.exemplaire } })
+        .eq("id", body.id).select().single();
+      if (avecExemplaire) updatedRow = avecExemplaire;
+    } catch {
+      // L'instantané signé (versionSignee) reste la référence.
+    }
+  }
 
   const responseQuote = mapQuote(updatedRow);
   // Koji Client (CLI-04) : le particulier qui a un compte voit le devis à
@@ -726,7 +806,7 @@ export async function PATCH(request) {
   if (surPlace && responseQuote.consentements?.exemplaireEmail && responseQuote.clientEmail) {
     try {
       await avecProfil(sideDb, responseQuote.userId);
-      const pdf = buildQuotePdf({ quote: responseQuote, project: null, db: sideDb });
+      const pdf = pdfSurPlace || buildQuotePdf({ quote: responseQuote, project: null, db: sideDb });
       const sent = await sendClientMessageEmail({
         to: responseQuote.clientEmail,
         subject: `Votre devis signé ${responseQuote.quoteNumber}`,

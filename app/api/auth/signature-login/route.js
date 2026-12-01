@@ -3,7 +3,7 @@ import { getSupabaseAdmin } from "../../../../lib/supabase";
 import { mapQuote } from "../../../../lib/quote-mapping";
 import { hashPassword, verifyHashedPassword } from "../../../../lib/password-hash";
 import { checkRateLimit, clearRateLimit, rateLimitMessage, recordFailedAttempt } from "../../../../lib/rate-limit";
-import { issueSignatureToken } from "../../../../lib/signature-session";
+import { DEFAULT_TTL_MS, issueSignatureToken, signatureAccessExpired } from "../../../../lib/signature-session";
 import { setSessionCookie } from "../../../../lib/session-cookies";
 import { ancienAccesAppValide, extrasApresMigrationApp, origineDeRequete } from "../../../../lib/acces-signature";
 import { finNouvelAcces } from "../../../../lib/nouveau-lien-signature";
@@ -111,12 +111,16 @@ export async function POST(request) {
       .eq("id", row.id);
   }
 
-  const expiresAt = quote.signatureClientAccess?.expiresAt;
-  if (expiresAt && new Date(expiresAt) < new Date()) {
+  // Fin d'accès = fin de validité du devis ; un devis signé reste ouvert
+  // jusqu'à la fin du délai de rétractation (lot B, lib/signature-session.js).
+  if (signatureAccessExpired(quote)) {
     return badRequest("Ce lien a expiré. Demandez un nouveau lien à votre artisan.", 410);
   }
 
-  const ttlMs = expiresAt ? new Date(expiresAt).getTime() - Date.now() : undefined;
+  // Session de 2 h au plus (audit n° 63), jamais au-delà de l'accès.
+  const expiresAt = Date.parse(quote.signatureClientAccess?.expiresAt || "");
+  const reste = Number.isFinite(expiresAt) ? expiresAt - Date.now() : DEFAULT_TTL_MS;
+  const ttlMs = reste > 0 ? Math.min(DEFAULT_TTL_MS, reste) : DEFAULT_TTL_MS;
   const sessionToken = issueSignatureToken(quote.signatureToken, ttlMs);
   if (!sessionToken) return badRequest("Session de signature indisponible.", 500);
 

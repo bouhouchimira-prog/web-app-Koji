@@ -5,6 +5,7 @@ import { DM_Sans, Shippori } from "../../../fonts";
 import { fichierPourEnvoi } from "../../../../lib/fichier-client";
 import { ACCES, BUDGETS, PIECES, QUAND, TRAVAUX_PAR_PIECE, etapesAssistant } from "../../../../lib/kojipage";
 import { useSitePublic, Badges } from "../SitePublic";
+import { confirmationDemande } from "../../../../lib/compte-particulier-demande";
 import "../../../particulier/landing.css";
 import "../site-public.css";
 
@@ -81,7 +82,7 @@ export function AssistantDemande({ slug }) {
       const r = await fetch(`/api/site/${slug}/lead`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ ...contact, projet: p, budgetChoix: p.budgetChoix, photos, consentement, source }) });
       const d = await r.json();
       if (!r.ok) throw new Error(d.error || "Envoi impossible.");
-      setEnvoye(true);
+      setEnvoye(d);
       try { localStorage.removeItem(`koji-demande-${slug}`); } catch { /* rien */ }
     } catch (er) { setErr(er.message); }
     setBusy(false);
@@ -91,9 +92,11 @@ export function AssistantDemande({ slug }) {
   const reponse = (texte) => (texte ? <div className="kpa-moi"><p>{texte}</p></div> : null);
   const choix = (options, onPick, actif = []) => <div className="kpa-chips">{options.map((o) => <button type="button" key={o} className={actif.includes(o) ? "on" : ""} onClick={() => onPick(o)}>{o}</button>)}</div>;
 
+  // Lot C : la réponse arrive dans l'espace Koji du client (créé ou relié à l'envoi).
+  const confirmation = envoye ? confirmationDemande(envoye, nom) : null;
   if (envoye) return (
     <div className={`lc kps ${DM_Sans.variable} ${Shippori.variable}`} style={{ "--bandeau": site.couleur }}>
-      <main className="kps-vide"><h1>Demande envoyée</h1><p>{nom} a reçu votre projet et vous répond par e-mail ou par téléphone{site.delaiReponse != null ? `, en ${delaiTexte(site.delaiReponse)} en moyenne` : ""}.</p><a className="kps-btn" href={`/site/${slug}`}>Retour à la page de {nom}</a></main>
+      <main className="kps-vide"><h1>Demande envoyée</h1><p>{nom} a reçu votre projet.{site.delaiReponse != null ? ` Réponse en ${delaiTexte(site.delaiReponse)} en moyenne.` : ""} {confirmation.texte}</p>{confirmation.lien ? <a className="kps-btn" href={confirmation.lien}>{confirmation.libelle}</a> : null}<a className={confirmation.lien ? "kps-lien" : "kps-btn"} href={`/site/${slug}`}>Retour à la page de {nom}</a></main>
     </div>
   );
 

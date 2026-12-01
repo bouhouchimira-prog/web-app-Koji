@@ -94,7 +94,12 @@ export function SendQuoteFlow({
       setErreur(manque);
       return;
     }
-    if (quote?.signatureStatus === "Signe" && !window.confirm("Ce devis est déjà signé. L'envoyer à nouveau effacera la signature existante. Continuer ?")) return;
+    // Lot B (audit n° 9) : un devis signé ne se renvoie plus ; toute
+    // modification passe par un avenant (PRO-05).
+    if (quote?.signatureStatus === "Signe" || quote?.status === "Signe" || quote?.retracteLe) {
+      setErreur("Ce devis est signé : il ne se renvoie plus. Toute modification passe par un avenant (Chantier › Avenant).");
+      return;
+    }
     setEnvoi(true);
     setErreur("");
     try {
@@ -114,8 +119,7 @@ export function SendQuoteFlow({
         includePdf: true,
         includeSignatureLink: kojiClient,
         includeCredentials: kojiClient,
-        canalSms: sms,
-        ...(quote?.signatureStatus === "Signe" ? { confirmReopenSigned: true } : {})
+        canalSms: sms
       }, "PATCH");
 
       if (sms) {

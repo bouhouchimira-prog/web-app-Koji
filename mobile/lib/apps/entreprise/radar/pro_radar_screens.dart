@@ -2,11 +2,13 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:intl/intl.dart';
 
+import 'package:koji/app/koji_web_api_config.dart';
 import 'package:koji/apps/entreprise/devis/devis_guide.dart' show euros;
 import 'package:koji/apps/entreprise/devis/devis_suivi.dart' show heureDeParis;
 import 'package:koji/apps/entreprise/pro_home/pro_da.dart';
 import 'package:koji/apps/entreprise/pro_home/pro_home_data.dart' show proKojiWebProvider, proRadarProvider, ProKojiWebException;
 import 'package:koji/apps/entreprise/visite/pro_visite_screen.dart' show ouvrirVisite, visiteStoreProvider;
+import 'package:koji/features/messages_pro/messages_pro.dart' show FilScreen;
 
 // Radar côté téléphone (maquette PRO-04) : fiche du chantier, « Me
 // positionner » en plein écran, « Mes positions ». Les jetons sont réservés
@@ -95,6 +97,65 @@ Widget _points(ProDa da, int prises, int max) => Row(mainAxisSize: MainAxisSize.
       ],
     ]);
 
+/// Photo du chantier telle que le site la donne : adresse (complète ou du
+/// site) ou image jointe en data URL.
+Widget _photo(String src) {
+  Widget erreur(BuildContext context, Object e, StackTrace? s) => const ColoredBox(color: Color(0xFFE9E6DF));
+  if (src.startsWith('data:')) {
+    try {
+      return Image.memory(UriData.parse(src).contentAsBytes(), fit: BoxFit.cover, errorBuilder: erreur);
+    } catch (_) {
+      return const ColoredBox(color: Color(0xFFE9E6DF));
+    }
+  }
+  return Image.network(src.startsWith('/') ? '${KojiWebApiConfig.baseUrl}$src' : src, fit: BoxFit.cover, errorBuilder: erreur);
+}
+
+/// « Demander l'accès aux photos » : un envoi, puis le bouton reste grisé.
+class _DemandePhotos extends StatefulWidget {
+  const _DemandePhotos({required this.nombre, required this.onDemander});
+  final int nombre;
+  final Future<String?> Function() onDemander;
+
+  @override
+  State<_DemandePhotos> createState() => _DemandePhotosState();
+}
+
+class _DemandePhotosState extends State<_DemandePhotos> {
+  bool _envoi = false;
+  bool _envoye = false;
+  String _erreur = '';
+
+  Future<void> _demander() async {
+    setState(() {
+      _envoi = true;
+      _erreur = '';
+    });
+    final erreur = await widget.onDemander();
+    if (!mounted) return;
+    setState(() {
+      _envoi = false;
+      _envoye = erreur == null;
+      _erreur = erreur ?? '';
+    });
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final da = ProDa.of(context);
+    return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+      Text('${_pluriel(widget.nombre, 'photo jointe', 'photos jointes')} par le client, visibles quand il vous en donne l\'accès.', style: da.text(12.5, color: da.grey, height: 1.35)),
+      const SizedBox(height: 6),
+      OutlinedButton(
+        onPressed: _envoi || _envoye ? null : _demander,
+        style: OutlinedButton.styleFrom(foregroundColor: da.ink, side: const BorderSide(color: Color(0xFF8A8F98))),
+        child: Text(_envoye ? 'Demande envoyée au client' : _envoi ? 'Envoi…' : "Demander l'accès aux photos", style: da.text(13.5, weight: FontWeight.w600)),
+      ),
+      if (_erreur.isNotEmpty) Text(_erreur, style: da.text(12.5, color: const Color(0xFFC4452D))),
+    ]);
+  }
+}
+
 // ── Fiche du chantier ─────────────────────────────────────────────────────
 
 class ProRadarFicheView extends StatelessWidget {
@@ -106,6 +167,8 @@ class ProRadarFicheView extends StatelessWidget {
     this.onRetirer,
     this.onPasInteresse,
     this.onPreparerVisite,
+    this.onDemanderPhotos,
+    this.onOuvrirFil,
   });
 
   final Map<String, dynamic> offre;
@@ -114,6 +177,12 @@ class ProRadarFicheView extends StatelessWidget {
   final VoidCallback? onRetirer;
   final VoidCallback? onPasInteresse;
   final VoidCallback? onPreparerVisite;
+
+  /// « Demander l'accès aux photos » ; renvoie une erreur à afficher, ou null.
+  final Future<String?> Function()? onDemanderPhotos;
+
+  /// « Ouvrir le fil » avec le client (une position existe).
+  final VoidCallback? onOuvrirFil;
 
   @override
   Widget build(BuildContext context) {
@@ -137,6 +206,18 @@ class ProRadarFicheView extends StatelessWidget {
     final budget = _s(offre['budget']).trim();
     final rdvConfirme = offre['rdvConfirmed'] == true;
     final adresseApresVisite = offre['adresseApresVisite'] == true;
+    // Photos du client : visibles quand il en a donné l'accès.
+    final photos = offre['photosUnlocked'] == true
+        ? [
+            for (final p in (offre['photos'] as List? ?? const []))
+              if (p is String && p.isNotEmpty) p else if (p is Map && _s(p['url']).isNotEmpty) _s(p['url']),
+          ]
+        : const <String>[];
+    final nbPhotos = (offre['photosCount'] as num?)?.toInt() ?? 0;
+    final jetonsTexte = _s((pos?['jetons'] as Map?)?['texte']);
+    final filBouton = pos != null && onOuvrirFil != null
+        ? OutlinedButton(onPressed: onOuvrirFil, style: OutlinedButton.styleFrom(foregroundColor: da.ink, side: const BorderSide(color: Color(0xFF8A8F98))), child: Text('Ouvrir le fil', style: da.text(13.5, weight: FontWeight.w600)))
+        : null;
     final chips = [
       if (_s(offre['metierCorrespond']).isNotEmpty) 'Vos métiers' else if (_s(offre['metier']).isNotEmpty) _s(offre['metier']),
       if (offre['dansZone'] == true) 'Dans votre zone',
@@ -144,12 +225,29 @@ class ProRadarFicheView extends StatelessWidget {
     ];
 
     Widget bas;
-    if (etat == 'rdv') {
+    if (etat == 'retiree' || etat == 'non-retenu' || etat == 'retenu') {
+      // Le client a retiré sa demande, en a choisi une autre, ou vous a
+      // choisi : l'état et les jetons tels que le site les écrit.
+      final titreEtat = switch (etat) {
+        'retiree' => 'Le client a retiré sa demande',
+        'non-retenu' => 'Le client a choisi une autre entreprise',
+        _ => 'Le client vous a choisi',
+      };
+      bas = Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+        Row(children: [
+          Expanded(child: Text(titreEtat, style: da.text(14, weight: FontWeight.w700))),
+          if (_s(pos!['libelle']).isNotEmpty) _tag(da, _s(pos['libelle']), plein: etat == 'retenu'),
+        ]),
+        Text([_s(pos['etape']), jetonsTexte].where((x) => x.isNotEmpty).join(' · '), style: da.text(12.5, color: da.grey, height: 1.35)),
+        if (filBouton != null) ...[const SizedBox(height: 8), filBouton],
+      ]);
+    } else if (etat == 'rdv') {
       bas = Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
         Text('Visite confirmée · ${_jour(_s(pos!['rdvDate']))} ${_heure(_s(pos['rdvDate']))}', style: da.text(14, weight: FontWeight.w700)),
         Text('${_s((pos['jetons'] as Map?)?['texte'])} · coordonnées disponibles', style: da.text(12.5, color: da.grey)),
         const SizedBox(height: 10),
         ProPrimaryButton(label: 'Préparer la visite', expand: true, onPressed: onPreparerVisite),
+        if (filBouton != null) ...[const SizedBox(height: 8), filBouton],
       ]);
     } else if (etat == 'attente') {
       bas = Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
@@ -159,11 +257,13 @@ class ProRadarFicheView extends StatelessWidget {
         Row(children: [
           if (onRetirer != null) TextButton(onPressed: onRetirer, style: TextButton.styleFrom(foregroundColor: da.ink), child: Text('Retirer', style: da.text(13.5, weight: FontWeight.w600))),
           const Spacer(),
+          if (onOuvrirFil != null) TextButton(onPressed: onOuvrirFil, style: TextButton.styleFrom(foregroundColor: da.ink), child: Text('Ouvrir le fil', style: da.text(13.5, weight: FontWeight.w600))),
           OutlinedButton(onPressed: onMesPositions, style: OutlinedButton.styleFrom(foregroundColor: da.ink, side: const BorderSide(color: Color(0xFF8A8F98))), child: Text('Mes positions', style: da.text(13.5, weight: FontWeight.w600))),
         ]),
       ]);
     } else if (pos != null && pos['termine'] == true || expire) {
-      bas = Text(pos != null ? '${pos['etape']} · ${_s((pos['jetons'] as Map?)?['texte'])}' : 'Ce chantier a quitté le Radar.', style: da.text(13, color: da.grey));
+      final fin = Text(pos != null ? '${pos['etape']} · ${_s((pos['jetons'] as Map?)?['texte'])}' : 'Ce chantier a quitté le Radar.', style: da.text(13, color: da.grey));
+      bas = filBouton == null ? fin : Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [fin, const SizedBox(height: 8), filBouton]);
     } else if (complet) {
       bas = Text('Trois entreprises sont positionnées. Si l\'une se retire, la place se rouvre.', style: da.text(13, color: da.grey));
     } else {
@@ -209,6 +309,24 @@ class ProRadarFicheView extends StatelessWidget {
             if (budget.isNotEmpty) ...[
               const SizedBox(height: 10),
               Text('Budget du client : $budget', style: da.text(13.5, weight: FontWeight.w600)),
+            ],
+            // Photos du client (PRO-04) : visibles une fois l'accès donné,
+            // sinon « Demander l'accès aux photos ».
+            if (photos.isNotEmpty) ...[
+              const SizedBox(height: 12),
+              Text('Photos du client', style: da.text(11, weight: FontWeight.w700, color: da.grey, letterSpacing: 0.6)),
+              const SizedBox(height: 6),
+              GridView.count(
+                crossAxisCount: 3,
+                shrinkWrap: true,
+                physics: const NeverScrollableScrollPhysics(),
+                mainAxisSpacing: 6,
+                crossAxisSpacing: 6,
+                children: [for (final p in photos) ClipRect(child: _photo(p))],
+              ),
+            ] else if (nbPhotos > 0 && onDemanderPhotos != null) ...[
+              const SizedBox(height: 12),
+              _DemandePhotos(nombre: nbPhotos, onDemander: onDemanderPhotos!),
             ],
             const SizedBox(height: 14),
             Container(
@@ -490,20 +608,22 @@ class ProMesPositionsView extends StatelessWidget {
 
 /// Ouvre la fiche d'un chantier du Radar.
 Future<void> ouvrirFicheRadar(BuildContext context, String offreId) =>
-    Navigator.of(context).push(MaterialPageRoute(builder: (_) => _FicheChargee(offreId: offreId)));
+    Navigator.of(context).push(MaterialPageRoute(builder: (_) => FicheRadarChargee(offreId: offreId)));
 
 Future<void> ouvrirMesPositions(BuildContext context) =>
     Navigator.of(context).push(MaterialPageRoute(builder: (_) => const _PositionsChargees()));
 
-class _FicheChargee extends ConsumerStatefulWidget {
-  const _FicheChargee({required this.offreId});
+/// Fiche d'un chantier du Radar chargée depuis le site : ouverte depuis
+/// l'accueil, « Mes positions » ou un lien `/marketplace/{id}` (push).
+class FicheRadarChargee extends ConsumerStatefulWidget {
+  const FicheRadarChargee({super.key, required this.offreId});
   final String offreId;
 
   @override
-  ConsumerState<_FicheChargee> createState() => _FicheChargeeState();
+  ConsumerState<FicheRadarChargee> createState() => _FicheChargeeState();
 }
 
-class _FicheChargeeState extends ConsumerState<_FicheChargee> {
+class _FicheChargeeState extends ConsumerState<FicheRadarChargee> {
   late Future<Map<String, dynamic>> _offre = ref.read(proKojiWebProvider).offreDetail(widget.offreId);
 
   void _recharger() => setState(() => _offre = ref.read(proKojiWebProvider).offreDetail(widget.offreId));
@@ -557,6 +677,20 @@ class _FicheChargeeState extends ConsumerState<_FicheChargee> {
             _recharger();
           },
           onPreparerVisite: () => preparerVisiteRadar(context, ref, offre, _s((offre['maPosition'] as Map?)?['rdvDate'])),
+          onDemanderPhotos: () async {
+            try {
+              await ref.read(proKojiWebProvider).demanderPhotos(widget.offreId);
+              return null;
+            } on ProKojiWebException catch (e) {
+              return e.message;
+            } catch (_) {
+              return "La demande n'est pas partie. Vérifiez la connexion.";
+            }
+          },
+          onOuvrirFil: () async {
+            await Navigator.of(context).push(MaterialPageRoute(builder: (_) => FilScreen(cle: 'radar:${widget.offreId}')));
+            if (mounted) _recharger();
+          },
           onPositionner: () async {
             final envoye = await Navigator.of(context).push<bool>(MaterialPageRoute(
               builder: (_) => ProMePositionnerScreen(

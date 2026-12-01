@@ -12,6 +12,8 @@ import { calculerSituation } from "../../../lib/situation-travaux";
 import { computeQuoteItem } from "../../../lib/quote-calculations";
 import { avecProfil } from "../../../lib/document-profil.js";
 import { notifFactureEmise, notifPaiementRecu } from "../../../lib/notifications-particulier";
+import { blocageAcompte, estRetracte } from "../../../lib/signature-lieu";
+import { programmation, refusProgrammation } from "../../../lib/acompte-programme";
 import { notifierParticuliersDuDevis } from "../../../lib/notifications-particulier-serveur";
 
 // Quotes/chantiers now live in Supabase; invoices stay local for now (not yet
@@ -312,6 +314,8 @@ export async function POST(request) {
   if (quote.status !== "Signe" && quote.signatureStatus !== "Signe") {
     return badRequest("La facture doit partir d'un devis signe.");
   }
+  // Devis rétracté (lot B, audit n° 24) : plus aucune facture.
+  if (estRetracte(quote)) return badRequest(blocageAcompte(quote), 409);
 
   const before = buildBillingSummary(db, quote, project, userId);
 
@@ -432,17 +436,33 @@ export async function PATCH(request) {
     db.invoices.splice(index, 1);
   } else if (invoice.kind === "avoir" && (action === "issue" || action === "pay" || action === "send")) {
     return badRequest("Un avoir est émis à sa création et ne se marque pas payé.");
+  } else if (action === "programmer" || action === "deprogrammer") {
+    // Facture d'acompte programmée (PRO-03.4 / PRO-03.7, lot B) : partira
+    // seule le premier jour permis (tâche quotidienne, lib/acompte-programme.js).
+    if (action === "deprogrammer") {
+      invoice.envoiProgramme = null;
+    } else {
+      const { quote: devisLie } = await loadInvoiceContext(invoice);
+      const jourParis = new Intl.DateTimeFormat("en-CA", { timeZone: "Europe/Paris" }).format(new Date());
+      const to = String(body.to || invoice.clientEmail || "").trim();
+      const message = fixText(String(body.message || "").trim().slice(0, 4000));
+      const refus = refusProgrammation(invoice, devisLie, { aujourdhui: jourParis, to, message });
+      if (refus) return badRequest(refus, 409);
+      invoice.envoiProgramme = programmation(devisLie, { to, message, now });
+      invoice.clientEmail = to;
+    }
   } else if (action === "send") {
     // Facture d'acompte envoyée au client (maquette PRO-03.4) : par e-mail
     // avec son PDF quand c'est demandé, puis émise. Rien n'est émis si
     // l'e-mail n'est pas parti.
     if (invoice.status !== "Brouillon") return badRequest("Seul un brouillon s'envoie ; une facture envoyée se relance.");
-    // Devis signé au domicile (PRO-03.7) : aucun paiement avant 7 jours.
+    // Devis signé au domicile (PRO-03.7) : aucun paiement avant 7 jours ; en
+    // ligne : après le délai de rétractation sauf démarrage anticipé demandé ;
+    // devis rétracté : jamais (lot B, lib/signature-lieu.js blocageAcompte).
     const { quote: devisLie } = await loadInvoiceContext(invoice);
     const jourParis = new Intl.DateTimeFormat("en-CA", { timeZone: "Europe/Paris" }).format(new Date());
-    if (devisLie?.acompteAPartirDu && devisLie.acompteAPartirDu > jourParis) {
-      return badRequest(`Signé chez le client : aucun paiement avant le ${devisLie.acompteAPartirDu.split("-").reverse().join("/")}.`, 409);
-    }
+    const blocage = devisLie ? blocageAcompte(devisLie, jourParis) : "";
+    if (blocage) return badRequest(blocage, 409);
     if (body.email !== false) {
       const to = String(body.to || invoice.clientEmail || "").trim();
       if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(to)) return badRequest("Ajoute l'e-mail du client pour lui envoyer la facture.");

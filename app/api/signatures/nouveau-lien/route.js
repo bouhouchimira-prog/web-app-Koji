@@ -55,6 +55,7 @@ export async function POST(request) {
 }
 
 // Nouveaux accès (même jeton et même identifiant, nouveau mot de passe ;
+// jusqu'à la fin de validité, ou de la rétractation pour un devis signé ;
 // lien refait avec l'adresse de base actuelle), enregistrés avant l'envoi :
 // les accès précédents ne marchent plus. Un devis envoyé depuis l'app avant
 // le lot A1 reçoit ici son premier accès du site (lib/acces-signature.js),
@@ -89,7 +90,9 @@ async function renvoyer(supabase, q, email, maintenant, origine) {
     subject: `Nouveau lien pour votre devis ${q.quoteNumber}`,
     message: [
       `Bonjour${client ? ` ${client}` : ""},`,
-      `Vous avez demandé un nouveau lien pour consulter et signer le devis ${q.quoteNumber} de ${entreprise}.`,
+      q.signatureStatus === "Signe"
+        ? `Vous avez demandé un nouveau lien pour consulter le devis signé ${q.quoteNumber} de ${entreprise}, et vous rétracter si vous le souhaitez, dans le délai.`
+        : `Vous avez demandé un nouveau lien pour consulter et signer le devis ${q.quoteNumber} de ${entreprise}.`,
       "Les accès reçus avant ne fonctionnent plus. Si vous n'avez rien demandé, ignorez cet e-mail."
     ].join("\n"),
     quoteNumber: q.quoteNumber,

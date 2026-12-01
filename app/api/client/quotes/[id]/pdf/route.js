@@ -7,6 +7,9 @@ import { getVerifiedPortalUserId } from "../../../../../../lib/portal-session";
 import { buildQuotePdf, quoteDocumentFilename } from "../../../../../../lib/document-generator";
 import { fixObjectText } from "../../../../../../lib/text";
 import { avecProfil } from "../../../../../../lib/document-profil.js";
+import { avecLignesApp } from "../../../../../../lib/devis-app-lignes.js";
+import { ligneVueParLeClient } from "../../../../../../lib/devis-fige.js";
+import { lireExemplaire } from "../../../../../../lib/exemplaire-signe.js";
 
 // Client-portal equivalent of app/api/quotes/[id]/documents/route.js: that
 // route requires a company Supabase session (getAuth), which a particulier
@@ -65,8 +68,14 @@ export async function GET(request, context) {
   }
 
   const filename = quoteDocumentFilename(quote, "quote", "pdf");
+  // Lot B : l'exemplaire signé conservé (empreinte vérifiée) une fois signé,
+  // sinon la dernière version envoyée, figée (lib/devis-fige.js).
+  const stocke = await lireExemplaire(supabase, row).catch(() => null);
+  if (stocke) {
+    return new NextResponse(stocke, { headers: { "Content-Type": "application/pdf", "Content-Disposition": `attachment; filename="${filename}"`, "Cache-Control": "private, no-store" } });
+  }
   await avecProfil(db, quote.userId);
-  const buffer = buildQuotePdf({ quote, project, db, documentType: "devis" });
+  const buffer = buildQuotePdf({ quote: fixObjectText(await avecLignesApp(supabase, mapQuote(ligneVueParLeClient(row)))), project, db, documentType: "devis" });
   return new NextResponse(buffer, {
     headers: {
       "Content-Type": "application/pdf",

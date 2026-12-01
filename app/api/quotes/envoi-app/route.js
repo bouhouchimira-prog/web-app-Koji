@@ -7,6 +7,13 @@ import { checkTrialSendLimit, persistTrialPatch } from "../../../../lib/plan";
 import { buildWebUser } from "../../../../lib/user-profile";
 import { pdfDevisServeur } from "../../../../lib/devis-pdf-serveur";
 import { creerAccesSignature, origineDeRequete } from "../../../../lib/acces-signature";
+import { figerVersion } from "../../../../lib/devis-fige.js";
+import { cgvPourEnvoi } from "../../../../lib/compte-serveur";
+import { readDb, writeDb } from "../../../../lib/db";
+import { mapQuote } from "../../../../lib/quote-mapping";
+import { notifDevisEnvoye } from "../../../../lib/notifications-particulier";
+import { notifierParticuliersDuDevis } from "../../../../lib/notifications-particulier-serveur";
+import { getSupabaseAdmin } from "../../../../lib/supabase";
 
 // Envoyer le devis depuis l'app Koji Pro (maquette PRO-03.2). Les devis de
 // l'app rangent leurs lignes dans quote_rooms / quote_tasks (pas dans
@@ -43,8 +50,10 @@ export async function POST(request) {
   if (!row) return badRequest("Devis introuvable.", 404);
 
   const extras = row.web_extras || {};
-  if (extras.signatureStatus === "Signe" && body.confirmReopenSigned !== true) {
-    return badRequest("Ce devis est déjà signé. Le renvoyer effacerait la signature existante.", 409);
+  // Lot B (audit n° 9) : un devis signé (ou rétracté) ne se renvoie plus,
+  // sans contournement ; toute modification passe par un avenant.
+  if (extras.signatureStatus === "Signe" || extras.signatureStatus === "Retracte" || extras.retracteLe || ["Signe", "accepte"].includes(row.status)) {
+    return badRequest("Ce devis est signé : il ne se renvoie plus. Toute modification passe par un avenant.", 409);
   }
 
   const { data: profil } = await auth.supabase.from("users").select("email, business_info").eq("id", userId).maybeSingle();
@@ -70,14 +79,17 @@ export async function POST(request) {
   }
 
   const now = new Date().toISOString();
-  // Même identifiant et même jeton qu'au précédent envoi, nouveau mot de
-  // passe : les accès envoyés avant ne marchent plus.
+  // Même identifiant, nouveau mot de passe ; nouvelle version = nouveau
+  // jeton, donc nouveau lien (PRO-03.6, lot B) : les accès envoyés avant ne
+  // marchent plus. Accès jusqu'à la fin de validité du devis.
   const { access, password, champs } = creerAccesSignature({
     quote: extras,
     email: adresse.toLowerCase(),
     phone: telephone,
     origin: origineDeRequete(request),
-    now
+    now,
+    validityDays: Number(metadata.validity) || 30,
+    nouveauJeton: Boolean(extras.sentAt)
   });
 
   const versions = Number.parseInt(extras.versionNumber || "001", 10) || 1;
@@ -94,6 +106,9 @@ export async function POST(request) {
   }));
   const instantane = { number: numeroVersion, sentAt: now, totalHt: Number(body.totalHt) || 0, totalTtc: Number(body.totalTtc) || 0, lines: lignes };
   const versionsEnvoyees = [...(Array.isArray(extras.versions) ? extras.versions : []).filter((v) => v.number !== numeroVersion), instantane].slice(-10);
+  // Version envoyée figée (lot B, lib/devis-fige.js) : lignes de l'app lues
+  // dans quote_rooms / quote_tasks, totaux et conditions de la ligne.
+  const versionFigee = await figerVersion(getSupabaseAdmin(), { ...row, metadata, web_extras: { ...extras, versionNumber: numeroVersion } }, { numero: numeroVersion, now });
   // L'accès est enregistré AVANT l'e-mail : le client ne reçoit jamais un
   // mot de passe que Koji ne connaît pas.
   const { error: majErreur } = await auth.supabase
@@ -111,6 +126,8 @@ export async function POST(request) {
         signatureProvider: "koji-signature",
         envoi: { kojiClient, email: envoyerEmail, sms: body.sms === true },
         versionNumber: numeroVersion,
+        versionEnvoyee: versionFigee,
+        brouillonEcarte: null,
         ...(lignes.length ? { versions: versionsEnvoyees } : {})
       },
       updated_at: now
@@ -126,7 +143,10 @@ export async function POST(request) {
     // Sans PDF de l'app, le serveur fait celui du site (gabarit Pro, PRO-25).
     const pdfJoint = pdfApp || await pdfDevisServeur(row).catch(() => null);
     const replyTo = emailValide(metadata.company?.email) || emailValide(profil?.email) || undefined;
+    // CGV jointes, comme depuis le site (audit n° 6).
+    const cgv = await cgvPourEnvoi(auth.supabase, userId).catch(() => null);
     const resultat = await sendQuoteToClientEmail({
+      extraPdfs: cgv ? [cgv] : [],
       to: adresse,
       subject: fixText(body.subject || `Devis ${numero}`),
       message: fixText(body.message || ""),
@@ -143,6 +163,23 @@ export async function POST(request) {
     }).catch((err) => ({ ok: false, error: err.message }));
     emailSent = Boolean(resultat?.ok);
     emailError = resultat?.ok ? "" : resultat?.error || "L'e-mail n'est pas parti.";
+  }
+
+  // Koji Client (audit n° 8) : le particulier qui a un compte voit le devis
+  // à signer, ou la nouvelle version, dans ses notifications.
+  try {
+    const { data: envoye } = await auth.supabase.from("quotes").select("*").eq("id", id).maybeSingle();
+    if (envoye) {
+      const db = await readDb();
+      const devis = mapQuote(envoye);
+      const ajoutees = await notifierParticuliersDuDevis(db, devis, notifDevisEnvoye(devis, { nouvelleVersion: Boolean(extras.sentAt) }), {
+        remplace: (n) => n.quoteId === devis.id && String(n.type || "").startsWith("devis."),
+        maintenant: now
+      });
+      if (ajoutees) await writeDb(db).catch(() => null);
+    }
+  } catch {
+    // La notification ne bloque jamais l'envoi.
   }
 
   return ok({

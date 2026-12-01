@@ -11,11 +11,14 @@ import 'package:koji/design/koji_client_charte.dart';
 /// Fenêtre « Adresse exacte du chantier » : renvoie l'adresse tapée, ou null
 /// si le particulier annule. [erreur] : message du site à montrer (refus
 /// « adresse_requise »).
+///
+/// [action] : titre et bouton de la fenêtre (« Proposer la visite » quand
+/// c'est le particulier qui propose un créneau).
 Future<String?> demanderAdresseExacte(BuildContext context,
-    {String? erreur}) {
+    {String? erreur, String action = 'Confirmer la visite'}) {
   return showDialog<String>(
     context: context,
-    builder: (_) => _AdresseExacteDialog(erreur: erreur),
+    builder: (_) => _AdresseExacteDialog(erreur: erreur, action: action),
   );
 }
 
@@ -28,6 +31,7 @@ Future<void> confirmerVisite(
   BuildContext context, {
   required bool adresseManquante,
   required Future<void> Function(String adresseExacte) envoyer,
+  String action = 'Confirmer la visite',
 }) async {
   var demander = adresseManquante;
   String? erreur;
@@ -35,7 +39,8 @@ Future<void> confirmerVisite(
     var adresse = '';
     if (demander) {
       if (!context.mounted) return;
-      final saisie = await demanderAdresseExacte(context, erreur: erreur);
+      final saisie =
+          await demanderAdresseExacte(context, erreur: erreur, action: action);
       if (saisie == null) return;
       adresse = saisie;
     }
@@ -51,8 +56,9 @@ Future<void> confirmerVisite(
 }
 
 class _AdresseExacteDialog extends StatefulWidget {
-  const _AdresseExacteDialog({this.erreur});
+  const _AdresseExacteDialog({this.erreur, required this.action});
   final String? erreur;
+  final String action;
 
   @override
   State<_AdresseExacteDialog> createState() => _AdresseExacteDialogState();
@@ -91,7 +97,7 @@ class _AdresseExacteDialogState extends State<_AdresseExacteDialog> {
           mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            Text('Confirmer la visite',
+            Text(widget.action,
                 style: ClCharte.texte(16, graisse: FontWeight.w700)),
             const SizedBox(height: 12),
             ClChamp(
@@ -109,7 +115,7 @@ class _AdresseExacteDialogState extends State<_AdresseExacteDialog> {
               ClInfo(_erreur!),
             ],
             const SizedBox(height: 14),
-            ClBouton('Confirmer la visite', onPressed: _valider),
+            ClBouton(widget.action, onPressed: _valider),
             const SizedBox(height: 8),
             ClBouton('Annuler',
                 secondaire: true,

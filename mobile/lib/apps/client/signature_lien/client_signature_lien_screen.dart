@@ -57,6 +57,8 @@ class _ClientSignatureLienScreenState
   Map<String, dynamic> _vue = const {};
   Map<String, dynamic> _entreprise = const {};
   Map<String, dynamic> _exemplaire = const {};
+  // Version lue par le client (PRO-03.6), renvoyée avec la signature.
+  String _empreinte = '';
 
   bool _detail = false;
   bool _mentionTva = false;
@@ -239,10 +241,12 @@ class _ClientSignatureLienScreenState
     setState(() {
       if (quote.isNotEmpty) _quote = {..._quote, ...quote};
       if (vue.isNotEmpty) _vue = vue;
+      _empreinte = empreinteVersion(reponse);
       if (_nom.text.isEmpty) _nom.text = texteSite(vue['nom']);
       final regles = mapSite(devis['signature']);
-      _etape = _quote['retracteLe'] is String &&
-              (_quote['retracteLe'] as String).isNotEmpty
+      _etape = (_quote['retracteLe'] is String &&
+                  (_quote['retracteLe'] as String).isNotEmpty) ||
+              _quote['signatureStatus'] == 'Retracte'
           ? _Etape.retracte
           : devis['etat'] == 'signe'
               ? _Etape.signe
@@ -270,6 +274,7 @@ class _ClientSignatureLienScreenState
         'demandeExpresse': regles['demarrage'] != null && _demarrage,
         'consent': _accord,
         'signature': image,
+        if (_empreinte.isNotEmpty) 'empreinte': _empreinte,
       });
       _exemplaire = mapSite(reponse['exemplaire']);
       _montrer(reponse);
@@ -282,10 +287,21 @@ class _ClientSignatureLienScreenState
           _etape = _Etape.invalide;
         });
       }
+    } on KojiWebApiException catch (err) {
+      if (!mounted) return;
+      if (err.statusCode == 409) {
+        // Nouvelle version envoyée pendant la lecture : on la recharge, le
+        // client la lit avant de signer.
+        await _charger();
+        if (mounted) {
+          setState(() => _erreur = err.message.isNotEmpty ? err.message : messageNouvelleVersion);
+        }
+        return;
+      }
+      setState(() => _erreur = err.message);
     } catch (err) {
       if (!mounted) return;
-      setState(() => _erreur =
-          err is KojiWebApiException ? err.message : 'Signature impossible.');
+      setState(() => _erreur = 'Signature impossible.');
     } finally {
       if (mounted) setState(() => _envoi = false);
     }

@@ -28,13 +28,24 @@ class MessagesRepository {
 
   Future<Json> liste() => _api.get('/api/messages');
   Future<Json> fil(String cle) => _api.get('/api/messages', query: {'fil': cle});
-  Future<Json> envoyer(Json fil, String texte) => _s(fil['echangeId']).isNotEmpty
+  /// [original] : texte tapé dans la langue de l'artisan avant la
+  /// traduction ([langueOriginale], « pt »…), gardé avec un message du Radar
+  /// pour que le client puisse « voir l'original » (CLI-03), comme
+  /// app/messages/page.jsx du site.
+  Future<Json> envoyer(Json fil, String texte, {String original = '', String langueOriginale = ''}) => _s(fil['echangeId']).isNotEmpty
       ? _api.post('/api/reseau', {'action': 'message', 'echangeId': fil['echangeId'], 'text': texte})
       : _s(fil['leadId']).isNotEmpty
       ? _api.post('/api/kojipage/demandes', {'action': 'repondre', 'id': fil['leadId'], 'texte': texte})
       : _s(fil['quoteId']).isNotEmpty
       ? _api.post('/api/quotes/${fil['quoteId']}/messages', {'texte': texte})
-      : _api.post('/api/marketplace/offres/${fil['offreId']}/messages', {'message': texte});
+      : _api.post('/api/marketplace/offres/${fil['offreId']}/messages', {
+          'message': texte,
+          if (original.trim().isNotEmpty && original.trim() != texte.trim() && langueOriginale.isNotEmpty) ...{'original': original.trim(), 'langueOriginale': langueOriginale},
+        });
+  /// Visite proposée par le client dans un fil du Radar : Accepter la
+  /// confirme (jetons débités, calendrier, client prévenu), Refuser la
+  /// décline.
+  Future<Json> repondreVisite(String offreId, String propositionId, bool accepte) => _api.post('/api/marketplace/offres/$offreId/messages', {'kind': 'rdv_response', 'respondsToId': propositionId, 'rdvStatus': accepte ? 'accepted' : 'declined'});
   Future<Json> traduire(List<String> textes, String vers, {String depuis = ''}) => _api.post('/api/traduire', {'textes': textes, 'vers': vers, if (depuis.isNotEmpty) 'depuis': depuis, 'genre': 'message'});
   Future<Json> suggestion(String cle, String decision) => _api.patch('/api/messages', {'action': 'suggestion', 'fil': cle, 'decision': decision});
 }
@@ -171,6 +182,8 @@ class _FilScreenState extends ConsumerState<FilScreen> {
   final Set<String> _originaux = {};
   bool _tradEnCours = false;
   String? _apercu;
+  // Texte tapé avant la traduction montrée dans l'aperçu.
+  String _apercuOriginal = '';
 
   Future<void> _traduireRecus(Json langue, List<Json> recus) async {
     final manquants = recus.map((m) => _s(m['texte'])).where((t) => t.isNotEmpty && !_trad.containsKey(t)).toSet().toList();
@@ -295,7 +308,7 @@ class _FilScreenState extends ConsumerState<FilScreen> {
         ]),
         for (final j in _liste(d['jours'])) ...[
           Center(child: Text(_s(j['titre']), style: TextStyle(fontSize: 11.5, color: p.faint))),
-          for (final m in _liste(j['messages']).where((m) => !bloque || m['entreprise'] == true))
+          for (final m in _liste(j['messages']).where((m) => !bloque || m['entreprise'] == true)) ...[
             Align(
               alignment: m['entreprise'] == true ? Alignment.centerRight : Alignment.centerLeft,
               child: ConstrainedBox(
@@ -321,6 +334,14 @@ class _FilScreenState extends ConsumerState<FilScreen> {
                 ]),
               ),
             ),
+            // Visite proposée par le client (Radar), pas encore répondue.
+            if (!bloque && m['entreprise'] != true && m['kind'] == 'rdv_proposal' && m['repondu'] != true && _s(fil['offreId']).isNotEmpty)
+              Row(children: [
+                Expanded(child: KojiButton(label: 'Accepter la visite', onPressed: _busy ? null : () => _faire(() => repo.repondreVisite(_s(fil['offreId']), _s(m['id']), true), ok: 'Visite confirmée.'))),
+                const SizedBox(width: 8),
+                TextButton(onPressed: _busy ? null : () => _faire(() => repo.repondreVisite(_s(fil['offreId']), _s(m['id']), false), ok: 'Visite refusée.'), child: const Text('Refuser')),
+              ]),
+          ],
         ],
         if (!bloque && s != null && s['etat'] == 'propose') ...[
           KojiAlertBox(title: 'Koji', message: _s(s['resume']), tone: KojiTone.amber),
@@ -333,8 +354,8 @@ class _FilScreenState extends ConsumerState<FilScreen> {
         if (!bloque && _apercu != null) ...[
           KojiAlertBox(title: 'Le client va lire', message: '« $_apercu »', tone: KojiTone.info),
           Row(children: [
-            Expanded(child: KojiButton(label: 'Envoyer', onPressed: _busy ? null : () { final t = _apercu!; setState(() => _apercu = null); _faire(() => repo.envoyer(fil, t)); })),
-            TextButton(onPressed: () => setState(() { _texte.text = _apercu!; _apercu = null; }), child: const Text('Corriger la traduction')),
+            Expanded(child: KojiButton(label: 'Envoyer', onPressed: _busy ? null : () { final t = _apercu!; final original = _apercuOriginal; setState(() { _apercu = null; _apercuOriginal = ''; }); _faire(() => repo.envoyer(fil, t, original: original, langueOriginale: _s(langue['langue']))); })),
+            TextButton(onPressed: () => setState(() { _texte.text = _apercu!; _apercu = null; _apercuOriginal = ''; }), child: const Text('Corriger la traduction')),
           ]),
         ],
         if (!bloque) KojiField(label: 'Écrire à ${fil['titre']}', controller: _texte, maxLines: 3),
@@ -347,6 +368,8 @@ class _FilScreenState extends ConsumerState<FilScreen> {
               : () async {
                   var t = _texte.text.trim();
                   if (t.isEmpty) return;
+                  // Texte dans la langue de l'artisan, envoyé avec sa traduction.
+                  var original = '';
                   if (traduit && langue['sortant'] == true) {
                     setState(() => _busy = true);
                     try {
@@ -354,9 +377,10 @@ class _FilScreenState extends ConsumerState<FilScreen> {
                       final tr = ((r['traductions'] as List?) ?? const []).map((x) => '$x').firstOrNull ?? t;
                       _texte.clear();
                       if (langue['apercu'] == true) {
-                        setState(() { _apercu = tr; _busy = false; });
+                        setState(() { _apercu = tr; _apercuOriginal = t; _busy = false; });
                         return;
                       }
+                      original = t;
                       t = tr;
                     } catch (e) {
                       if (context.mounted) showFacturesMessage(context, errorText(e));
@@ -366,7 +390,7 @@ class _FilScreenState extends ConsumerState<FilScreen> {
                     if (mounted) setState(() => _busy = false);
                   }
                   _texte.clear();
-                  await _faire(() => repo.envoyer(fil, t));
+                  await _faire(() => repo.envoyer(fil, t, original: original, langueOriginale: _s(langue['langue'])));
                 },
         ),
       ],

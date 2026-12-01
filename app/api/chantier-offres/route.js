@@ -1,5 +1,6 @@
 import { badRequest, ok } from "../../../lib/http";
-import { normaliserPrefs } from "../../../lib/compte-pro";
+import { entreprisesAPrevenir } from "../../../lib/radar-diffusion";
+import { notifierEntreprise, notifNouveauChantier } from "../../../lib/notifications-entreprise";
 import { addHistory, makeToken, readDb, writeDb } from "../../../lib/db";
 import { getVerifiedPortalUserId } from "../../../lib/portal-session";
 import { getSupabaseAdmin } from "../../../lib/supabase";
@@ -188,6 +189,22 @@ export async function POST(request) {
     });
   }
 
+  // Alerte « nouveau chantier dans votre zone » (PRO-04, lot C) : seulement
+  // les comptes Koji Pro de la zone et du métier (lib/radar-diffusion.js),
+  // une notification `radar.offre` dans Koji (téléphone selon le réglage
+  // « Un nouveau chantier dans votre zone »), et l'e-mail pour ceux qui
+  // l'ont gardé. Jamais bloquant pour la publication.
+  let aPrevenir = [];
+  try {
+    const { data: pros } = await supabaseAdmin.from("users").select("*").eq("is_pro", true);
+    aPrevenir = entreprisesAPrevenir(pros || [], offer, db);
+    for (const e of aPrevenir) {
+      // L'e-mail part ci-dessous en un envoi groupé : la notification ne
+      // repart pas par e-mail (canal déjà traité).
+      notifierEntreprise(db, { ...notifNouveauChantier(offer, e.id), canal: e.parEmail ? "email-groupe" : "aucun" }, { maintenant: now });
+    }
+  } catch { /* la publication passe avant l'alerte */ }
+
   await writeDb(db);
 
   // Relie le devis interne a l'offre maintenant qu'elle existe (pour le
@@ -207,26 +224,18 @@ export async function POST(request) {
     devisUrl: `${appUrl}/devis?id=${expertiseId}`
   }).catch(() => {});
 
-  // Alerte a toutes les entreprises inscrites (1er oct, demande d'Amira,
-  // sans filtrage par metier) — ne doit jamais faire echouer la publication
-  // de l'offre elle-meme si l'envoi echoue partiellement.
-  supabaseAdmin
-    .from("users")
-    .select("id, email")
-    .then(({ data: entreprises }) => {
-      // Réglage « Un nouveau chantier dans votre zone » (PRO-15.4) : pas
-      // d'e-mail pour un compte qui l'a coupé.
-      const emails = (entreprises || []).filter((e) => normaliserPrefs(db.comptePrefs?.[e.id]?.notifications).evenements.chantier_zone.email).map((e) => e.email).filter(Boolean);
-      if (emails.length === 0) return;
-      return sendNewOfferEmailToEntreprises({
-        emails,
-        metier: offer.metier,
-        description: offer.description,
-        offreId: offer.id,
-        marketplaceUrl: `${appUrl}/marketplace/${offer.id}`
-      });
-    })
-    .catch(() => {});
+  // E-mail groupé aux entreprises prévenues qui gardent le réglage e-mail
+  // (PRO-15.4) ; ne doit jamais faire échouer la publication.
+  const emails = aPrevenir.filter((e) => e.parEmail && e.email).map((e) => e.email);
+  if (emails.length) {
+    sendNewOfferEmailToEntreprises({
+      emails,
+      metier: offer.metier,
+      description: offer.description,
+      offreId: offer.id,
+      marketplaceUrl: `${appUrl}/marketplace/${offer.id}`
+    }).catch(() => {});
+  }
 
   return ok({ offre: publicOffer(offer) }, 201);
 }

@@ -128,7 +128,9 @@ function Case({ coche, onChange, children, note }) {
 //   demandés), null dans Koji Client (le compte suffit).
 // onSigner(donnees) : renvoie une promesse ; un message d'erreur s'affiche
 //   si elle échoue.
-export function SignatureDevisClient({ regles, identite = null, onSigner, libelleSignature = "Signez ici à la souris, ou sur votre téléphone", compact = false, suite = null, note = "" }) {
+// libelleBouton, libelleEmail : pour un autre document signé avec le même
+//   écran (avenant, PRO-05).
+export function SignatureDevisClient({ regles, identite = null, onSigner, libelleSignature = "Signez ici à la souris, ou sur votre téléphone", compact = false, suite = null, note = "", libelleBouton = "Signer le devis", libelleEmail = "E-mail (pour recevoir le devis signé)" }) {
   const [nom, setNom] = useState(identite?.nom || "");
   const [email, setEmail] = useState("");
   const [mentionTva, setMentionTva] = useState(false);
@@ -173,7 +175,7 @@ export function SignatureDevisClient({ regles, identite = null, onSigner, libell
             <input id="kc2-nom" value={nom} onChange={(e) => setNom(e.target.value)} autoComplete="name" maxLength={120} required />
           </div>
           <div className="kc-fld">
-            <label htmlFor="kc2-email">E-mail (pour recevoir le devis signé)</label>
+            <label htmlFor="kc2-email">{libelleEmail}</label>
             <input id="kc2-email" type="email" value={email} onChange={(e) => setEmail(e.target.value)} placeholder={identite.emailMasque || "vous@exemple.fr"} autoComplete="email" maxLength={200} />
             {identite.emailMasque ? <small className="kc2-fld-n">Laissez vide pour l'adresse donnée à l'entreprise ({identite.emailMasque}).</small> : null}
           </div>
@@ -187,7 +189,7 @@ export function SignatureDevisClient({ regles, identite = null, onSigner, libell
       <Case coche={consent} onChange={setConsent}>{regles.acceptation}</Case>
       <PaveSignature onChange={surSignature} libelle={libelleSignature} />
       {erreur ? <p className="kc-alerte" role="alert">{erreur}</p> : null}
-      <button type="submit" className={`kc-btn${compact ? "" : " sm"} kc2-plein`} disabled={Boolean(manque) || envoi}>{envoi ? "Signature…" : "Signer le devis"}</button>
+      <button type="submit" className={`kc-btn${compact ? "" : " sm"} kc2-plein`} disabled={Boolean(manque) || envoi}>{envoi ? "Signature…" : libelleBouton}</button>
       {suite}
       <p className="kc-n kc2-preuve">
         <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 11h12v9H6zM9 11V8a3 3 0 0 1 6 0v3" /></svg> {note || regles.preuve}

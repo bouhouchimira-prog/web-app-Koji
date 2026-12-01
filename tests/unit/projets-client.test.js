@@ -191,7 +191,7 @@ describe("Koji Client : projets et propositions (CLI-01)", () => {
     assert.equal(vue.titre, "2 propositions");
     assert.equal(vue.vide, "");
     assert.equal(vue.note, NOTE_COMPARAISON);
-    assert.deepEqual(vue.projet, { id: "radar-1", titre: "Salle de bain, Paris 10e", etat: "a_choisir", publieLe: "2026-11-10T09:00:00.000Z" });
+    assert.deepEqual(vue.projet, { id: "radar-1", titre: "Salle de bain, Paris 10e", etat: "a_choisir", detail: "2 propositions reçues", publieLe: "2026-11-10T09:00:00.000Z" });
 
     const vide = comparaison(offre, { maintenant });
     assert.equal(vide.titre, "Aucune proposition");

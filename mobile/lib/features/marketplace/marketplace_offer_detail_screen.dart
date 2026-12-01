@@ -11,6 +11,7 @@ import 'package:koji/design/koji_widgets.dart';
 import 'package:koji/features/marketplace/marketplace_address.dart'
     show adresseExacteManquante;
 import 'package:koji/features/marketplace/marketplace_status.dart';
+import 'package:koji/features/marketplace/marketplace_traduction.dart';
 import 'package:koji/features/marketplace/marketplace_visite_adresse.dart';
 import 'package:koji/features/marketplace/providers/marketplace_providers.dart';
 import 'package:koji/features/marketplace/repository/marketplace_repository.dart';
@@ -171,26 +172,47 @@ class _OfferDetailBodyState extends ConsumerState<_OfferDetailBody> {
     }
   }
 
+  /// « Proposer un rendez-vous » : demande publiée avec la ville seule
+  /// (maquette PRO-13.5), l'adresse exacte est demandée avant l'envoi,
+  /// comme pour accepter une visite ; le site la réclame sinon
+  /// (« adresse_requise »).
   Future<void> _proposeRdv() async {
     final entrepriseUserId = _activeEntrepriseId;
-    if (_rdvDate == null || entrepriseUserId == null || _sending) return;
-    setState(() => _sending = true);
+    final rdvDate = _rdvDate;
+    if (rdvDate == null || entrepriseUserId == null || _sending) return;
+    setState(() => _error = null);
+    var envoye = false;
     try {
-      await ref.read(marketplaceRepositoryProvider).proposeRdv(
-            offerId,
-            entrepriseUserId: entrepriseUserId,
-            rdvDate: _rdvDate!,
-          );
+      await confirmerVisite(
+        context,
+        action: 'Proposer la visite',
+        adresseManquante: adresseExacteManquante(widget.offer),
+        envoyer: (adresse) async {
+          setState(() => _sending = true);
+          try {
+            await ref.read(marketplaceRepositoryProvider).proposeRdv(
+                  offerId,
+                  entrepriseUserId: entrepriseUserId,
+                  rdvDate: rdvDate,
+                  adresseExacte: adresse,
+                );
+            envoye = true;
+          } finally {
+            if (mounted) setState(() => _sending = false);
+          }
+        },
+      );
+      if (!envoye || !mounted) return;
       setState(() {
         _showRdvForm = false;
         _rdvDate = null;
       });
+      ref.invalidate(marketplaceOfferDetailProvider(offerId));
       ref.invalidate(marketplaceOfferMessagesProvider(offerId));
     } catch (err) {
+      if (!mounted) return;
       setState(() => _error =
           err is KojiWebApiException ? err.message : "Erreur lors de l'envoi.");
-    } finally {
-      if (mounted) setState(() => _sending = false);
     }
   }
 
@@ -859,6 +881,8 @@ class _MessageBubble extends StatelessWidget {
   Widget build(BuildContext context) {
     final p = context.koji;
     final fromParticulier = message['senderType'] == 'particulier';
+    // Traduit par l'entreprise (CLI-03) : « traduit du … · voir l'original ».
+    final traduction = traductionDuMessage(message);
     return Align(
       alignment: fromParticulier ? Alignment.centerRight : Alignment.centerLeft,
       child: Container(
@@ -879,6 +903,11 @@ class _MessageBubble extends StatelessWidget {
                 height: 1.4,
               ),
             ),
+            if (traduction != null) ...[
+              const SizedBox(height: 6),
+              MentionTraduction(
+                  traduction: traduction, envoyee: fromParticulier),
+            ],
             if (canRespondRdv) ...[
               const SizedBox(height: 8),
               Row(
