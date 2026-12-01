@@ -40,6 +40,11 @@ export async function POST(request) {
   if (!offre) return badRequest("Chantier introuvable.", 404);
   if (!offre.expertiseId) return badRequest("Aucune expertise n'est liée à ce chantier.", 404);
 
+  // Sécurité (audit marketplace P0) : seule une entreprise positionnée sur
+  // l'offre peut récupérer l'expertise interne pour en faire un devis.
+  const position = (db.chantierPositionnements || []).find((p) => p.offerId === chantierOffreId && p.entrepriseUserId === auth.userId && p.status === "Active");
+  if (!position) return badRequest("Positionnez-vous d'abord sur ce chantier pour récupérer l'expertise.", 403);
+
   const supabaseAdmin = getSupabaseAdmin();
   const { data: expertiseRow, error: fetchError } = await supabaseAdmin
     .from("quotes")

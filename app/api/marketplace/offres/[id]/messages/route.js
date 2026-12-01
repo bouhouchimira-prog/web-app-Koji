@@ -126,6 +126,11 @@ export async function POST(request, context) {
   const entreprise = await resolveEntreprise(request, body);
 
   if (entreprise) {
+    // Sécurité (audit marketplace P0) : seule une entreprise positionnée sur
+    // l'offre peut écrire/proposer un RDV. Empêche le contournement du
+    // positionnement et des jetons.
+    const position = (db.chantierPositionnements || []).find((p) => p.offerId === id && p.entrepriseUserId === entreprise.userId && p.status === "Active");
+    if (!position) return badRequest("Positionnez-vous d'abord sur ce chantier pour pouvoir écrire.", 403);
     if (kindFields.kind === "rdv_response" || kindFields.kind === "photo_grant") {
       return badRequest("Seul le particulier peut envoyer ce message.");
     }
@@ -185,10 +190,15 @@ export async function POST(request, context) {
     }
 
     // Cote particulier : reponse dans un fil deja ouvert par une entreprise.
+    // Sécurité (audit marketplace P0) : la proposition doit venir d'une entreprise,
+    // ne pas avoir déjà de réponse, et concerner une date future.
     const proposal = kindFields.kind === "rdv_response"
-      ? (db.chantierOffreMessages || []).find((m) => m.id === kindFields.respondsToId && m.offerId === id && m.kind === "rdv_proposal")
+      ? (db.chantierOffreMessages || []).find((m) => m.id === kindFields.respondsToId && m.offerId === id && m.kind === "rdv_proposal" && m.senderType === "entreprise" && !m.rdvStatus)
       : null;
-    if (kindFields.kind === "rdv_response" && !proposal) return badRequest("Proposition introuvable.", 404);
+    if (kindFields.kind === "rdv_response" && !proposal) return badRequest("Proposition introuvable ou déjà traitée.", 404);
+    if (kindFields.kind === "rdv_response" && proposal?.rdvDate && new Date(proposal.rdvDate) < new Date()) {
+      return badRequest("Impossible de répondre à une proposition passée.", 400);
+    }
 
     // Visite confirmée sur une demande publiée avec la ville seule (maquette
     // PRO-13.5) : l'adresse exacte est demandée maintenant, puis montrée à
