@@ -25,6 +25,23 @@ class SseEvent {
   final Map<String, dynamic> data;
 }
 
+/// Échéance d'un jeton de session du site (`koji_portal_session`) : le site
+/// l'émet en base64url de `idCompte.échéanceEnMs.signature`
+/// (lib/portal-session.js). Null si le jeton est absent ou illisible ; seul
+/// le site décide de sa validité, ceci sert à le renouveler à temps.
+DateTime? echeanceJetonPortail(String? jeton) {
+  if (jeton == null || jeton.isEmpty) return null;
+  try {
+    final texte = utf8.decode(base64Url.decode(base64Url.normalize(jeton)));
+    final parties = texte.split('.');
+    if (parties.length != 3) return null;
+    final ms = int.tryParse(parties[1]);
+    return ms == null ? null : DateTime.fromMillisecondsSinceEpoch(ms, isUtc: true);
+  } catch (_) {
+    return null;
+  }
+}
+
 /// Thrown for any non-2xx response, carrying the server's own error message
 /// when the body was JSON `{ error: "..." }` (koji-web's convention, see
 /// lib/http.js's `badRequest`).
@@ -95,6 +112,42 @@ class KojiWebApiClient {
   }
 
   bool get isLoggedIn => _cachedCookie != null;
+
+  /// Fin de validité de la session du site, lue dans le jeton
+  /// (lib/portal-session.js : base64url de `id.échéanceMs.signature`). Null
+  /// si pas de session ou jeton illisible.
+  DateTime? get echeanceSession => echeanceJetonPortail(_cachedCookie);
+
+  /// Rouvre la session du site quand il répond 401 (session expirée au bout
+  /// de 30 jours, audit du 1er déc. 2026, n° 31) : branché au démarrage de
+  /// l'app Koji sur `renouvelerSessionSite` (lien_compte_site.dart). Renvoie
+  /// true si une nouvelle session est ouverte ; l'appel est alors rejoué une
+  /// fois. Null : un 401 reste une erreur.
+  Future<bool> Function()? renouvelerSession;
+  Future<bool>? _renouvellementEnCours;
+
+  /// Plusieurs écrans reçoivent 401 en même temps : un seul renouvellement.
+  Future<bool> _renouveler() {
+    final hook = renouvelerSession;
+    if (hook == null) return Future.value(false);
+    return _renouvellementEnCours ??= hook()
+        .catchError((Object _) => false)
+        .whenComplete(() => _renouvellementEnCours = null);
+  }
+
+  /// Envoie une requête ; sur 401, renouvelle la session du site puis la
+  /// rejoue une seule fois (en-têtes recalculés avec le nouveau cookie).
+  Future<R> _avecRenouvellement<R>(
+    Future<R> Function() envoyer,
+    int Function(R) statut, {
+    Future<void> Function(R)? abandonner,
+  }) async {
+    final premiere = await envoyer();
+    if (statut(premiere) != 401 || renouvelerSession == null) return premiere;
+    if (!await _renouveler()) return premiere;
+    if (abandonner != null) await abandonner(premiere);
+    return envoyer();
+  }
 
   /// First name only, for personalizing the radar-chat assistant's greeting
   /// (`prenom`, see lib/radar-chat-prompt.js) — empty when unknown, never
@@ -245,7 +298,10 @@ class KojiWebApiClient {
   }
 
   Future<dynamic> get(String path, {Map<String, dynamic>? query}) async {
-    final res = await _http.get(_uri(path, query), headers: await _headers());
+    final res = await _avecRenouvellement(
+      () async => _http.get(_uri(path, query), headers: await _headers()),
+      (r) => r.statusCode,
+    );
     return _unwrap(res);
   }
 
@@ -254,7 +310,10 @@ class KojiWebApiClient {
   /// the same URL in an external browser (which has no idea about our
   /// secure-storage cookie, see the class doc above).
   Future<Uint8List> getBytes(String path, {Map<String, dynamic>? query}) async {
-    final res = await _http.get(_uri(path, query), headers: await _headers(json: false));
+    final res = await _avecRenouvellement(
+      () async => _http.get(_uri(path, query), headers: await _headers(json: false)),
+      (r) => r.statusCode,
+    );
     if (res.statusCode >= 400) {
       String message = 'Erreur serveur (${res.statusCode}).';
       try {
@@ -267,19 +326,25 @@ class KojiWebApiClient {
   }
 
   Future<dynamic> postJson(String path, Map<String, dynamic> body) async {
-    final res = await _http.post(
-      _uri(path),
-      headers: await _headers(),
-      body: jsonEncode(body),
+    final res = await _avecRenouvellement(
+      () async => _http.post(
+        _uri(path),
+        headers: await _headers(),
+        body: jsonEncode(body),
+      ),
+      (r) => r.statusCode,
     );
     return _unwrap(res);
   }
 
   Future<dynamic> patchJson(String path, Map<String, dynamic> body) async {
-    final res = await _http.patch(
-      _uri(path),
-      headers: await _headers(),
-      body: jsonEncode(body),
+    final res = await _avecRenouvellement(
+      () async => _http.patch(
+        _uri(path),
+        headers: await _headers(),
+        body: jsonEncode(body),
+      ),
+      (r) => r.statusCode,
     );
     return _unwrap(res);
   }
@@ -295,15 +360,21 @@ class KojiWebApiClient {
     String nomFichier = 'fichier',
     String champFichier = 'file',
   }) async {
-    final requete = http.MultipartRequest('POST', _uri(path))
-      ..headers.addAll(await _headers(json: false))
-      ..fields.addAll(champs);
-    if (fichier != null) {
-      requete.files.add(http.MultipartFile.fromBytes(champFichier, fichier,
-          filename: nomFichier,
-          contentType: typeFichier.isEmpty ? null : MediaType.parse(typeFichier)));
+    // Une requête multipart ne s'envoie qu'une fois : reconstruite à chaque
+    // essai.
+    Future<http.Response> envoyer() async {
+      final requete = http.MultipartRequest('POST', _uri(path))
+        ..headers.addAll(await _headers(json: false))
+        ..fields.addAll(champs);
+      if (fichier != null) {
+        requete.files.add(http.MultipartFile.fromBytes(champFichier, fichier,
+            filename: nomFichier,
+            contentType: typeFichier.isEmpty ? null : MediaType.parse(typeFichier)));
+      }
+      return http.Response.fromStream(await _http.send(requete));
     }
-    final res = await http.Response.fromStream(await _http.send(requete));
+
+    final res = await _avecRenouvellement(envoyer, (r) => r.statusCode);
     return _unwrap(res);
   }
 
@@ -326,10 +397,14 @@ class KojiWebApiClient {
   /// (see app/api/radar-chat/route.js's `sseFrame`) — this just decodes them,
   /// it does not interpret the event names (the caller's provider does).
   Stream<SseEvent> postSse(String path, Map<String, dynamic> body) async* {
-    final request = http.Request('POST', _uri(path))
-      ..headers.addAll(await _headers())
-      ..body = jsonEncode(body);
-    final streamed = await _http.send(request);
+    final streamed = await _avecRenouvellement(
+      () async => _http.send(http.Request('POST', _uri(path))
+        ..headers.addAll(await _headers())
+        ..body = jsonEncode(body)),
+      (r) => r.statusCode,
+      // Réponse 401 abandonnée : son flux est vidé avant de rejouer.
+      abandonner: (r) => r.stream.drain<void>(),
+    );
 
     if (streamed.statusCode >= 400) {
       final text = await streamed.stream.bytesToString();

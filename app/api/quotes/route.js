@@ -6,7 +6,7 @@ import { getVerifiedAuth } from "../../../lib/server-auth";
 import { isVerifiedUserAdmin } from "../../../lib/admin-account";
 import { getSupabaseAdmin } from "../../../lib/supabase";
 import { mapQuote, quoteToRow, nextQuoteNumberFor } from "../../../lib/quote-mapping";
-import { hashPassword } from "../../../lib/password-hash";
+import { creerAccesSignature, liensSignature, messagesAccesSignature, origineDeRequete, sansMotDePasse } from "../../../lib/acces-signature";
 import { nomFichierDevis } from "../../../lib/devis-envoi";
 import { avecProfil } from "../../../lib/document-profil.js";
 
@@ -23,7 +23,6 @@ function tvaPropre(v) {
 }
 
 const emailValide = (v) => (/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(String(v || "").trim()) ? String(v).trim() : "");
-import { randomChars, makeTemporaryPassword } from "../../../lib/secure-random";
 import { ensureChantierForQuote, generateTasksForSignedQuote } from "../../../lib/quote-projects";
 import { ensureClientPortalAccess } from "../../../lib/client-portal-access";
 import { createPaiementEcheancesForQuote } from "../../../lib/chantier-paiements";
@@ -60,19 +59,6 @@ const QUOTE_HISTORY_LABEL = {
   restore: (q) => `Devis restaure: ${q.quoteNumber}`
 };
 
-function buildSignatureLinks(request, quote, identifier = "") {
-  const origin = new URL(request.url).origin;
-  const signatureBase = process.env.PUBLIC_SIGNATURE_BASE_URL || origin;
-  const signaturePath = process.env.PUBLIC_SIGNATURE_LOGIN_PATH || "/signature/login";
-  const cleanSignatureBase = String(signatureBase).replace(/\/$/, "");
-  const cleanSignaturePath = signaturePath.startsWith("/") ? signaturePath : `/${signaturePath}`;
-  const localSignatureUrl = `${origin}/signature/${quote.signatureToken}`;
-  const signatureUrl = new URL(`${cleanSignatureBase}${cleanSignaturePath}`);
-  signatureUrl.searchParams.set("signatureToken", quote.signatureToken);
-  if (identifier) signatureUrl.searchParams.set("identifier", identifier);
-  return { signatureUrl: signatureUrl.toString(), localSignatureUrl };
-}
-
 function normalizeEmail(value = "") {
   return String(value || "").trim().toLowerCase();
 }
@@ -81,85 +67,25 @@ function normalizePhone(value = "") {
   return String(value || "").replace(/\D/g, "");
 }
 
-function makeSignatureIdentifier() {
-  return "Koji-" + randomChars(6, "ABCDEFGHIJKLMNPQRSTUVWXYZ0123456789");
-}
-
+// Accès de signature : le même modèle que les devis envoyés depuis l'app
+// (lib/acces-signature.js). Seule l'empreinte du mot de passe est
+// enregistrée ; le brouillon d'envoi (mailOutbox / smsOutbox) ne le contient
+// pas. Le mot de passe en clair n'est rendu qu'à l'appelant, pour l'e-mail
+// et la réponse de l'API.
 function buildSignatureAccess(db, quote, body, request, now) {
   const email = normalizeEmail(body.clientEmail || quote.clientEmail || "");
   const phone = fixText(body.clientPhone || quote.clientPhone || "");
-  const phoneDigits = normalizePhone(phone);
-  const identifier = quote.signatureAccessIdentifier || makeSignatureIdentifier();
-  const password = makeTemporaryPassword();
-  // Only the hash is persisted (see quote-mapping.js) — `password` stays a
-  // local variable, used below just for the one-time email/SMS text and the
-  // API response, never written to the database in the clear.
-  const { salt, hash } = hashPassword(password);
-  const links = buildSignatureLinks(request, quote, identifier);
-  const expiresAt = new Date(Date.now() + 30 * 24 * 60 * 60 * 1000).toISOString();
-  const access = {
-    id: makeToken("sign-access"),
-    identifier,
-    email,
-    phone,
-    loginUrl: links.signatureUrl,
-    localSignatureUrl: links.localSignatureUrl,
-    expiresAt,
-    createdAt: now,
-    status: "active"
-  };
-
+  const { access, password, champs } = creerAccesSignature({ quote, email, phone, origin: origineDeRequete(request), now });
+  Object.assign(quote, champs);
   quote.clientEmail = email || quote.clientEmail || "";
   quote.clientPhone = phone || quote.clientPhone || "";
-  quote.signatureUrl = links.signatureUrl;
-  quote.localSignatureUrl = links.localSignatureUrl;
-  quote.signatureClientAccess = access;
-  quote.signatureAccessIdentifier = identifier;
-  quote.signatureAccessPassword = "";
-  quote.signatureAccessPasswordHash = hash;
-  quote.signatureAccessPasswordSalt = salt;
-  quote.signatureAccessCreatedAt = now;
 
   db.mailOutbox = db.mailOutbox || [];
   db.smsOutbox = db.smsOutbox || [];
-  const clientName = fixText(quote.client || "Client");
-  const messageLines = [
-    `Bonjour ${clientName},`,
-    `Votre devis ${quote.quoteNumber} est prêt à être consulté et signé sur Koji Signature.`,
-    `Identifiant : ${identifier}`,
-    `Mot de passe provisoire : ${password}`,
-    `Lien de connexion : ${links.signatureUrl}`,
-    "Après signature, vos accès Koji Particulier seront envoyés pour suivre le chantier."
-  ];
+  const { mail, sms } = messagesAccesSignature({ quote, access, now, fixText });
+  if (mail) db.mailOutbox.unshift(mail);
+  if (sms) db.smsOutbox.unshift(sms);
 
-  if (email) {
-    db.mailOutbox.unshift({
-      id: `mail-signature-${quote.id}-${Date.now()}`,
-      to: email,
-      type: "quote-signature-access",
-      subject: `Votre devis ${quote.quoteNumber} à signer`,
-      text: messageLines.join("\n"),
-      html: `<p>Bonjour ${clientName},</p><p>Votre devis <strong>${quote.quoteNumber}</strong> est prêt à être consulté et signé sur Koji Signature.</p><p><strong>Identifiant :</strong> ${identifier}<br/><strong>Mot de passe provisoire :</strong> ${password}</p><p><a href="${links.signatureUrl}">Ouvrir Koji Signature</a></p><p>Après signature, vos accès Koji Particulier seront envoyés pour suivre le chantier.</p>`,
-      quoteId: quote.id,
-      projectId: quote.projectId || "",
-      createdAt: now
-    });
-  }
-
-  if (phoneDigits) {
-    db.smsOutbox.unshift({
-      id: `sms-signature-${quote.id}-${Date.now()}`,
-      to: phone,
-      type: "quote-signature-access",
-      text: `Koji Signature: devis ${quote.quoteNumber}. Identifiant: ${identifier}. Mot de passe: ${password}. Connexion: ${links.signatureUrl}`,
-      quoteId: quote.id,
-      projectId: quote.projectId || "",
-      createdAt: now
-    });
-  }
-
-  // The caller needs the plaintext once, to show/copy right after sending —
-  // it's never attached to `access` itself, which is what gets persisted.
   return { ...access, password };
 }
 
@@ -503,6 +429,9 @@ export async function PATCH(request) {
   // de l'entreprise, chez lui ou dans les locaux. Cases cochées par lui,
   // horodatées ; rétractation, acompte et démarrage calculés selon le lieu.
   let surPlace = false;
+  // Mot de passe Koji Client créé à l'acceptation : rendu une fois dans la
+  // réponse, jamais enregistré.
+  let motDePassePortail = "";
   if (action === "signer-sur-place") {
     if (quote.signatureStatus === "Signe") return badRequest("Ce devis est déjà signé.", 409);
     const image = String(body.signature || "");
@@ -558,13 +487,15 @@ export async function PATCH(request) {
     // creation — otherwise, unlike a Koji-Signature devis, it would never get
     // one at all. Uses whatever email/phone is already on the devis.
     const manualAccess = await ensureClientPortalAccess(sideDb, quote, body, request, now);
+    motDePassePortail = manualAccess?.password || "";
     if (manualAccess) {
       quote.clientPortalUserId = manualAccess.userId;
       quote.clientPortalEmail = manualAccess.email;
       quote.clientPortalPhone = manualAccess.phone;
       quote.clientPortalLoginUrl = manualAccess.loginUrl;
       quote.clientPortalAccessSentAt = now;
-      quote.clientPortalAccess = manualAccess;
+      // Jamais le mot de passe en clair sur le devis enregistré (lot A1).
+      quote.clientPortalAccess = sansMotDePasse(manualAccess);
 
       sideDb.notifications.unshift({
         id: `notif-client-access-${quote.id}-${Date.now()}`,
@@ -578,7 +509,6 @@ export async function PATCH(request) {
         actionLabel: "Voir le chantier",
         meta: {
           portalIdentifier: manualAccess.portalIdentifier || "",
-          password: manualAccess.password || "",
           email: manualAccess.email || "",
           phone: manualAccess.phone || "",
           loginUrl: manualAccess.loginUrl || "",
@@ -610,17 +540,40 @@ export async function PATCH(request) {
 
   // Relance d'un devis envoyé sans réponse (maquette PRO-03) : e-mail au
   // client avec le lien de signature ; le mot de passe reste celui du premier
-  // envoi (il n'est jamais stocké en clair).
+  // envoi (il n'est jamais stocké en clair). Le lien est refait à partir du
+  // jeton (adresse de base actuelle), pas relu sur le devis.
+  // Un devis envoyé depuis l'app avant le lot A1 n'a pas encore d'accès du
+  // site : il est créé ici, et ce nouveau mot de passe part avec la relance.
+  // Écriture ciblée (web_extras seulement) : la réécriture complète
+  // (quoteToRow) effacerait metadata.recap, lots… des devis de l'app.
   if (action === "relancer") {
     if (quote.status !== "Envoye" || quote.signatureStatus === "Signe") return badRequest("Seul un devis envoyé, pas encore signé, se relance.");
     if (!quote.clientEmail) return badRequest("Pas d'e-mail client sur ce devis.");
-    if (!quote.signatureUrl) return badRequest("Lien de signature introuvable : renvoyez le devis.");
+    const origine = origineDeRequete(request);
+    const sansAcces = !quote.signatureToken || !quote.signatureAccessIdentifier || !quote.signatureAccessPasswordHash;
+    let extras = { ...(existingRow.web_extras || {}) };
+    let nouvelAcces = null;
+    if (sansAcces) {
+      nouvelAcces = creerAccesSignature({ quote, email: normalizeEmail(quote.clientEmail), phone: quote.clientPhone || "", origin: origine, now });
+      extras = { ...extras, ...nouvelAcces.champs, signatureProvider: extras.signatureProvider || "koji-signature" };
+      // Enregistré avant l'envoi : le client ne reçoit jamais un accès inconnu.
+      const { error: accesErreur } = await auth.supabase.from("quotes")
+        .update({ web_extras: extras, access_password: null, updated_at: now })
+        .eq("id", body.id).eq("user_id", auth.userId);
+      if (accesErreur) return badRequest("La relance n'a pas pu préparer le lien de signature.", 500);
+    }
+    const identifiant = nouvelAcces ? nouvelAcces.access.identifier : quote.signatureAccessIdentifier;
+    const lienSignature = nouvelAcces
+      ? nouvelAcces.access.loginUrl
+      : liensSignature({ origin: origine, signatureToken: quote.signatureToken, identifier: identifiant }).signatureUrl;
     const message = fixText(String(body.message || "").trim()) || messageRelance(quote, { entreprise: quote.company?.name || "" });
     const lien = [
       "",
-      `Consulter et signer le devis : ${quote.signatureUrl}`,
-      quote.signatureAccessIdentifier ? `Identifiant : ${quote.signatureAccessIdentifier} (mot de passe reçu avec le premier envoi).` : ""
-    ].filter((l, i) => l || i === 0).join("\n");
+      `Consulter et signer le devis : ${lienSignature}`,
+      nouvelAcces
+        ? `Identifiant : ${identifiant}\nMot de passe provisoire : ${nouvelAcces.password}`
+        : `Identifiant : ${identifiant} (mot de passe reçu avec le premier envoi).`
+    ].join("\n");
     const envoi = await sendClientMessageEmail({
       to: quote.clientEmail,
       subject: `Votre devis ${quote.quoteNumber}`,
@@ -628,7 +581,13 @@ export async function PATCH(request) {
       replyTo: quote.company?.email || undefined
     });
     if (!envoi.ok) return badRequest(`La relance n'est pas partie : ${envoi.error}`, 502);
-    quote.relances = [...(quote.relances || []), { le: now, canal: "email" }];
+    extras = { ...extras, relances: [...(Array.isArray(extras.relances) ? extras.relances : []), { le: now, canal: "email" }] };
+    const { data: relanceRow, error: relanceErreur } = await auth.supabase.from("quotes")
+      .update({ web_extras: extras, updated_at: now })
+      .eq("id", body.id).eq("user_id", auth.userId)
+      .select().single();
+    if (relanceErreur) return badRequest(`Relance envoyée, mais non enregistrée : ${relanceErreur.message}`, 500);
+    return ok({ quote: mapQuote(relanceRow) });
   }
 
   if (action === "archive") {
@@ -792,6 +751,9 @@ export async function PATCH(request) {
   // alone wouldn't have it.
   if (action === "send" && signatureAccess?.password) {
     responseQuote.signatureClientAccess = { ...responseQuote.signatureClientAccess, password: signatureAccess.password };
+  }
+  if (motDePassePortail && responseQuote.clientPortalAccess) {
+    responseQuote.clientPortalAccess = { ...responseQuote.clientPortalAccess, password: motDePassePortail };
   }
   return ok({ quote: responseQuote, emailSent: emailSendResult?.ok ?? null, emailError: emailSendResult?.ok === false ? emailSendResult.error : null, ...(exemplaire ? { exemplaire } : {}) });
 }

@@ -1,6 +1,6 @@
 import { badRequest, ok } from "../../../../../../lib/http";
 import { addHistory, makeToken, readDb, writeDb } from "../../../../../../lib/db";
-import { resolveEntreprise, loadEntrepriseSnapshot } from "../../../../../../lib/entreprise-auth";
+import { resolveEntreprise, loadEntrepriseSnapshot, requireProUser } from "../../../../../../lib/entreprise-auth";
 import { getVerifiedPortalUserId } from "../../../../../../lib/portal-session";
 import { maxPositionsForPlan } from "../../../../../../lib/plan";
 import { contexteRadar, decorerOffre } from "../../../../../../lib/radar-server";
@@ -69,6 +69,7 @@ export async function POST(request, context) {
   const body = await request.json().catch(() => ({}));
   const entreprise = await resolveEntreprise(request, body);
   if (!entreprise) return badRequest("Session expirée. Reconnectez-vous.", 401);
+  if (!(await requireProUser(entreprise.userId))) return badRequest("Accès réservé aux professionnels.", 403);
 
   const { id } = await context.params;
   const db = await readDb();

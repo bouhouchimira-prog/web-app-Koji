@@ -6,14 +6,21 @@ import { nomFichierDevis } from "../../../../lib/devis-envoi";
 import { checkTrialSendLimit, persistTrialPatch } from "../../../../lib/plan";
 import { buildWebUser } from "../../../../lib/user-profile";
 import { pdfDevisServeur } from "../../../../lib/devis-pdf-serveur";
+import { creerAccesSignature, origineDeRequete } from "../../../../lib/acces-signature";
 
 // Envoyer le devis depuis l'app Koji Pro (maquette PRO-03.2). Les devis de
 // l'app rangent leurs lignes dans quote_rooms / quote_tasks (pas dans
-// `items` comme le site) : l'app fabrique donc son PDF elle-même et le
-// joint ici. Le lien de signature et les identifiants ne viennent jamais
-// de l'app : ils sont relus sur le devis (access_code / access_password,
-// metadata.signature_url), pour que le mailer de Koji n'envoie que des
-// liens de Koji. Le devis passe « Envoyé », e-mail ou non.
+// `items` comme le site) ; sans PDF de l'app, le serveur fait celui du site.
+//
+// Accès de signature (lot A1, 1er déc. 2026) : exactement celui d'un devis
+// envoyé du site (lib/acces-signature.js) — identifiant Koji-XXXXXX, mot de
+// passe provisoire dont seule l'empreinte est enregistrée, jeton, lien
+// /signature/login, 30 jours. L'app n'envoie ni lien ni mot de passe : le
+// serveur les crée ici, les met dans l'e-mail et les rend une seule fois
+// dans la réponse (pour le SMS ouvert sur le téléphone de l'artisan). Les
+// anciennes colonnes de l'app (access_password en clair, metadata.signature_url
+// qui menait à une page vide) sont vidées au passage.
+// Le devis passe « Envoyé », e-mail ou non.
 const PDF_MAX = 8 * 1024 * 1024;
 const emailValide = (v) => (/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(String(v || "").trim()) ? String(v).trim() : "");
 
@@ -44,43 +51,35 @@ export async function POST(request) {
   const gate = checkTrialSendLimit(buildWebUser({ id: userId, email: profil?.email || "", profile: profil }), { id });
   if (!gate.allowed) return badRequest(gate.reason, 402);
 
-  const metadata = row.metadata || {};
+  // eslint-disable-next-line no-unused-vars
+  const { signature_url: _lienMort, ...metadata } = row.metadata || {};
   const client = metadata.client || {};
   const adresse = emailValide(body.to || client.email);
   const telephone = fixText(String(body.telephone || client.phone || "")).trim();
   const kojiClient = body.kojiClient !== false;
   const numero = metadata.quoteNumber || row.reference || "";
+  const envoyerEmail = body.envoyerEmail === true;
 
-  let emailSent = null;
-  let emailError = "";
-  if (body.envoyerEmail === true) {
+  // Contrôles avant toute écriture.
+  let pdfApp = null;
+  if (envoyerEmail) {
     if (!adresse) return badRequest("E-mail du client manquant.");
     const pdf = Buffer.from(String(body.pdfBase64 || ""), "base64");
     if (pdf.length > PDF_MAX) return badRequest("PDF trop lourd.");
-    const pdfValide = pdf.length > 4 && pdf.subarray(0, 4).toString("latin1") === "%PDF";
-    // Sans PDF de l'app, le serveur fait celui du site (gabarit Pro, PRO-25).
-    const pdfJoint = pdfValide ? pdf : await pdfDevisServeur(row).catch(() => null);
-    const replyTo = emailValide(metadata.company?.email) || emailValide(profil?.email) || undefined;
-    const resultat = await sendQuoteToClientEmail({
-      to: adresse,
-      subject: fixText(body.subject || `Devis ${numero}`),
-      message: fixText(body.message || ""),
-      quoteNumber: numero,
-      pdfBuffer: pdfJoint,
-      pdfFilename: nomFichierDevis(numero, client.name),
-      signatureUrl: metadata.signature_url || "",
-      identifier: row.access_code || "",
-      password: row.access_password || "",
-      includePdf: Boolean(pdfJoint),
-      includeSignatureLink: kojiClient && Boolean(metadata.signature_url),
-      includeCredentials: kojiClient && Boolean(row.access_code),
-      replyTo
-    }).catch((err) => ({ ok: false, error: err.message }));
-    emailSent = Boolean(resultat?.ok);
-    emailError = resultat?.ok ? "" : resultat?.error || "L'e-mail n'est pas parti.";
+    pdfApp = pdf.length > 4 && pdf.subarray(0, 4).toString("latin1") === "%PDF" ? pdf : null;
   }
 
   const now = new Date().toISOString();
+  // Même identifiant et même jeton qu'au précédent envoi, nouveau mot de
+  // passe : les accès envoyés avant ne marchent plus.
+  const { access, password, champs } = creerAccesSignature({
+    quote: extras,
+    email: adresse.toLowerCase(),
+    phone: telephone,
+    origin: origineDeRequete(request),
+    now
+  });
+
   const versions = Number.parseInt(extras.versionNumber || "001", 10) || 1;
   // Instantané de la version envoyée (PRO-03.6), comme les devis du site :
   // les lignes viennent de l'app (quote_tasks), les montants aussi.
@@ -95,18 +94,22 @@ export async function POST(request) {
   }));
   const instantane = { number: numeroVersion, sentAt: now, totalHt: Number(body.totalHt) || 0, totalTtc: Number(body.totalTtc) || 0, lines: lignes };
   const versionsEnvoyees = [...(Array.isArray(extras.versions) ? extras.versions : []).filter((v) => v.number !== numeroVersion), instantane].slice(-10);
+  // L'accès est enregistré AVANT l'e-mail : le client ne reçoit jamais un
+  // mot de passe que Koji ne connaît pas.
   const { error: majErreur } = await auth.supabase
     .from("quotes")
     .update({
       status: "Envoye",
+      access_password: null,
       metadata: { ...metadata, client: { ...client, ...(adresse ? { email: adresse } : {}), ...(telephone ? { phone: telephone } : {}) } },
       web_extras: {
         ...extras,
+        ...champs,
         sentAt: now,
         viewedAt: "",
         signatureStatus: "En attente",
         signatureProvider: "koji-signature",
-        envoi: { kojiClient, email: body.envoyerEmail === true, sms: body.sms === true },
+        envoi: { kojiClient, email: envoyerEmail, sms: body.sms === true },
         versionNumber: numeroVersion,
         ...(lignes.length ? { versions: versionsEnvoyees } : {})
       },
@@ -117,14 +120,40 @@ export async function POST(request) {
   if (majErreur) return badRequest("Le devis n'a pas pu être marqué envoyé.", 500);
   if (gate.claim) await persistTrialPatch(auth.supabase, userId, { _trialQuoteId: id });
 
+  let emailSent = null;
+  let emailError = "";
+  if (envoyerEmail) {
+    // Sans PDF de l'app, le serveur fait celui du site (gabarit Pro, PRO-25).
+    const pdfJoint = pdfApp || await pdfDevisServeur(row).catch(() => null);
+    const replyTo = emailValide(metadata.company?.email) || emailValide(profil?.email) || undefined;
+    const resultat = await sendQuoteToClientEmail({
+      to: adresse,
+      subject: fixText(body.subject || `Devis ${numero}`),
+      message: fixText(body.message || ""),
+      quoteNumber: numero,
+      pdfBuffer: pdfJoint,
+      pdfFilename: nomFichierDevis(numero, client.name),
+      signatureUrl: access.loginUrl,
+      identifier: access.identifier,
+      password,
+      includePdf: Boolean(pdfJoint),
+      includeSignatureLink: kojiClient,
+      includeCredentials: kojiClient,
+      replyTo
+    }).catch((err) => ({ ok: false, error: err.message }));
+    emailSent = Boolean(resultat?.ok);
+    emailError = resultat?.ok ? "" : resultat?.error || "L'e-mail n'est pas parti.";
+  }
+
   return ok({
     ok: true,
     sentAt: now,
     emailSent,
     emailError,
-    // Pour le SMS ouvert sur le téléphone de l'artisan.
+    // Pour le SMS ouvert sur le téléphone de l'artisan : seule fois où le
+    // mot de passe est lisible, il n'est enregistré nulle part.
     signature: kojiClient
-      ? { lien: metadata.signature_url || "", identifiant: row.access_code || "", motDePasse: row.access_password || "" }
+      ? { lien: access.loginUrl, identifiant: access.identifier, motDePasse: password }
       : null
   });
 }

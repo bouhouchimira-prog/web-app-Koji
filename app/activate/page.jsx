@@ -7,6 +7,7 @@ import { AuthBrandPanel } from "../../components/AuthBrandPanel";
 import { useLocale } from "../../lib/i18n";
 import { EntrepriseAuthLayout } from "../../components/EntrepriseAuthLayout";
 import { CompteActive } from "../../components/EntrepriseAccountScreens";
+import { lienConnexion, lienInscription } from "../../lib/liens-connexion";
 
 function CheckIcon() {
   return (
@@ -31,6 +32,53 @@ function SpinnerIcon() {
     <svg width="36" height="36" viewBox="0 0 24 24" fill="none" stroke="#3b82f6" strokeWidth="2.5" strokeLinecap="round">
       <path d="M12 2a10 10 0 0 1 10 10" style={{ animation: "koji-spin 0.9s linear infinite", transformOrigin: "center" }} />
     </svg>
+  );
+}
+
+// Lien expiré ou déjà remplacé (audit du 1er déc., n° 16 et 17) : la
+// personne redemande un lien. Réponse toujours la même, que l'adresse ait un
+// compte ou non (/api/auth/resend-activation).
+function NouveauLienActivation() {
+  const [email, setEmail] = useState("");
+  const [envoi, setEnvoi] = useState(false);
+  const [message, setMessage] = useState("");
+
+  async function demander(event) {
+    event.preventDefault();
+    setEnvoi(true);
+    setMessage("");
+    try {
+      const reponse = await fetch("/api/auth/resend-activation", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ email: email.trim(), accountType: "particulier" })
+      });
+      const data = await reponse.json().catch(() => ({}));
+      setMessage(data.message || data.error || "Une erreur est survenue. Réessayez.");
+    } catch {
+      setMessage("Connexion impossible. Vérifiez votre connexion Internet.");
+    } finally {
+      setEnvoi(false);
+    }
+  }
+
+  return (
+    <form onSubmit={demander} style={{ display: "flex", flexDirection: "column", gap: 8, width: "100%" }}>
+      <label htmlFor="nouveau-lien-email" style={{ fontSize: "0.85rem", fontWeight: 600, color: "#0a1538" }}>Recevoir un nouveau lien</label>
+      <input
+        id="nouveau-lien-email"
+        className="auth-input"
+        type="email"
+        autoComplete="email"
+        placeholder="votre@adresse.fr"
+        value={email}
+        onChange={(e) => setEmail(e.target.value)}
+      />
+      <button type="submit" className="auth-btn-primary" disabled={envoi || !email.trim()}>
+        {envoi ? "Envoi…" : "Envoyer un nouveau lien"}
+      </button>
+      {message ? <p role="status" className="auth-confirm-sub" style={{ margin: 0 }}>{message}</p> : null}
+    </form>
   );
 }
 
@@ -104,10 +152,13 @@ function ActivateParticulier() {
 
             {status === "error" && (
               <div style={{ display: "flex", flexDirection: "column", gap: 10, width: "100%" }}>
-                <Link href="/signup" className="auth-btn-primary" style={{ textDecoration: "none", display: "block", textAlign: "center" }}>
+                {accountType === "particulier" ? <NouveauLienActivation /> : null}
+                {/* Liens selon le type de compte (audit du 1er déc., n° 17) :
+                    avant, l'inscription Koji Pro et /login (renvoyé vers /). */}
+                <Link href={lienInscription(accountType)} className={accountType === "particulier" ? "" : "auth-btn-primary"} style={accountType === "particulier" ? { textAlign: "center", fontSize: "0.85rem", color: "#64748b", textDecoration: "none" } : { textDecoration: "none", display: "block", textAlign: "center" }}>
                   {L.auth.createNewAccount}
                 </Link>
-                <Link href="/login" style={{ textAlign: "center", fontSize: "0.85rem", color: "#64748b", textDecoration: "none" }}>
+                <Link href={lienConnexion(accountType)} style={{ textAlign: "center", fontSize: "0.85rem", color: "#64748b", textDecoration: "none" }}>
                   {L.auth.backToLogin}
                 </Link>
               </div>

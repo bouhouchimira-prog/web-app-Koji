@@ -27,5 +27,8 @@ export async function POST(request) {
   clearSessionCookie(response, "refresh");
   clearSessionCookie(response, "portal");
   clearSessionCookie(response, "worker");
+  // Session de signature d'un devis (audit du 1er déc., n° 27) : la
+  // personne suivante sur ce poste ne doit pas la retrouver.
+  clearSessionCookie(response, "signature");
   return response;
 }

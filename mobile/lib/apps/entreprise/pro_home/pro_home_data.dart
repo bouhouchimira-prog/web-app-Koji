@@ -119,8 +119,10 @@ class ProKojiWebClient {
     yield* tramesSse(res.stream.transform(utf8.decoder));
   }
 
-  /// Envoyer le devis (maquette PRO-03.2) : e-mail avec le PDF fait par
-  /// l'app, lien de signature relu sur le devis, devis marqué « Envoyé ».
+  /// Envoyer le devis (maquette PRO-03.2) : e-mail avec le PDF du serveur,
+  /// devis marqué « Envoyé ». Le lien de signature, l'identifiant et le mot
+  /// de passe sont créés par le serveur (comme pour un devis du site) et
+  /// rendus une seule fois dans `signature` (voir AccesSignatureEnvoye).
   Future<Map<String, dynamic>> envoyerDevisApp(Map<String, dynamic> body) async {
     final data = await _send('POST', '/api/quotes/envoi-app', body);
     return data is Map ? Map<String, dynamic>.from(data) : {};

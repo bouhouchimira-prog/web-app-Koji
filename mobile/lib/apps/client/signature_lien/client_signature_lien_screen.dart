@@ -421,7 +421,9 @@ class _ClientSignatureLienScreenState
       ClChamp(
         label: 'Identifiant',
         controller: _identifiant,
-        hint: 'Ex. Koji-CH8594',
+        // Format des identifiants de signature (lib/acces-signature.js) ;
+        // Koji-CH… est celui de l'espace client, pas d'une signature.
+        hint: 'Ex. Koji-7K2M9Q',
         onChanged: (_) => setState(() => _erreur = ''),
       ),
       ClChamp(

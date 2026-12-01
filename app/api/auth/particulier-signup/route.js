@@ -4,6 +4,9 @@ import { hashPassword } from "../../../../lib/password-hash";
 import { makePortalIdentifier, normalizeEmail } from "../../../../lib/client-portal-access";
 import { sendParticulierVerificationEmail } from "../../../../lib/mailer";
 import { fixText } from "../../../../lib/text";
+import { checkRateLimit, recordFailedAttempt } from "../../../../lib/rate-limit";
+import { CODE_COMPTE_NON_ACTIVE, attendActivation } from "../../../../lib/activation-particulier";
+import { renvoyerLienActivationParticulier } from "../../../../lib/activation-particulier-serveur";
 
 const ACTIVATION_TTL_MS = 48 * 60 * 60 * 1000; // 48h, matches the signature-link convention elsewhere
 
@@ -62,6 +65,27 @@ export async function POST(request) {
 
   const db = await readDb();
   const existing = db.users.find((u) => u.accountType === "particulier" && normalizeEmail(u.email) === email);
+  // Compte jamais activé (audit du 1er déc., n° 16) : avant, cette réponse
+  // bloquait la personne pour de bon. On renvoie le lien d'activation (même
+  // limite d'envoi que /api/auth/resend-activation), sans toucher au mot de
+  // passe enregistré : le remplacer laisserait n'importe qui fixer le mot de
+  // passe d'un compte que le titulaire de l'adresse activera ensuite.
+  if (existing && attendActivation(existing)) {
+    const appUrl = process.env.NEXT_PUBLIC_APP_URL || new URL(request.url).origin;
+    const limite = await checkRateLimit("resend-activation", email);
+    if (limite.allowed) {
+      await recordFailedAttempt("resend-activation", email);
+      try {
+        await renvoyerLienActivationParticulier(email, appUrl);
+      } catch (error) {
+        console.warn(`particulier-signup : lien d'activation non renvoyé (${error.message})`);
+      }
+    }
+    return withCors(ok({
+      error: "Un compte existe déjà avec cet e-mail mais n'est pas encore activé. Nous venons de renvoyer le lien d'activation. Mot de passe perdu ? Utilisez « Mot de passe oublié ».",
+      code: CODE_COMPTE_NON_ACTIVE
+    }, 409), request);
+  }
   if (existing) return withCors(badRequest("Un compte particulier existe déjà avec cet e-mail.", 409), request);
 
   const { salt: passwordSalt, hash: passwordHash } = hashPassword(password);

@@ -43,6 +43,11 @@ describe("Nouveau lien de signature", () => {
     }
   });
 
+  it("renvoie un devis envoyé depuis l'app avant le lot A1 (sans jeton), qui reçoit alors son accès", () => {
+    assert.equal(devisRenvoyable(devis({ signatureToken: "", ancienEnvoiApp: true }), "marie@exemple.fr", MAINTENANT), true);
+    assert.equal(devisRenvoyable(devis({ signatureToken: "", ancienEnvoiApp: true, status: "Signe", signatureStatus: "Signe" }), "marie@exemple.fr", MAINTENANT), false);
+  });
+
   it("ne renvoie rien après la fin de validité du devis", () => {
     const ancien = devis({ sentAt: "2026-10-01T10:00:00.000Z", validityDays: 30 });
     assert.equal(devisRenvoyable(ancien, "marie@exemple.fr", MAINTENANT), false);

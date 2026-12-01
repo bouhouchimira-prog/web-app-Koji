@@ -3,6 +3,8 @@
 import { Suspense, useEffect, useState } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
 import { getSupabaseBrowser } from "../../../../lib/supabase-browser";
+import { oublierSessionSupabase } from "../../../../lib/deconnexion-navigateur";
+import { lienConnexion } from "../../../../lib/liens-connexion";
 
 // Page de retour apres le redirect Google (voir SsoOptions dans
 // app/login/page.jsx). Supabase a deja echange le code PKCE et pose la
@@ -21,10 +23,20 @@ function GoogleCallbackContent() {
   const router = useRouter();
   const searchParams = useSearchParams();
   const [error, setError] = useState("");
+  const profile = searchParams.get("profile") === "particulier" ? "particulier" : "entreprise";
 
   useEffect(() => {
     let cancelled = false;
-    const profile = searchParams.get("profile") === "particulier" ? "particulier" : "entreprise";
+
+    // Côté particulier, la session Supabase ne sert qu'à prouver l'adresse
+    // (voir plus haut) : elle est fermée dès que le site a répondu, qu'il
+    // ait accepté ou non. Sinon elle restait dans le navigateur et rouvrir
+    // cette page reconnectait la personne précédente (audit du 1er déc.,
+    // n° 27). Locale seulement : elle ne touche aucune autre session.
+    async function oublierSessionGoogle(supabase) {
+      try { await supabase.auth.signOut({ scope: "local" }); } catch { /* déjà fermée */ }
+      try { oublierSessionSupabase(window.localStorage); } catch { /* stockage indisponible */ }
+    }
 
     async function finish() {
       const supabase = getSupabaseBrowser();
@@ -45,6 +57,7 @@ function GoogleCallbackContent() {
           })
         });
         const body = await response.json();
+        if (profile === "particulier") await oublierSessionGoogle(supabase);
         if (!response.ok) throw new Error(body.error || "Connexion impossible.");
         if (profile === "particulier") {
           window.localStorage.setItem("koji-user", JSON.stringify(body.account));
@@ -60,7 +73,7 @@ function GoogleCallbackContent() {
 
     finish();
     return () => { cancelled = true; };
-  }, [router, searchParams]);
+  }, [router, profile]);
 
   return (
     <main className="auth-screen-v2">
@@ -69,7 +82,8 @@ function GoogleCallbackContent() {
           {error ? (
             <>
               <p className="auth-error">{error}</p>
-              <a className="auth-link" href="/login">Retour à la connexion</a>
+              {/* /login sans type renvoyait vers / (audit n° 24). */}
+              <a className="auth-link" href={lienConnexion(profile)}>Retour à la connexion</a>
             </>
           ) : (
             <p className="auth-subtitle">Connexion en cours…</p>

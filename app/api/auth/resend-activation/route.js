@@ -3,6 +3,7 @@ import { getSupabaseAdmin } from "../../../../lib/supabase";
 import { makeToken } from "../../../../lib/db";
 import { sendEntrepriseVerificationEmail } from "../../../../lib/mailer";
 import { checkRateLimit, recordFailedAttempt } from "../../../../lib/rate-limit";
+import { renvoyerLienActivationParticulier } from "../../../../lib/activation-particulier-serveur";
 
 const ACTIVATION_TTL_MS = 48 * 60 * 60 * 1000;
 const RATE_SCOPE = "resend-activation";
@@ -11,6 +12,8 @@ const RATE_SCOPE = "resend-activation";
 // ou le premier email n'est jamais arrive (SMTP, filtre anti-spam...).
 // Reponse volontairement identique que le compte existe ou non/soit deja
 // actif, pour ne pas laisser deviner quels emails sont inscrits.
+// Comptes Koji (particulier) aussi depuis le 1er déc. 2026 (audit n° 16) :
+// { email, accountType: "particulier" }.
 const GENERIC_MESSAGE = "Si un compte existe avec cet e-mail et n'est pas encore activé, un nouvel e-mail d'activation vient d'être envoyé.";
 
 export async function POST(request) {
@@ -23,6 +26,16 @@ export async function POST(request) {
   const limit = await checkRateLimit(RATE_SCOPE, email);
   if (!limit.allowed) return ok({ message: GENERIC_MESSAGE });
   await recordFailedAttempt(RATE_SCOPE, email);
+
+  if (body.accountType === "particulier") {
+    try {
+      // Nouveau jeton de 48 h, lien /activate?type=particulier.
+      await renvoyerLienActivationParticulier(email, process.env.NEXT_PUBLIC_APP_URL || new URL(request.url).origin);
+    } catch (error) {
+      console.warn(`resend-activation (particulier) : ${error.message}`);
+    }
+    return ok({ message: GENERIC_MESSAGE });
+  }
 
   try {
     const admin = getSupabaseAdmin();

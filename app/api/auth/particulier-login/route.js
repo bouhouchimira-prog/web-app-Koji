@@ -8,6 +8,7 @@ import { setSessionCookie } from "../../../../lib/session-cookies";
 import { checkRateLimit, clearRateLimit, rateLimitMessage, recordFailedAttempt } from "../../../../lib/rate-limit";
 import { requestLogger } from "../../../../lib/logger";
 import { MESSAGE_SUSPENDU, compteSuspendu } from "../../../../lib/moderation";
+import { CODE_COMPTE_NON_ACTIVE } from "../../../../lib/activation-particulier";
 
 const SCOPE = "particulier-login";
 const GENERIC_ERROR = "Identifiant ou mot de passe incorrect.";
@@ -64,7 +65,8 @@ export async function POST(request) {
     if (compteSuspendu(clientUser)) return badRequest(MESSAGE_SUSPENDU, 403);
 
     if (clientUser.isActive === false) {
-      return badRequest("Confirmez votre e-mail avant de vous connecter (lien envoyé à l'inscription).", 403);
+      // code : la page propose « Renvoyer l'e-mail d'activation » (audit n° 16).
+      return ok({ error: "Confirmez votre e-mail avant de vous connecter (lien envoyé à l'inscription).", code: CODE_COMPTE_NON_ACTIVE }, 403);
     }
 
     if (validLegacyPlaintext) {

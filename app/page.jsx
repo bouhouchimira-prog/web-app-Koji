@@ -8,6 +8,7 @@ import { AssistantWindow } from "../components/AssistantWindow";
 import { RadarMap } from "../components/RadarMap";
 import { ChoisissezVotreEspace } from "./ChoisissezVotreEspace";
 import { apiGet, apiSend, readStoredUser } from "../lib/client-api";
+import { statutAccueil } from "../lib/liens-connexion";
 import { DEMARRAGE_SKIP_KEY, demarrageSteps, essentialsDone } from "../lib/demarrage";
 import { euro, shortDate } from "../lib/pricing";
 import { useApi } from "../lib/use-api";
@@ -727,21 +728,27 @@ function DashboardHome() {
 // le meme cache localStorage "koji-user" que Shell.jsx utilise deja pour sa
 // propre verification de session, pour ne jamais monter le tableau de bord
 // (et ses appels API authentifies) tant que la decision n'est pas prise.
+// Particulier connecté (Koji) : son espace est /client (statutAccueil,
+// lib/liens-connexion.js ; audit du 1er déc. 2026, n° 32).
 export default function RootPage() {
-  const [status, setStatus] = useState("checking"); // checking | guest | member
+  const router = useRouter();
+  const [status, setStatus] = useState("checking"); // checking | guest | member | particulier
 
   useEffect(() => {
     if (typeof window === "undefined") return;
     try {
       const raw = window.localStorage.getItem("koji-user");
-      const parsed = raw ? JSON.parse(raw) : null;
-      setStatus(parsed?.id ? "member" : "guest");
+      setStatus(statutAccueil(raw ? JSON.parse(raw) : null));
     } catch {
       setStatus("guest");
     }
   }, []);
 
-  if (status === "checking") return null;
+  useEffect(() => {
+    if (status === "particulier") router.replace("/client");
+  }, [status, router]);
+
+  if (status === "checking" || status === "particulier") return null;
   if (status === "guest") return <ChoisissezVotreEspace />;
   return <DashboardHome />;
 }

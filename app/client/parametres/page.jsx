@@ -6,6 +6,7 @@ import { useRouter, useSearchParams } from "next/navigation";
 import { ClientTopbar, CHARTE_CLIENT } from "../../../components/ClientTopbar";
 import { ClientDonnees, ClientSuppression } from "../../../components/ClientDonnees";
 import { FAMILLES_NOTIFICATIONS, PREFERENCES_DEFAUT } from "../../../lib/notifications-particulier-envoi";
+import { deconnecterNavigateur } from "../../../lib/deconnexion-navigateur";
 import "../cli03.css";
 
 // Koji Client · Paramètres (maquette CLI-06) : notifications, langue, mes
@@ -98,9 +99,9 @@ function Parametres() {
     setEmail(String(c.email || ""));
   }, []);
 
-  function deconnexion() {
-    try { window.localStorage.removeItem("koji-user"); } catch { /* stockage indisponible */ }
-    fetch("/api/auth/logout", { method: "POST" }).catch(() => {});
+  async function deconnexion() {
+    // Ferme aussi la session Google ou Apple du navigateur (audit n° 27).
+    await deconnecterNavigateur();
     router.push("/login?type=particulier");
   }
 

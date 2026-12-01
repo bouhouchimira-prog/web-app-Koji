@@ -4,6 +4,7 @@ import 'package:koji/app/koji_app_config.dart';
 import 'package:koji/features/auth/repository/auth_repository.dart';
 import 'package:koji/features/offline/offline_cache_service.dart';
 import 'package:koji/features/auth/repository/user_repository.dart';
+import 'package:koji/features/notifications/push_service.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
 /// Shown when Google sign-in fails. Before, those errors (PlatformException,
@@ -263,6 +264,9 @@ class AuthNotifier extends StateNotifier<AsyncValue<User?>> {
 
   Future<void> signOut() async {
     _logger.i('🚪 Signing out user');
+    // Avant la fermeture de la session (le site la vérifie) : ce téléphone
+    // ne recevra plus les notifications de ce compte (audit n° 28).
+    await PushNotificationService.instance.desinscrireToken();
     try {
       await _authRepository.signOut();
       await OfflineCacheService.instance.clearAll();

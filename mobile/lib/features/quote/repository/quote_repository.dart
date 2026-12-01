@@ -1,5 +1,3 @@
-import 'dart:math';
-
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:logger/logger.dart';
 import 'package:koji/features/offline/offline_cache_service.dart';
@@ -33,23 +31,6 @@ class QuoteRepository {
     }
     return false;
   }
-
-  // Characters used for the per-chantier access code / password. We exclude
-  // visually ambiguous glyphs (0/O, 1/I/L) so a client reading them off an SMS
-  // can type them without confusion.
-  static const _codeAlphabet = 'ABCDEFGHJKMNPQRSTUVWXYZ23456789';
-
-  String _randomToken(int length) {
-    final rng = Random.secure();
-    return List.generate(
-        length, (_) => _codeAlphabet[rng.nextInt(_codeAlphabet.length)]).join();
-  }
-
-  /// Per-chantier login identifier, e.g. "KOJI-7F3A2B".
-  String _generateAccessCode() => 'KOJI-${_randomToken(6)}';
-
-  /// Per-chantier password, e.g. "K7M2P9Q4" (8 chars).
-  String _generateAccessPassword() => _randomToken(8);
 
   /// Generate the next sequential devis number for a company, scoped per year.
   /// Format: DEVIS-YYYY-NNNN (e.g. DEVIS-2026-0001).
@@ -165,48 +146,10 @@ class QuoteRepository {
         }
       }
 
-      // Signature link points to the login page: the client opens the devis by
-      // entering the per-chantier Identifiant + Mot de passe (sent alongside).
-      // The bare link alone grants no access.
-      const signatureUrl = 'https://koji-signature.vercel.app/auth/login';
-
-      // Per-chantier access credentials (Identifiant + Mot de passe) the client
-      // uses to log in and sign. Generated ONCE per quote: if this quote was
-      // already saved with credentials, reuse them so the client's login keeps
-      // working across edits/re-saves.
-      String accessCode = (quoteData['accessCode'] as String?)?.trim() ?? '';
-      String accessPassword =
-          (quoteData['accessPassword'] as String?)?.trim() ?? '';
-      if (accessCode.isEmpty || accessPassword.isEmpty) {
-        try {
-          final existing = await _supabase
-              .from('quotes')
-              .select('access_code, access_password')
-              .eq('id', finalQuoteId)
-              .maybeSingle();
-          accessCode = (existing?['access_code'] as String?)?.trim() ?? '';
-          accessPassword =
-              (existing?['access_password'] as String?)?.trim() ?? '';
-        } catch (e) {
-          _logger.w('Could not read existing access credentials: $e');
-        }
-      }
-      if (accessCode.isEmpty) accessCode = _generateAccessCode();
-      if (accessPassword.isEmpty) accessPassword = _generateAccessPassword();
-
-      // Surface the credentials back to the caller (the success screen reads
-      // these to build the "Envoyer le Lien" message).
-      quoteData['accessCode'] = accessCode;
-      quoteData['accessPassword'] = accessPassword;
-      metadata['accessCode'] = accessCode;
-
-      // We'll trigger an update for the metadata's signature link + credentials.
-      metadata['signature_url'] = signatureUrl;
-      await _supabase.from('quotes').update({
-        'metadata': metadata,
-        'access_code': accessCode,
-        'access_password': accessPassword,
-      }).eq('id', finalQuoteId);
+      // Lien et identifiants de signature : jamais faits ici (lot A1, 1er
+      // déc. 2026). Le serveur les crée à l'envoi (POST /api/quotes/envoi-app),
+      // comme pour un devis du site, et ne garde que l'empreinte du mot de
+      // passe. L'app n'écrit plus ni lien, ni access_code, ni access_password.
 
       // 2. Insert QUOTE ROOMS & Tasks
       // First, delete old rooms/tasks if updating

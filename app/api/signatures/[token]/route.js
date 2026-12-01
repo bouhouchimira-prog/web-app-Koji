@@ -8,6 +8,7 @@ import { getVerifiedSignatureToken, signatureAccessExpired } from "../../../../l
 import { publicClientAccess, signerDevisEnLigne } from "../../../../lib/signature-en-ligne";
 import { entrepriseDuDevis } from "../../../../lib/chantier-client-serveur";
 import { vueLienSignature } from "../../../../lib/chantier-client";
+import { avecLignesApp } from "../../../../lib/devis-app-lignes.js";
 
 // The signing client has no Koji session (they're not one of the company's
 // Supabase-authenticated users), so this can't use a per-user token — it
@@ -21,7 +22,9 @@ async function findQuoteByToken(token) {
     .eq("web_extras->>signatureToken", token)
     .maybeSingle();
   if (error) throw new Error(error.message);
-  return row ? mapQuote(row) : null;
+  // Devis fait dans l'app Koji Pro : ses lignes sont dans quote_rooms /
+  // quote_tasks, lues ici pour que le client voie le devis entier (lot A1).
+  return row ? avecLignesApp(supabase, mapQuote(row)) : null;
 }
 
 // « Vu » du suivi PRO-03.3 : première ouverture du lien par le client. Ignorée

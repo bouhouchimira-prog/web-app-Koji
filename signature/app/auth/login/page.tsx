@@ -1,8 +1,10 @@
-// Page retiree (26 oct, demande d'Amira) : plus de systeme de connexion par
-// Identifiant/Mot de passe — l'acces se fait uniquement par lien direct
-// (?quoteId=...), verifie cote SQL par get_quote_for_client. Fichier laisse
-// vide plutot que supprime pour ne rien casser si une ancienne URL y pointe
-// encore.
+import { redirect } from "next/navigation";
+
+// Ancienne page de connexion de koji-signature (retirée le 26 oct). Les
+// devis envoyés depuis l'app Koji Pro jusqu'au lot A1 (1er déc. 2026)
+// pointaient ici : on renvoie vers la page de signature de getkoji.io, qui
+// accepte encore une fois l'ancien identifiant (KOJI-XXXXXX) et son mot de
+// passe, puis les convertit au modèle du site.
 export default function LoginPage() {
-  return <div className="min-h-screen bg-background" />;
+  redirect("https://getkoji.io/signature/login");
 }

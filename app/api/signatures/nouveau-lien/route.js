@@ -1,8 +1,7 @@
 import { ok, badRequest } from "../../../../lib/http";
 import { getSupabaseAdmin } from "../../../../lib/supabase";
 import { mapQuote } from "../../../../lib/quote-mapping";
-import { hashPassword } from "../../../../lib/password-hash";
-import { makeTemporaryPassword } from "../../../../lib/secure-random";
+import { creerAccesSignature, origineDeRequete } from "../../../../lib/acces-signature";
 import { sendQuoteToClientEmail } from "../../../../lib/mailer";
 import { fixText } from "../../../../lib/text";
 import { logger } from "../../../../lib/logger";
@@ -37,9 +36,16 @@ export async function POST(request) {
     if (error) throw new Error(error.message);
 
     const maintenant = new Date().toISOString();
-    const devis = (lignes || []).map((row) => ({ ...mapQuote(row), nouveauLienEnvoyeLe: row.web_extras?.nouveauLienEnvoyeLe || "", _extras: row.web_extras || {} }));
+    const devis = (lignes || []).map((row) => ({
+      ...mapQuote(row),
+      nouveauLienEnvoyeLe: row.web_extras?.nouveauLienEnvoyeLe || "",
+      // Envoyé depuis l'app avant le lot A1 : pas encore de jeton.
+      ancienEnvoiApp: !row.web_extras?.signatureToken && Boolean(row.access_code || row.web_extras?.signatureProvider === "koji-signature"),
+      _extras: row.web_extras || {}
+    }));
+    const origine = origineDeRequete(request);
     for (const q of devisPourNouveauLien(devis, email, maintenant)) {
-      await renvoyer(supabase, q, email, maintenant).catch((err) => logger.error("nouveau lien de signature", { quoteId: q.id, error: String(err?.message || err) }));
+      await renvoyer(supabase, q, email, maintenant, origine).catch((err) => logger.error("nouveau lien de signature", { quoteId: q.id, error: String(err?.message || err) }));
     }
   } catch (err) {
     // Rien n'est dit à la personne : la réponse ne révèle pas si l'adresse existe.
@@ -48,37 +54,33 @@ export async function POST(request) {
   return ok({ ok: true, message: MESSAGE_NOUVEAU_LIEN });
 }
 
-// Nouveaux accès (même lien et même identifiant, nouveau mot de passe),
-// enregistrés avant l'envoi : les accès précédents ne marchent plus.
-async function renvoyer(supabase, q, email, maintenant) {
-  const ancien = q.signatureClientAccess || {};
-  const identifier = q.signatureAccessIdentifier || ancien.identifier;
-  const lien = ancien.loginUrl || q.signatureUrl;
-  if (!identifier || !lien) return;
-
-  const password = makeTemporaryPassword();
-  const { salt, hash } = hashPassword(password);
-  const acces = {
-    ...ancien,
-    identifier,
+// Nouveaux accès (même jeton et même identifiant, nouveau mot de passe ;
+// lien refait avec l'adresse de base actuelle), enregistrés avant l'envoi :
+// les accès précédents ne marchent plus. Un devis envoyé depuis l'app avant
+// le lot A1 reçoit ici son premier accès du site (lib/acces-signature.js),
+// et son ancien mot de passe en clair (access_password) est effacé.
+async function renvoyer(supabase, q, email, maintenant, origine) {
+  const { access, password, champs } = creerAccesSignature({
+    quote: { signatureToken: q.signatureToken, signatureAccessIdentifier: q.signatureAccessIdentifier || q.signatureClientAccess?.identifier || "" },
     email,
-    loginUrl: lien,
-    expiresAt: finNouvelAcces(q, maintenant),
-    createdAt: maintenant,
-    status: "active",
-    renvoyeParLeClient: true
-  };
+    phone: q.signatureClientAccess?.phone || q.clientPhone || "",
+    origin: origine,
+    now: maintenant,
+    expiresAt: finNouvelAcces(q, maintenant)
+  });
   const { error } = await supabase.from("quotes").update({
     web_extras: {
       ...q._extras,
-      signatureClientAccess: acces,
-      signatureAccessPassword: "",
-      signatureAccessPasswordHash: hash,
-      signatureAccessPasswordSalt: salt,
+      ...champs,
+      signatureClientAccess: { ...access, renvoyeParLeClient: true },
+      signatureProvider: q._extras.signatureProvider || "koji-signature",
       nouveauLienEnvoyeLe: maintenant
-    }
+    },
+    ...(q.ancienEnvoiApp ? { access_password: null } : {})
   }).eq("id", q.id);
   if (error) throw new Error(error.message);
+  const identifier = access.identifier;
+  const lien = access.loginUrl;
 
   const entreprise = fixText(q.company?.name || "l'entreprise");
   const client = fixText(q.client || "");

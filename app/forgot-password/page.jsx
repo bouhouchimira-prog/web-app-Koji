@@ -6,6 +6,7 @@ import { Suspense, useMemo, useState } from "react";
 import { AuthBrandPanel } from "../../components/AuthBrandPanel";
 import { apiSend } from "../../lib/client-api";
 import { useLocale } from "../../lib/i18n";
+import { lienConnexion } from "../../lib/liens-connexion";
 import { EntrepriseAuthLayout } from "../../components/EntrepriseAuthLayout";
 import { MotDePasseOublie } from "../../components/EntrepriseAccountScreens";
 
@@ -73,7 +74,7 @@ function ForgotPasswordParticulier() {
         </form>
 
         <p className="muted" style={{ marginTop: 22 }}>
-          {L.auth.backToLogin} <Link className="auth-link" href={accountType === "entreprise" ? "/login?type=entreprise" : "/login"}>{L.auth.loginBtn}</Link>
+          {L.auth.backToLogin} <Link className="auth-link" href={lienConnexion(accountType, { motDePasse: true })}>{L.auth.loginBtn}</Link>
         </p>
       </section>
     </main>

@@ -72,6 +72,9 @@ Future<void> runKojiApp(KojiAppKind kind) async {
     await container.read(kojiWebApiClientProvider).restoreSession();
     // Un seul compte (T-55) : se déconnecter de l'app ferme aussi le site.
     fermerSiteALaDeconnexion(container.read(kojiWebApiClientProvider));
+    // Session du site expirée en cours d'usage : rouverte avec celle de
+    // l'app, puis l'appel est rejoué (audit du 1er déc. 2026, n° 31).
+    brancherRenouvellementSite(container.read(kojiWebApiClientProvider));
   }
 
   // Enregistrement des handlers de replay hors-ligne (SyncWorker).

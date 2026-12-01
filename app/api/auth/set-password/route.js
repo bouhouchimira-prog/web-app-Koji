@@ -8,6 +8,7 @@ import { readUsers, writeUsers } from "../../../../lib/particulier-users";
 import { erreurMotDePasse } from "../../../../lib/password-rules";
 import { getSupabase } from "../../../../lib/supabase";
 import { MESSAGE_SUSPENDU, compteSuspendu } from "../../../../lib/moderation";
+import { activerParPreuveEmail } from "../../../../lib/activation-particulier";
 
 // Supabase recovery links land on /set-password with session tokens in the URL
 // hash; the page forwards them as accessToken and the password is updated via
@@ -118,11 +119,15 @@ export async function POST(request) {
     if (user.resetExpiresAt && new Date(user.resetExpiresAt).getTime() < Date.now()) {
       return badRequest("Lien de réinitialisation expiré", 410);
     }
+    if (compteSuspendu(user)) return badRequest(MESSAGE_SUSPENDU, 403);
     const { salt, hash } = hashParticulierPassword(password);
     user.passwordHash = hash;
     user.passwordSalt = salt;
     user.resetToken = null;
     user.resetExpiresAt = null;
+    // Le lien reçu par e-mail prouve l'adresse : un compte jamais activé
+    // l'est maintenant (audit du 1er déc., n° 16), comme côté entreprise.
+    activerParPreuveEmail(user);
     await writeUsers(users);
     return ok({ message: "Mot de passe réinitialisé avec succès.", email: user.email || "" });
   }

@@ -764,12 +764,13 @@ class _QuoteDetailScreenState extends ConsumerState<QuoteDetailScreen> {
       });
       if (mounted) setState(() => _statut = 'Envoye');
       if (c.sms) {
-        final s = r['signature'] is Map ? r['signature'] as Map : const {};
+        // Lien et identifiants créés par le serveur, lus une seule fois ici.
+        final acces = AccesSignatureEnvoye.depuisReponse(r);
         final texte = texteSms(
           message: c.message,
-          lien: (s['lien'] ?? '').toString(),
-          identifiant: (s['identifiant'] ?? '').toString(),
-          motDePasse: (s['motDePasse'] ?? '').toString(),
+          lien: acces.lien,
+          identifiant: acces.identifiant,
+          motDePasse: acces.motDePasse,
           kojiClient: c.kojiClient,
         );
         final tel = c.telephone.replaceAll(RegExp(r'[^\d+]'), '');

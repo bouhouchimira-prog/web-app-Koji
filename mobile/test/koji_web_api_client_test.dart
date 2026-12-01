@@ -202,6 +202,45 @@ void main() {
       expect(relance.isLoggedIn, isTrue);
     });
 
+    test('401 sur plusieurs écrans à la fois : un seul renouvellement (audit n° 31)', () async {
+      var renouvellements = 0;
+      var valide = false;
+      final api = KojiWebApiClient(
+        httpClient: MockClient((_) async => valide
+            ? http.Response(jsonEncode({'ok': true}), 200)
+            : http.Response(jsonEncode({'error': 'Session expirée.'}), 401)),
+        storage: const FlutterSecureStorage(),
+      );
+      api.renouvelerSession = () async {
+        renouvellements++;
+        await Future<void>.delayed(const Duration(milliseconds: 5));
+        valide = true;
+        return true;
+      };
+      final r = await Future.wait([
+        api.get('/api/chantier-offres'),
+        api.postJson('/api/client/notifications', {}),
+        api.patchJson('/api/client/profile', {}),
+      ]);
+      expect(r, [
+        {'ok': true},
+        {'ok': true},
+        {'ok': true},
+      ]);
+      expect(renouvellements, 1);
+    });
+
+    test("sans renouvellement branché, un 401 reste l'erreur du site", () async {
+      final api = KojiWebApiClient(
+        httpClient: MockClient((_) async => http.Response(jsonEncode({'error': 'Session expirée.'}), 401)),
+        storage: const FlutterSecureStorage(),
+      );
+      await expectLater(
+        api.get('/api/chantier-offres'),
+        throwsA(isA<KojiWebApiException>().having((e) => e.message, 'message', 'Session expirée.')),
+      );
+    });
+
     test('code faux : le message du site, pas de session', () async {
       final api = KojiWebApiClient(
         httpClient: MockClient((_) async => http.Response(

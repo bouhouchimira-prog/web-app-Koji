@@ -4,6 +4,7 @@ import Link from "next/link";
 import { useEffect, useRef, useState } from "react";
 import { usePathname, useRouter } from "next/navigation";
 import KojiWordmark from "./KojiWordmark";
+import { deconnecterNavigateur } from "../lib/deconnexion-navigateur";
 import { DM_Sans, Shippori } from "../app/fonts";
 import "../app/client/client.css";
 
@@ -75,9 +76,9 @@ export function ClientTopbar({ backHref = "/client", showBack = false, titre = "
     return () => { document.removeEventListener("mousedown", fermer); document.removeEventListener("keydown", echap); };
   }, [menu]);
 
-  function deconnexion() {
-    window.localStorage.removeItem("koji-user");
-    fetch("/api/auth/logout", { method: "POST" }).catch(() => {});
+  async function deconnexion() {
+    // Ferme aussi la session Google ou Apple du navigateur (audit n° 27).
+    await deconnecterNavigateur();
     router.push("/login?type=particulier");
   }
 

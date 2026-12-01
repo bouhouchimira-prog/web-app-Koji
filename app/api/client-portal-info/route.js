@@ -4,6 +4,7 @@ import { fixText } from "../../../lib/text";
 import { getSupabaseAdmin } from "../../../lib/supabase";
 import { mapQuote, quoteToRow } from "../../../lib/quote-mapping";
 import { ensureClientPortalAccess } from "../../../lib/client-portal-access";
+import { sansMotDePasse } from "../../../lib/acces-signature";
 
 export async function GET(request) {
   const db = await readDb();
@@ -106,7 +107,8 @@ export async function POST(request) {
     clientPortalPhone: clientAccess.phone,
     clientPortalLoginUrl: clientAccess.loginUrl,
     clientPortalAccessSentAt: now,
-    clientPortalAccess: clientAccess
+    // Le mot de passe n'est rendu qu'une fois, dans la réponse (lot A1).
+    clientPortalAccess: sansMotDePasse(clientAccess)
   };
 
   db.notifications.unshift({
@@ -121,7 +123,6 @@ export async function POST(request) {
     actionLabel: "Voir le chantier",
     meta: {
       portalIdentifier: clientAccess.portalIdentifier || "",
-      password: clientAccess.password || "",
       email: clientAccess.email || "",
       phone: clientAccess.phone || "",
       loginUrl: clientAccess.loginUrl || "",

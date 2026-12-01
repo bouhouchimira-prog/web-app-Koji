@@ -74,12 +74,15 @@ export async function PATCH(request) {
     if (!email) return badRequest("Aucune adresse email disponible pour ce destinataire.");
     const emailError = isEmail(email);
     if (emailError) return badRequest(emailError);
+    // Le mot de passe provisoire n'est plus gardé dans la notification
+    // (lot A1) : sans lui, l'e-mail renvoie vers « Mot de passe oublié ».
     const { ok: sent, error: mailError } = await sendClientAccessEmail({
       email,
       identifier: meta.portalIdentifier,
-      password: meta.password,
+      password: meta.password || "",
       loginUrl: meta.loginUrl,
-      quoteNumber: meta.quoteNumber
+      quoteNumber: meta.quoteNumber,
+      existingAccount: !meta.password
     });
     if (!sent) return badRequest(`Envoi impossible: ${mailError || "erreur inconnue"}`, 502);
     return ok({ sent: true });

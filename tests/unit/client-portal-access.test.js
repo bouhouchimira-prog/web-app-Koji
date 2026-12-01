@@ -77,7 +77,9 @@ describe("lib/client-portal-access — rattachement à un compte existant", () =
     assert.ok(access.password.startsWith("Koji-"));
     assert.ok(db.users[0].passwordHash);
     assert.notStrictEqual(db.users[0].passwordHash, access.password);
-    assert.ok(db.smsOutbox[0].text.includes(`Mot de passe provisoire : ${access.password}`));
+    // Lot A1 : le brouillon d'envoi ne garde jamais le mot de passe en clair.
+    assert.strictEqual(db.smsOutbox[0].text.includes(access.password), false);
+    assert.ok(db.smsOutbox[0].text.includes("Mot de passe provisoire : envoyé au client, non conservé par Koji"));
   });
 });
 

@@ -15,6 +15,11 @@ import 'package:url_launcher/url_launcher.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 import 'package:koji/features/quote/services/devis_pdf_service.dart';
 import 'package:koji/apps/entreprise/pro_home/pro_da.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart' show ProviderScope;
+import 'package:koji/apps/entreprise/devis/devis_envoi.dart'
+    show AccesSignatureEnvoye, messagePartageSignature, envoyerPourPartage;
+import 'package:koji/apps/entreprise/pro_home/pro_home_data.dart'
+    show ProKojiWebException, proKojiWebProvider;
 
 class QuoteSuccessScreen extends StatefulWidget {
   final String quoteId;
@@ -829,6 +834,11 @@ class _QuoteSuccessScreenState extends State<QuoteSuccessScreen> {
         bytes: Uint8List.fromList(html.codeUnits), filename: name);
   }
 
+  // Accès de signature créé par le serveur au premier partage (lot A1) : le
+  // même pour tous les canaux choisis ensuite sur cet écran, sinon chaque
+  // partage remplacerait le mot de passe du précédent.
+  Future<AccesSignatureEnvoye>? _accesSignature;
+
   Future<void> _shareSignatureLink() async {
     try {
       final client = widget.quoteData['client'] as Map<String, dynamic>? ?? {};
@@ -838,44 +848,35 @@ class _QuoteSuccessScreenState extends State<QuoteSuccessScreen> {
       final clientName = client['name'] as String? ?? 'Client';
       final totalAmount = (totals['ttc'] as num?)?.toDouble() ?? 0.0;
 
-      // Per-chantier login the client uses to open + sign the devis. Generated
-      // and persisted by QuoteRepository.saveQuote, surfaced here on quoteData.
-      final accessCode =
-          (widget.quoteData['accessCode'] as String?)?.trim() ?? '';
-      final accessPassword =
-          (widget.quoteData['accessPassword'] as String?)?.trim() ?? '';
+      // Lien, identifiant et mot de passe viennent du serveur (POST
+      // /api/quotes/envoi-app), comme pour un devis du site : le devis passe
+      // « Envoyé » et le mot de passe n'est gardé nulle part en clair.
+      final api = ProviderScope.containerOf(context, listen: false)
+          .read(proKojiWebProvider);
+      _accesSignature ??= envoyerPourPartage(api.envoyerDevisApp,
+          quoteId: widget.quoteId,
+          adresse: clientEmail,
+          telephone: client['phone'] as String? ?? '');
+      final AccesSignatureEnvoye acces;
+      try {
+        acces = await _accesSignature!;
+      } catch (e) {
+        _accesSignature = null;
+        if (mounted) {
+          ScaffoldMessenger.of(context).showSnackBar(SnackBar(
+              content: Text(e is ProKojiWebException
+                  ? e.message
+                  : "Le lien de signature n'a pas pu être créé. Réessayez.")));
+        }
+        return;
+      }
 
-      // Signature URL points to the login page: the client must enter the
-      // Identifiant + Mot de passe (included below) to open the devis. The bare
-      // link alone never grants access.
-      const signatureUrl = 'https://koji-signature.vercel.app/auth/login';
-
-      // Credentials block — only included when we actually have them.
-      final credentialsBlock = (accessCode.isNotEmpty && accessPassword.isNotEmpty)
-          ? '''
-Vos identifiants de connexion :
-🔑 Identifiant : $accessCode
-🔒 Mot de passe : $accessPassword
-
-'''
-          : '';
-
-      // Create share message
-      final shareMessage = '''
-Bonjour $clientName,
-
-Votre devis n° $_quoteNumber est prêt pour signature.
-
-📋 Montant total: ${totalAmount.toStringAsFixed(2)} €
-
-${credentialsBlock}Pour consulter et signer votre devis, cliquez sur le lien ci-dessous:
-$signatureUrl
-
-Ce devis est valable 30 jours.
-
-Merci pour votre confiance,
-Koji Rénovation
-''';
+      final shareMessage = messagePartageSignature(
+        client: clientName,
+        numero: _quoteNumber,
+        montant: '${totalAmount.toStringAsFixed(2)} €',
+        acces: acces,
+      );
 
       // Show dialog with sharing options
       if (mounted) {

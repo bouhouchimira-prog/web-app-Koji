@@ -64,6 +64,20 @@ function ParticulierLogin({ L, sso }) {
   const [showPassword, setShowPassword] = useState(false);
   const [error, setError] = useState("");
   const [loading, setLoading] = useState(false);
+  // Compte jamais activé (audit du 1er déc., n° 16) : on propose de
+  // renvoyer le lien d'activation à l'adresse saisie.
+  const [nonActive, setNonActive] = useState(false);
+  const [renvoi, setRenvoi] = useState("");
+
+  async function renvoyerActivation() {
+    setRenvoi("envoi");
+    try {
+      const data = await apiSend("/api/auth/resend-activation", { email: identifier.trim(), accountType: "particulier" });
+      setRenvoi(data.message || "E-mail d'activation renvoyé.");
+    } catch (err) {
+      setRenvoi(err.message || "Une erreur est survenue. Réessayez.");
+    }
+  }
 
   async function handleSubmit(event) {
     event.preventDefault();
@@ -73,6 +87,8 @@ function ParticulierLogin({ L, sso }) {
     }
     setLoading(true);
     setError("");
+    setNonActive(false);
+    setRenvoi("");
     try {
       const data = await apiSend("/api/auth/particulier-login", {
         identifier: identifier.trim(),
@@ -87,6 +103,7 @@ function ParticulierLogin({ L, sso }) {
       }
     } catch (err) {
       setError(err.message);
+      setNonActive(err.code === "compte_non_active");
     } finally {
       setLoading(false);
     }
@@ -164,6 +181,15 @@ function ParticulierLogin({ L, sso }) {
           </div>
         </div>
         {error ? <p role="alert" style={{ fontSize: 13, color: "#d32f2f", backgroundColor: "rgba(211, 47, 47, 0.08)", padding: "10px 12px", borderRadius: 2, margin: 0 }}>{error}</p> : null}
+        {nonActive && identifier.includes("@") ? (
+          renvoi && renvoi !== "envoi" ? (
+            <p role="status" style={{ fontSize: 13, color: "var(--grey)", margin: 0 }}>{renvoi}</p>
+          ) : (
+            <button type="button" className="link" style={{ textDecoration: "none", textAlign: "left", background: "none", border: "none", padding: 0, cursor: "pointer" }} disabled={renvoi === "envoi"} onClick={renvoyerActivation}>
+              {renvoi === "envoi" ? "Envoi…" : "Renvoyer l'e-mail d'activation"}
+            </button>
+          )
+        ) : null}
         <button
           type="submit"
           className="btn btn-main"
