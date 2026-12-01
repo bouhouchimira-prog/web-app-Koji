@@ -1,0 +1,40 @@
+import 'package:flutter_test/flutter_test.dart';
+
+import 'package:koji/apps/client/client_push_lien.dart';
+
+// Notification du téléphone touchée (CLI-04) : l'écran de l'app Koji qui
+// s'ouvre pour le `lien` joint par le site (donneesPush).
+
+void main() {
+  String route(String lien, [String type = '']) =>
+      routeClientDuPush({'type': type, 'lien': lien});
+
+  test('devis, facture, réserve : le devis du site et son onglet', () {
+    expect(route('/client/chantier/q1?onglet=devis', 'devis.a_signer'),
+        '/client/devis/q1?onglet=devis');
+    expect(route('/client/chantier/q1?onglet=paiements', 'facture.emise'),
+        '/client/devis/q1?onglet=paiements');
+    expect(route('/client/chantier/q1', 'task.started'), '/client/devis/q1');
+  });
+
+  test('message, proposition, urgence, paiements : même adresse dans l\'app',
+      () {
+    expect(route('/client/messages?fil=o1%3Ae1', 'radar.message'),
+        '/client/messages?fil=o1%3Ae1');
+    expect(route('/client/projet/o1', 'radar.positionnement'),
+        '/client/projet/o1');
+    expect(route('/client/urgence/u1', 'urgence.acceptee'),
+        '/client/urgence/u1');
+    expect(route('/client/paiements'), '/client/paiements');
+    expect(route('/client'), '/client-home');
+  });
+
+  test('lien absent, inconnu ou externe : la liste des notifications', () {
+    expect(routeClientDuPush(const {}), '/client/notifications');
+    expect(route(''), '/client/notifications');
+    expect(route('/client/inconnu/x/y'), '/client/notifications');
+    expect(route('https://ailleurs.example/client/projet/o1'),
+        '/client/notifications');
+    expect(route('/urgences'), '/client/notifications');
+  });
+}

@@ -8,6 +8,7 @@ import { notifierParticuliers, notifVisiteConfirmee } from "../../../../../../li
 import { originalDuMessage, traductionPublique } from "../../../../../../lib/traduction-messages";
 import { MESSAGE_SUSPENDU, particulierSuspendu } from "../../../../../../lib/moderation";
 import { adresseExacteDonnee, adresseExacteManquante, MESSAGE_ADRESSE_VISITE } from "../../../../../../lib/adresse-demande";
+import { messagesVisiblesEntreprise, messagesVisiblesParticulier, refusEcriture } from "../../../../../../lib/blocages";
 
 // Messagerie interne Radar des Chantiers (module 4.5 du cahier des charges)
 // — un fil par (offre, entreprise). Cote entreprise : un seul fil, le sien.
@@ -47,8 +48,9 @@ export async function GET(request, context) {
   const entreprise = await resolveEntreprise(request);
   if (entreprise) {
     // Cote entreprise : uniquement son propre fil.
-    const thread = (db.chantierOffreMessages || [])
-      .filter((m) => m.offerId === id && m.entrepriseUserId === entreprise.userId)
+    // Client bloqué par l'entreprise : ses messages sont masqués (lib/blocages.js).
+    const thread = messagesVisiblesEntreprise(db, entreprise.userId, (db.chantierOffreMessages || [])
+      .filter((m) => m.offerId === id && m.entrepriseUserId === entreprise.userId), () => offre.userId)
       .sort((a, b) => String(a.createdAt || "").localeCompare(String(b.createdAt || "")))
       .map(publicMessage);
     return ok({ messages: thread });
@@ -57,8 +59,9 @@ export async function GET(request, context) {
   const portalUserId = getVerifiedPortalUserId(request);
   if (portalUserId && portalUserId === offre.userId) {
     // Cote particulier, proprietaire de l'offre : tous les fils.
-    const thread = (db.chantierOffreMessages || [])
-      .filter((m) => m.offerId === id)
+    // Entreprises bloquées par le particulier : leurs messages sont masqués.
+    const thread = messagesVisiblesParticulier(db, portalUserId, (db.chantierOffreMessages || [])
+      .filter((m) => m.offerId === id))
       .sort((a, b) => String(a.createdAt || "").localeCompare(String(b.createdAt || "")))
       .map(publicMessage);
     return ok({ messages: thread });
@@ -126,6 +129,9 @@ export async function POST(request, context) {
     if (kindFields.kind === "rdv_response" || kindFields.kind === "photo_grant") {
       return badRequest("Seul le particulier peut envoyer ce message.");
     }
+    // Bloquer (lib/blocages.js) : refus neutre, rien n'est enregistré.
+    const refus = refusEcriture(db, { auteur: "entreprise", particulierUserId: offre.userId, entrepriseUserId: entreprise.userId });
+    if (refus) return badRequest(refus, 403);
     // Cote entreprise : ouvre ou poursuit son fil avec le particulier.
     const entrepriseSnapshot = await loadEntrepriseSnapshot(entreprise);
     const entry = {
@@ -201,6 +207,8 @@ export async function POST(request, context) {
       (m) => m.offerId === id && m.entrepriseUserId === entrepriseUserId
     );
     if (!entrepriseUserId || !existingThread) return badRequest("Conversation introuvable.", 404);
+    const refus = refusEcriture(db, { auteur: "particulier", particulierUserId: portalUserId, entrepriseUserId });
+    if (refus) return badRequest(refus, 403);
 
     const entry = {
       id: makeToken("radarmsg"),

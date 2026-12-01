@@ -6,6 +6,7 @@ import { sendClientAccessEmail } from "../../../lib/mailer";
 import { isEmail } from "../../../lib/validators";
 import { findUserById } from "../../../lib/users";
 import { categorieDe, estArchivee } from "../../../lib/notifications-pro";
+import { notificationsVisibles } from "../../../lib/blocages";
 
 // Notifications are read by both company/pro accounts (Supabase session) and
 // particulier client-portal accounts (signed portal token, see
@@ -37,7 +38,8 @@ async function isCompanyAccount(db, requesterId) {
 }
 
 async function forRequester(items, db, requesterId) {
-  if (!(await isCompanyAccount(db, requesterId))) return items;
+  // Particulier : rien des entreprises qu'il a bloquées (lib/blocages.js).
+  if (!(await isCompanyAccount(db, requesterId))) return notificationsVisibles(db, requesterId, items);
   return items.filter((n) => n.audience !== "worker" && n.accountType !== "particulier");
 }
 

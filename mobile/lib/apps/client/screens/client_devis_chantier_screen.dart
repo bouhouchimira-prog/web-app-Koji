@@ -6,6 +6,7 @@ import 'package:url_launcher/url_launcher.dart';
 import 'package:koji/app/koji_web_api_client.dart';
 import 'package:koji/app/koji_web_api_config.dart';
 import 'package:koji/apps/client/client_chantier_widgets.dart';
+import 'package:koji/apps/client/client_fin_chantier.dart';
 import 'package:koji/apps/client/client_paiement_en_ligne.dart';
 import 'package:koji/apps/client/client_photos_chantier.dart';
 import 'package:koji/apps/client/client_shell.dart';
@@ -90,6 +91,10 @@ class _ClientDevisChantierScreenState
   final _message = TextEditingController();
   bool _envoiAlerte = false;
   String _etatAlerte = '';
+
+  // Fin de chantier : « », « probleme » ou « avis » ouvert.
+  String _finVue = '';
+  final _finCle = GlobalKey();
 
   @override
   void initState() {
@@ -649,9 +654,18 @@ class _ClientDevisChantierScreenState
           titre: texteSite(prochaine['titre']),
           detail: texteSite(prochaine['texte']),
         ),
-      // Après la réception, une réserve se signale avec la fin de chantier,
-      // que l'app n'a pas encore : seule l'alerte d'avant la réception.
-      if (signaler['mode'] == 'alerte')
+      // Après la réception, pendant la garantie : « Signaler quelque chose »
+      // ouvre « Signaler un problème » de la fin de chantier (une réserve).
+      if (signaler['mode'] == 'reserve')
+        Builder(
+          builder: (ligne) => ClRangee(
+            icone: _icPhoto,
+            titre: 'Signaler quelque chose',
+            detail: texteSite(signaler['sousTitre']),
+            onTap: () => _versProbleme(ligne),
+          ),
+        )
+      else if (signaler['mode'] == 'alerte')
         _signaler
             ? _formulaireAlerte(vue)
             : ClRangee(
@@ -671,7 +685,38 @@ class _ClientDevisChantierScreenState
           onTap: () => _contacter(contact),
         ),
       if (etapes.isNotEmpty) _Etapes(etapes),
+      if (ClFinChantier.aAfficher(mapSite(vue['finChantier'])))
+        ClFinChantier(
+          key: _finCle,
+          quoteId: widget.quoteId,
+          fin: mapSite(vue['finChantier']),
+          entreprise: texteSite(vue['entreprise']),
+          vue: _finVue,
+          onVue: (v) => setState(() => _finVue = v),
+        ),
     ];
+  }
+
+  /// « Signaler quelque chose » après la réception : ouvre le formulaire de
+  /// la fin de chantier (`#avis` sur le site) et le fait défiler à l'écran.
+  void _versProbleme(BuildContext ligne) {
+    setState(() => _finVue = 'probleme');
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      var cible = _finCle.currentContext;
+      if (cible == null && ligne.mounted) {
+        // Fin de chantier pas encore construite (bas de la liste) : on
+        // descend d'abord, puis on la cadre.
+        final position = Scrollable.maybeOf(ligne)?.position;
+        position?.jumpTo(position.maxScrollExtent);
+      }
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        cible = _finCle.currentContext;
+        if (cible != null && cible!.mounted) {
+          Scrollable.ensureVisible(cible!,
+              duration: const Duration(milliseconds: 250));
+        }
+      });
+    });
   }
 
   Widget _formulaireAlerte(Map<String, dynamic> vue) {

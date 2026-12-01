@@ -47,6 +47,15 @@ String _s(Object? v) => v == null ? '' : '$v';
 bool filBloque(ModerationState m, Json fil) =>
     m.blockedThreads.contains(_s(fil['cle'])) || (_s(fil['quoteId']).isNotEmpty && m.blockedQuotes.contains(_s(fil['quoteId'])));
 
+/// Les blocages des fils Radar sont tenus par le serveur (tout le client,
+/// toutes ses demandes) : état du serveur, puis l'écran relu (le serveur
+/// masque les messages d'un client bloqué).
+Future<void> synchroniserBlocages(WidgetRef ref, bool Function() monte, ProviderOrFamily aRelire) async {
+  if (!monte()) return;
+  await ref.read(moderationProvider.notifier).synchroniser();
+  if (monte()) ref.invalidate(aRelire);
+}
+
 class MessagesProScreen extends ConsumerStatefulWidget {
   const MessagesProScreen({super.key});
 
@@ -57,6 +66,13 @@ class MessagesProScreen extends ConsumerStatefulWidget {
 class _MessagesProScreenState extends ConsumerState<MessagesProScreen> {
   String _filtre = 'tous';
   String _q = '';
+
+  @override
+  void initState() {
+    super.initState();
+    // Blocages des fils Radar tenus par le serveur (lib/blocages.js).
+    WidgetsBinding.instance.addPostFrameCallback((_) => synchroniserBlocages(ref, () => mounted, conversationsProvider));
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -171,6 +187,12 @@ class _FilScreenState extends ConsumerState<FilScreen> {
   }
 
   @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addPostFrameCallback((_) => synchroniserBlocages(ref, () => mounted, filProvider(widget.cle)));
+  }
+
+  @override
   void dispose() {
     _texte.dispose();
     super.dispose();
@@ -194,17 +216,24 @@ class _FilScreenState extends ConsumerState<FilScreen> {
       case 'signaler':
         await showReportDialog(context, ref, _cible(fil, d));
       case 'bloquer':
-        await confirmBlock(
+        // Fil Radar : tenu par le serveur, pour toutes les demandes du client.
+        final radar = widget.cle.startsWith('radar:');
+        final bloque = await confirmBlock(
           context,
           ref,
           target: _cible(fil, d),
           title: 'Bloquer ce contact ?',
-          explanation: 'Ses messages seront masqués dans cette conversation et vous ne pourrez plus lui écrire. '
-              "L'équipe Koji est prévenue. Vous pourrez le débloquer depuis cet écran.",
+          explanation: radar
+              ? 'Ses messages seront masqués et vous ne pourrez plus vous écrire, pour toutes ses demandes du Radar. '
+                  "L'équipe Koji est prévenue. Vous pourrez le débloquer depuis cet écran."
+              : 'Ses messages seront masqués dans cette conversation et vous ne pourrez plus lui écrire. '
+                  "L'équipe Koji est prévenue. Vous pourrez le débloquer depuis cet écran.",
           apply: () => moderation.setThreadBlocked(widget.cle, true, quoteId: quoteId),
         );
+        if (bloque) await synchroniserBlocages(ref, () => mounted, filProvider(widget.cle));
       case 'debloquer':
         await moderation.setThreadBlocked(widget.cle, false, quoteId: quoteId);
+        await synchroniserBlocages(ref, () => mounted, filProvider(widget.cle));
     }
   }
 

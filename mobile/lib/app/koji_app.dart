@@ -10,6 +10,7 @@ import 'package:intl/date_symbol_data_local.dart';
 
 import 'package:koji/app/koji_app_config.dart';
 import 'package:koji/app/koji_web_api_client.dart';
+import 'package:koji/apps/client/client_push_lien.dart';
 import 'package:koji/apps/client/client_router.dart';
 import 'package:koji/apps/entreprise/entreprise_router.dart';
 import 'package:koji/core/notification_service.dart';
@@ -124,9 +125,23 @@ class KojiApp extends ConsumerStatefulWidget {
 class _KojiAppState extends ConsumerState<KojiApp> {
   late final GoRouter _router =
       KojiAppConfig.isClient ? buildClientRouter() : buildEntrepriseRouter();
+  StreamSubscription<Map<String, dynamic>>? _pushs;
+
+  @override
+  void initState() {
+    super.initState();
+    // Koji : une notification du téléphone touchée ouvre son écran (le
+    // lancement de l'app par une notification passe par l'écran de
+    // démarrage).
+    if (KojiAppConfig.isClient) {
+      _pushs = PushNotificationService.instance.notificationsOuvertes
+          .listen((data) => _router.go(routeClientDuPush(data)));
+    }
+  }
 
   @override
   void dispose() {
+    _pushs?.cancel();
     _router.dispose();
     super.dispose();
   }

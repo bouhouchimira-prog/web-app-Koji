@@ -29,7 +29,7 @@ export default async function FicheParticulier({ params }: { params: Promise<{ i
   const rdvs = messages.filter((m) => ids.has(s(m.offerId)) && s(m.rdvStatus) === 'accepted')
   const enContact = [...new Set([...rdvs.map((m) => s(m.entrepriseUserId))])]
   const devisSignes = tousDevis.filter((d) => ids.has(s(d.web_extras?.chantierOffreId)) && infosDevis(d).etat === 'signe')
-  const suppression = ((db.accountDeletionRequests || []) as Ligne[]).find((r) => s(r.userId) === id)
+  const suppression = ((db.accountDeletionRequests || []) as Ligne[]).find((r) => s(r.userId) === id || s(r.particulierSiteId) === id)
   const nom = nomCourt(u.nom, u.email)
 
   const journal = [
@@ -65,8 +65,8 @@ export default async function FicheParticulier({ params }: { params: Promise<{ i
             <h2>Actions</h2>
             <div className="bo-alerte"><div><b>Écrire</b><small>par e-mail, depuis l&apos;adresse du support Client</small></div>{u.email ? <a className="bo-btn" href={`mailto:${u.email}?subject=${encodeURIComponent('Votre compte Koji')}`}>Écrire</a> : <span className="bo-tag gris">pas d&apos;adresse</span>}</div>
             <div className="bo-alerte"><div><b>Exporter ses données</b><small>RGPD art. 20 · fichier · accès tracé</small></div><a className="bo-btn" href={`/api/admin/particuliers/${id}/export`}>Exporter</a></div>
-            <div className="bo-alerte"><div><b>Supprimer le compte</b><small>{suppression ? `à sa demande du ${date(s(suppression.createdAt))} · à traiter avant le ${date(limite)} (${JOURS_SUPPRESSION} jours)` : `à sa demande seulement · ${JOURS_SUPPRESSION} jours`}</small></div><span className={`bo-tag ${suppression ? 'plein' : 'gris'}`}>{suppression ? 'demandée' : 'aucune demande'}</span></div>
-            <p className="bo-note">L&apos;effacement reste traité à la main (décision du 30 septembre) : les documents que l&apos;entreprise doit conserver par la loi restent chez elle.</p>
+            <div className="bo-alerte"><div><b>Supprimer le compte</b><small>{suppression ? `à sa demande du ${date(s(suppression.createdAt))} · à traiter avant le ${date(limite)} (${JOURS_SUPPRESSION} jours)` : `à sa demande seulement · ${JOURS_SUPPRESSION} jours`}</small></div>{suppression ? <Link className="bo-btn" href={`/dashboard/suppressions/${encodeURIComponent(s(suppression.id))}`} prefetch={false}>Examiner</Link> : <span className="bo-tag gris">aucune demande</span>}</div>
+            <p className="bo-note">L&apos;effacement se fait à sa demande seulement, depuis la page Suppressions (aperçu puis confirmation) : les documents que l&apos;entreprise doit conserver par la loi restent chez elle.</p>
           </div>
         </div>
         <div className="bo">

@@ -15,20 +15,53 @@ import 'package:koji/features/marketplace/repository/marketplace_repository.dart
 import 'client_charte_support.dart';
 
 // « Paramètres » et « Supprimer mon compte » (maquette CLI-06), avec ce qui
-// existe réellement. Aucun appel ne part : demande de suppression simulée.
+// existe réellement. Aucun appel ne part : demande de suppression et
+// réglages des notifications simulés.
 
 const _lefevre = KojiAccount(
     id: 'u1', email: 'sophie.lefevre@exemple.fr', fullName: 'Sophie Lefèvre');
 
+/// Réglages des notifications simulés (/api/client/notifications/preferences).
+class _DepotReglages extends DepotSimule {
+  _DepotReglages({Map<String, bool>? lus, this.erreurReglage})
+      : reglages = {...clientPreferencesNotificationsDefaut, ...?lus};
+
+  Map<String, bool> reglages;
+  Object? erreurReglage;
+  final envoyes = <Map<String, bool>>[];
+
+  @override
+  Future<Map<String, bool>> getNotificationPreferences() async => reglages;
+
+  @override
+  Future<Map<String, bool>> updateNotificationPreferences(
+      Map<String, bool> changements) async {
+    envoyes.add(changements);
+    if (erreurReglage != null) throw erreurReglage!;
+    reglages = {...reglages, ...changements};
+    return reglages;
+  }
+}
+
+/// Session du site absente : rien ne peut être lu ni enregistré.
+class _ApiDeconnectee extends ApiConnectee {
+  @override
+  bool get isLoggedIn => false;
+}
+
 Widget _ecran({
   List<String>? demandes,
   bool coquille = false,
+  _DepotReglages? depot,
+  bool connecte = true,
 }) {
   const ecran = ClientParametresScreen();
   return ProviderScope(
     overrides: [
-      kojiWebApiClientProvider.overrideWithValue(ApiConnectee()),
-      marketplaceRepositoryProvider.overrideWithValue(DepotSimule()),
+      kojiWebApiClientProvider
+          .overrideWithValue(connecte ? ApiConnectee() : _ApiDeconnectee()),
+      marketplaceRepositoryProvider
+          .overrideWithValue(depot ?? _DepotReglages()),
       currentAccountProvider.overrideWith((ref) async => _lefevre),
       clientDemandeSuppressionProvider.overrideWithValue(() async {
         demandes?.add('suppression');
@@ -45,6 +78,22 @@ Widget _ecran({
   );
 }
 
+List<bool> _etats(WidgetTester tester) => tester
+    .widgetList<ClientInterrupteur>(find.byType(ClientInterrupteur))
+    .map((i) => i.actif)
+    .toList();
+
+/// L'interrupteur de la ligne [titre] (la ligne doit être affichée).
+bool _etat(WidgetTester tester, String titre) => tester
+    .widget<ClientInterrupteur>(find.descendant(
+        of: find.ancestor(of: find.text(titre), matching: find.byType(ClRangee)),
+        matching: find.byType(ClientInterrupteur)))
+    .actif;
+
+Future<void> _voir(WidgetTester tester, String texte) =>
+    tester.scrollUntilVisible(find.text(texte), 120,
+        scrollable: find.byType(Scrollable).first);
+
 void main() {
   setUpAll(chargerPolicesClient);
   setUp(() => SharedPreferences.setMockInitialValues({}));
@@ -57,10 +106,23 @@ void main() {
 
     expect(find.text('Paramètres'), findsOneWidget);
     expect(find.text('Sophie Lefèvre'), findsOneWidget);
+    // Six interrupteurs : les quatre familles (actives par défaut), puis
+    // l'e-mail et le contenu masqué (coupés : rien sans le dire).
+    await _voir(tester, "Masquer le contenu sur l'écran verrouillé");
+    expect(_etats(tester), [true, true, true, true, false, false]);
+    expect(
+        find.text('les familles activées, aussi à sophie.lefevre@exemple.fr'),
+        findsOneWidget);
     for (final texte in [
       'Notifications',
       'Dans Koji',
       'Sur ce téléphone',
+      'Devis et propositions',
+      'Chantier',
+      'Messages',
+      'Paiements',
+      'Par e-mail aussi',
+      "Masquer le contenu sur l'écran verrouillé",
       'Langue',
       'Français',
       'Affichage',
@@ -73,15 +135,81 @@ void main() {
       'pages légales',
     ]) {
       // La page dépasse l'écran : on fait défiler jusqu'à chaque ligne.
-      await tester.scrollUntilVisible(find.text(texte), 120,
-          scrollable: find.byType(Scrollable).first);
+      await _voir(tester, texte);
       expect(find.text(texte), findsOneWidget, reason: texte);
     }
-    // Ce que Koji envoie vraiment : pas d'interrupteur qui ne réglerait rien.
-    expect(find.byType(Switch), findsNothing);
-    expect(find.text('Par e-mail aussi'), findsNothing);
+    // Plus de phrase disant que rien ne part sur le téléphone.
+    expect(find.textContaining('ne partent pas encore'), findsNothing);
     expect(pagesLegalesUrl, 'https://getkoji.io/legal/confidentialite');
     expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('notifications : les réglages enregistrés sont lus',
+      (tester) async {
+    cadreTelephone(tester);
+    final depot = _DepotReglages(
+        lus: {'messages': false, 'email': true, 'masquerContenu': true});
+    await tester.pumpWidget(_ecran(depot: depot));
+    await tester.pumpAndSettle();
+    await _voir(tester, "Masquer le contenu sur l'écran verrouillé");
+    expect(_etats(tester), [true, true, false, true, true, true]);
+  });
+
+  testWidgets('« Par e-mail aussi » : touché, envoyé au site, allumé',
+      (tester) async {
+    cadreTelephone(tester);
+    final depot = _DepotReglages();
+    await tester.pumpWidget(_ecran(depot: depot));
+    await tester.pumpAndSettle();
+    // Une famille se coupe : envoyée au site, éteinte.
+    await _voir(tester, 'Messages');
+    await tester.tap(find.text('Messages'));
+    await tester.pumpAndSettle();
+    expect(depot.envoyes, [
+      {'messages': false}
+    ]);
+    expect(_etat(tester, 'Messages'), isFalse);
+
+    await _voir(tester, 'Par e-mail aussi');
+    await tester.tap(find.text('Par e-mail aussi'));
+    await tester.pumpAndSettle();
+    expect(depot.envoyes.last, {'email': true});
+    expect(_etat(tester, 'Par e-mail aussi'), isTrue);
+    expect(depot.reglages['email'], isTrue);
+  });
+
+  testWidgets("échec de l'enregistrement : l'interrupteur revient et le dit",
+      (tester) async {
+    cadreTelephone(tester);
+    final depot = _DepotReglages(
+        erreurReglage: KojiWebApiException(500, 'Serveur indisponible.'));
+    await tester.pumpWidget(_ecran(depot: depot));
+    await tester.pumpAndSettle();
+    await _voir(tester, 'Devis et propositions');
+    await tester.tap(find.text('Devis et propositions'));
+    await tester.pumpAndSettle();
+    expect(depot.envoyes, [
+      {'devis': false}
+    ]);
+    expect(_etat(tester, 'Devis et propositions'), isTrue);
+    await _voir(tester, 'Serveur indisponible.');
+    expect(find.text('Serveur indisponible.'), findsOneWidget);
+  });
+
+  testWidgets("sans session du site : interrupteurs inactifs, rien n'est appelé",
+      (tester) async {
+    cadreTelephone(tester);
+    final depot = _DepotReglages();
+    await tester.pumpWidget(_ecran(depot: depot, connecte: false));
+    await tester.pumpAndSettle();
+    const message =
+        'Connectez-vous à votre espace Koji pour régler les notifications.';
+    await _voir(tester, message);
+    expect(find.text(message), findsOneWidget);
+    await _voir(tester, 'Messages');
+    await tester.tap(find.text('Messages'));
+    await tester.pumpAndSettle();
+    expect(depot.envoyes, isEmpty);
   });
 
   testWidgets('thème : la ligne touchée devient le thème de l\'app',
@@ -89,6 +217,7 @@ void main() {
     cadreTelephone(tester);
     await tester.pumpWidget(_ecran());
     await tester.pumpAndSettle();
+    await _voir(tester, 'Sombre');
     await tester.tap(find.text('Sombre'));
     await tester.pumpAndSettle();
     final conteneur = ProviderScope.containerOf(
@@ -103,6 +232,7 @@ void main() {
     await tester.pumpWidget(_ecran(demandes: demandes));
     await tester.pumpAndSettle();
 
+    await _voir(tester, 'Supprimer mon compte');
     await tester.tap(find.text('Supprimer mon compte'));
     await tester.pumpAndSettle();
 
@@ -139,11 +269,12 @@ void main() {
     cadreTelephone(tester);
     await tester.pumpWidget(_ecran());
     await tester.pumpAndSettle();
+    await _voir(tester, 'Supprimer mon compte');
     await tester.tap(find.text('Supprimer mon compte'));
     await tester.pumpAndSettle();
     await tester.tap(find.text('Garder mon compte'));
     await tester.pumpAndSettle();
-    expect(find.text('Affichage'), findsOneWidget);
+    expect(find.text('Notifications'), findsOneWidget);
   });
 
   testWidgets('image de référence : Paramètres, cadre téléphone',

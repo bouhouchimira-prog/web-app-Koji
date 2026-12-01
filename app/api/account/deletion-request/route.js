@@ -4,6 +4,7 @@ import { fixText } from "../../../../lib/text";
 import { sendDeletionRequestEmail } from "../../../../lib/mailer";
 import { resolveAnySession, resolveIdentity } from "../../../../lib/account-identity";
 import { revoquerApple } from "../../../../lib/apple-revocation";
+import { idsDuDemandeur } from "../../../../lib/rgpd-particulier";
 
 // Droit a l'effacement (RGPD art. 17, 30 septembre) — demande traitee
 // MANUELLEMENT plutot qu'une suppression automatique et instantanee :
@@ -18,6 +19,9 @@ import { revoquerApple } from "../../../../lib/apple-revocation";
 // l'equipe par email (meme mecanisme que "Signaler un probleme technique",
 // app/api/support/report/route.js) — le RGPD impose de repondre sous 1 mois,
 // pas une suppression en un clic.
+// Depuis le 1er déc. 2026, la demande d'un particulier se traite dans le
+// back-office (page « Suppressions ») : aperçu de ce qui part et de ce qui
+// reste, puis suppression confirmée (lib/rgpd-particulier.js).
 export async function POST(request) {
   const body = await request.json().catch(() => ({}));
 
@@ -36,6 +40,10 @@ export async function POST(request) {
     requesterEmail: identity.email,
     requesterCompany: identity.company,
     accountType: fixText(body.accountType || session.kind),
+    // Compte particulier du site et compte de l'app visés, tirés de la
+    // session vérifiée (jamais du corps de la requête) : la page
+    // « Suppressions » du back-office retrouve ainsi toutes ses données.
+    ...idsDuDemandeur(session, db.users || []),
     reason,
     status: "nouveau",
     createdAt: now

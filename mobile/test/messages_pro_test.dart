@@ -59,11 +59,27 @@ String _n(String s) => s.replaceAll(RegExp('[  ]'), ' ');
 Finder _contient(String s) => find.byWidgetPredicate((w) => (w is Text && _n(w.data ?? w.textSpan?.toPlainText() ?? '').contains(s)) || (w is RichText && _n(w.text.toPlainText()).contains(s)));
 
 final _envoisEquipe = <String>[];
+// Serveur des blocages simulé (lib/blocages.js) : demandes dont le client
+// est bloqué, et les appels reçus.
+final _clientsBloques = <String>{};
+final _appelsBlocages = <String>[];
 final _apiTest = KojiProApi(
   tokenProvider: () async => 'test',
   httpClient: MockClient((r) async {
+    http.Response json(Object corps, [int code = 200]) => http.Response(jsonEncode(corps), code, headers: {'content-type': 'application/json'});
+    if (r.url.path == '/api/marketplace/blocages') {
+      final offerId = r.method == 'POST' ? (jsonDecode(r.body) as Map)['offerId'] : r.url.queryParameters['offerId'];
+      if (r.method != 'GET') _appelsBlocages.add('${r.method} $offerId');
+      if (r.method == 'POST') _clientsBloques.add('$offerId');
+      if (r.method == 'DELETE') _clientsBloques.remove(offerId);
+      return json({'cles': [for (final o in _clientsBloques) 'radar:$o']});
+    }
+    if (r.url.path.endsWith('/masquer')) {
+      _appelsBlocages.add('${r.method} masquer ${r.url.pathSegments[r.url.pathSegments.length - 2]}');
+      return json({'masque': r.method == 'POST'});
+    }
     _envoisEquipe.add(r.body);
-    return http.Response(jsonEncode({'report': {'id': 'r1'}}), 201, headers: {'content-type': 'application/json'});
+    return json({'report': {'id': 'r1'}}, 201);
   }),
 );
 
@@ -80,6 +96,8 @@ void main() {
     KojiAppConfig.use(KojiAppKind.entreprise);
     SharedPreferences.setMockInitialValues({});
     _envoisEquipe.clear();
+    _clientsBloques.clear();
+    _appelsBlocages.clear();
   });
 
   testWidgets('fil : Signaler et Bloquer (règle App Store 1.2), puis Débloquer', (tester) async {
@@ -100,6 +118,49 @@ void main() {
     await tester.pumpAndSettle();
     expect(_contient('Le gardien est là'), findsWidgets);
     expect(find.text('Envoyer'), findsOneWidget);
+  });
+
+  testWidgets('fil Radar : le blocage part au serveur (tout le client), puis Débloquer', (tester) async {
+    await _pump(tester, const FilScreen(cle: 'radar:o1'), _FakeRepo());
+    await tester.tap(find.byTooltip('Signaler ou bloquer'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Bloquer ce contact'));
+    await tester.pumpAndSettle();
+    expect(_contient('pour toutes ses demandes du Radar'), findsWidgets);
+    await tester.tap(find.widgetWithText(TextButton, 'Bloquer'));
+    await tester.pumpAndSettle();
+    expect(_appelsBlocages, ['POST o1']);
+    expect(_contient('Contact bloqué'), findsWidgets);
+    expect(find.text('Envoyer'), findsNothing);
+
+    await tester.tap(find.text('Débloquer'));
+    await tester.pumpAndSettle();
+    expect(_appelsBlocages, ['POST o1', 'DELETE o1']);
+    expect(find.text('Envoyer'), findsOneWidget);
+  });
+
+  testWidgets('liste : client bloqué depuis un autre appareil, le serveur fait foi', (tester) async {
+    _clientsBloques.add('o1');
+    await _pump(tester, const MessagesProScreen(), _FakeRepo());
+    expect(_contient('Conversation bloquée'), findsWidgets);
+    expect(_contient('Je suis disponible mardi'), findsNothing);
+    // Un fil de devis n'est pas concerné.
+    expect(_contient('Le gardien peut réceptionner'), findsWidgets);
+    expect(_appelsBlocages, isEmpty);
+  });
+
+  testWidgets('blocages et annonces gardés sur le téléphone : envoyés une fois au serveur', (tester) async {
+    SharedPreferences.setMockInitialValues({
+      'moderation_blocked_threads': ['radar:o1', 'devis:q1'],
+      'moderation_hidden_offers': ['o9'],
+    });
+    await _pump(tester, const MessagesProScreen(), _FakeRepo());
+    expect(_appelsBlocages, ['POST o1', 'POST masquer o9']);
+    expect(_envoisEquipe, isEmpty);
+    final prefs = await SharedPreferences.getInstance();
+    expect(prefs.getBool('moderation_blocages_migres'), isTrue);
+    expect(prefs.getStringList('moderation_blocages_a_envoyer'), isEmpty);
+    expect(prefs.getStringList('moderation_blocked_threads'), unorderedEquals(['radar:o1', 'devis:q1']));
   });
 
   testWidgets('liste : une conversation bloquée ne montre plus le dernier message', (tester) async {

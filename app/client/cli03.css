@@ -156,3 +156,11 @@ button.kc3-lien{padding:0;background:none;border:0}
   .kc3-duo.cp{grid-template-columns:110px 1fr}
   .kc3-code i{height:52px}
 }
+
+/* Paramètres › Notifications (CLI-06) : interrupteur d'une ligne. */
+.kc3-sw{flex:none;width:40px;height:24px;border-radius:12px;background:#E6E2DA;position:relative;transition:background .15s}
+.kc3-sw::after{content:"";position:absolute;top:3px;left:3px;width:18px;height:18px;border-radius:50%;background:#FFFFFF;transition:left .15s}
+.kc3-sw.on{background:#101529}
+.kc3-sw.on::after{left:19px}
+.kc .kc3-row[role="switch"]{cursor:pointer;font:inherit}
+.kc .kc3-row[role="switch"]:disabled{cursor:default;opacity:.6}

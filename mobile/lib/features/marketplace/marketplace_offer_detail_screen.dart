@@ -123,6 +123,18 @@ class _OfferDetailBodyState extends ConsumerState<_OfferDetailBody> {
   String? _error;
 
   @override
+  void initState() {
+    super.initState();
+    // Blocages tenus par le serveur (lib/blocages.js) : ceux des autres
+    // appareils arrivent, puis les messages sont relus.
+    WidgetsBinding.instance.addPostFrameCallback((_) async {
+      if (!mounted) return;
+      await ref.read(moderationProvider.notifier).synchroniser();
+      if (mounted) ref.invalidate(marketplaceOfferMessagesProvider(offerId));
+    });
+  }
+
+  @override
   void dispose() {
     _draftController.dispose();
     super.dispose();
@@ -676,31 +688,39 @@ class _ActiveConversation extends ConsumerWidget {
                     child: const Text('Signaler'),
                   ),
                   TextButton(
-                    onPressed: () => bloque
-                        ? ref
-                            .read(moderationProvider.notifier)
-                            .setThreadBlocked(cle, false)
-                        : confirmBlock(
-                            context,
-                            ref,
-                            target: cible,
-                            depuisKoji: true,
-                            title: 'Bloquer $name ?',
-                            explanation:
-                                'Ses messages seront masqués et vous ne pourrez '
-                                "plus lui écrire. L'équipe Koji est prévenue. "
-                                'Vous pourrez la débloquer ici.',
-                            apply: () => ref
-                                .read(moderationProvider.notifier)
-                                .setThreadBlocked(cle, true),
-                          ),
+                    onPressed: () async {
+                      final moderation = ref.read(moderationProvider.notifier);
+                      if (bloque) {
+                        await moderation.setThreadBlocked(cle, false);
+                      } else if (!await confirmBlock(
+                        context,
+                        ref,
+                        target: cible,
+                        depuisKoji: true,
+                        title: 'Bloquer $name ?',
+                        explanation:
+                            'Ses messages seront masqués et elle ne pourra '
+                            'plus vous écrire, pour toutes vos demandes. '
+                            "L'équipe Koji est prévenue. "
+                            'Vous pourrez la débloquer ici.',
+                        apply: () => moderation.setThreadBlocked(cle, true),
+                      )) {
+                        return;
+                      }
+                      // Le serveur garde le blocage et masque les messages.
+                      await moderation.synchroniser();
+                      if (context.mounted) {
+                        ref.invalidate(marketplaceOfferMessagesProvider(offerId));
+                      }
+                    },
                     child: Text(bloque ? 'Débloquer' : 'Bloquer'),
                   ),
                 ],
               ),
               if (bloque)
                 Text(
-                  'Vous avez bloqué cette entreprise : ses messages sont masqués.',
+                  'Vous avez bloqué cette entreprise : ses messages sont masqués '
+                  'et elle ne peut plus vous écrire.',
                   style: TextStyle(fontSize: 12, color: p.muted),
                 ),
             ],

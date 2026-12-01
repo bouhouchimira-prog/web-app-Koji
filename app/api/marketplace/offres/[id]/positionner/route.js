@@ -6,6 +6,7 @@ import { maxPositionsForPlan } from "../../../../../../lib/plan";
 import { contexteRadar, decorerOffre } from "../../../../../../lib/radar-server";
 import { prixRecommandesPour } from "../../../../../../lib/prix-recommande-server";
 import { fixText } from "../../../../../../lib/text";
+import { entreprisesBloqueesPar, refusEcriture } from "../../../../../../lib/blocages";
 
 // Positionnement d'une entreprise sur un chantier (cahier des charges 3.3 et
 // 4.3) : premier arrive premier servi, pas de plafond sur le nombre
@@ -56,8 +57,10 @@ export async function GET(request, context) {
   const offre = (db.chantierOffres || []).find((entry) => entry.id === id);
   if (!offre || offre.userId !== portalUserId) return badRequest("Offre introuvable.", 404);
 
+  // Entreprises bloquées par le particulier : retirées de sa liste.
+  const bloquees = entreprisesBloqueesPar(db, portalUserId);
   const list = (db.chantierPositionnements || [])
-    .filter((p) => p.offerId === id && p.status === "Active")
+    .filter((p) => p.offerId === id && p.status === "Active" && !bloquees.has(p.entrepriseUserId))
     .map(publicPositionnement);
   return ok({ positionnements: list });
 }
@@ -71,6 +74,10 @@ export async function POST(request, context) {
   const db = await readDb();
   const offre = (db.chantierOffres || []).find((entry) => entry.id === id);
   if (!offre) return badRequest("Offre introuvable.", 404);
+  // Bloquer (lib/blocages.js) : pas de positionnement entre un client et une
+  // entreprise bloqués, dans un sens ou dans l'autre ; refus neutre.
+  const refus = refusEcriture(db, { auteur: "entreprise", particulierUserId: offre.userId, entrepriseUserId: entreprise.userId });
+  if (refus) return badRequest(refus, 403);
 
   const existing = (db.chantierPositionnements || []).find(
     (p) => p.offerId === id && p.entrepriseUserId === entreprise.userId

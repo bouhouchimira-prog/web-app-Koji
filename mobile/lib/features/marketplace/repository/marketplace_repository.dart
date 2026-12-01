@@ -124,6 +124,53 @@ class MarketplaceRepository {
     });
   }
 
+  /// « Signaler un problème » après la réception, pendant la garantie de
+  /// parfait achèvement : l'entreprise le reçoit comme une réserve proposée
+  /// par le client (POST /api/client/reserves, formulaire comme le site,
+  /// photo JPEG, PNG ou WebP facultative). Renvoie `{ reserve: { numero,
+  /// titre, creeLe } }` ; les refus du site (avant réception, garantie
+  /// terminée, photo) arrivent en [KojiWebApiException].
+  Future<Map<String, dynamic>> signalerReserveClient({
+    required String quoteId,
+    required String texte,
+    String lieu = '',
+    Uint8List? photo,
+    String typePhoto = 'image/jpeg',
+  }) async {
+    final extension = switch (typePhoto) {
+      'image/png' => 'png',
+      'image/webp' => 'webp',
+      _ => 'jpg',
+    };
+    return await _api.postMultipart(
+      '/api/client/reserves',
+      champs: {'quoteId': quoteId, 'texte': texte, 'lieu': lieu},
+      fichier: photo,
+      typeFichier: photo == null ? '' : typePhoto,
+      nomFichier: 'photo.$extension',
+    ) as Map<String, dynamic>;
+  }
+
+  /// « Donner votre avis » une fois le PV signé ou la facture de solde
+  /// émise (POST /api/client/avis) : note globale de 1 à 5, critères notés,
+  /// texte, accord pour publier les photos avant / après. Un avis par
+  /// chantier ; renvoie `{ avis }`.
+  Future<Map<String, dynamic>> donnerAvisClient({
+    required String quoteId,
+    required int note,
+    Map<String, int> criteres = const {},
+    String texte = '',
+    bool accordPhotos = false,
+  }) async {
+    return await _api.postJson('/api/client/avis', {
+      'quoteId': quoteId,
+      'note': note,
+      'criteres': criteres,
+      'texte': texte,
+      'accordPhotos': accordPhotos,
+    }) as Map<String, dynamic>;
+  }
+
   /// Entreprises that positioned themselves on this offer (read-only here —
   /// accepting/declining a position is a later step of the plan).
   Future<List<Map<String, dynamic>>> getPositions(String offerId) async {
@@ -366,6 +413,31 @@ class MarketplaceRepository {
   Future<void> deleteNotification(String id) {
     return _api.patchJson('/api/notifications', {'id': id, 'action': 'delete'});
   }
+
+  /// Paramètres › Notifications (maquette CLI-06) : les quatre familles sur
+  /// le téléphone (devis, chantier, messages, paiements), « Par e-mail
+  /// aussi » (email) et « Masquer le contenu sur l'écran verrouillé »
+  /// (masquerContenu). Gabarit : /api/client/notifications/preferences.
+  Future<Map<String, bool>> getNotificationPreferences() async {
+    final data = await _api.get('/api/client/notifications/preferences')
+        as Map<String, dynamic>;
+    return _preferences(data['preferences']);
+  }
+
+  /// Enregistre un ou plusieurs réglages ; renvoie tous les réglages.
+  Future<Map<String, bool>> updateNotificationPreferences(
+      Map<String, bool> changements) async {
+    final data = await _api.patchJson(
+            '/api/client/notifications/preferences', changements)
+        as Map<String, dynamic>;
+    return _preferences(data['preferences']);
+  }
+
+  static Map<String, bool> _preferences(dynamic brut) => {
+        if (brut is Map)
+          for (final e in brut.entries)
+            if (e.value is bool) '${e.key}': e.value as bool,
+      };
 
   // --- Profil, paramètres (gabarit web : app/client/profil/page.jsx,
   // components/SettingsPanel.jsx, lus en entier) --------------------------

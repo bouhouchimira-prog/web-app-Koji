@@ -22,6 +22,11 @@ import "../cli-complements.css";
 // en français ; l'original et sa langue sont gardés (champ `traduction`) :
 // « traduit du portugais · voir l'original ». Le nom de la personne qui
 // écrit n'apparaît que s'il est enregistré avec le message.
+//
+// Bloquer (App Store, règle 1.2, comme l'app Koji) : « Bloquer cette
+// entreprise » passe par /api/client/blocages (lib/blocages.js) et vaut
+// pour toutes vos demandes ; ses messages sont masqués, elle ne peut plus
+// vous écrire ; l'équipe Koji est prévenue. « Débloquer » dans le fil.
 
 function compteLocal() {
   if (typeof window === "undefined") return null;
@@ -91,9 +96,9 @@ function Messages() {
   const [adresseForcee, setAdresseForcee] = useState(false);
   const chatOrdi = useRef(null);
 
-  const charger = useCallback(() => {
+  const charger = useCallback((silencieux = false) => {
     if (!compteLocal()?.id) { setEtat("deconnecte"); return; }
-    setEtat("chargement");
+    if (silencieux !== true) setEtat("chargement");
     fetch("/api/client/messages", { credentials: "same-origin" })
       .then(async (r) => {
         const data = await r.json().catch(() => ({}));
@@ -190,6 +195,63 @@ function Messages() {
     const fait = await poster({ kind: "rdv_response", respondsToId, rdvStatus, ...(avecAdresse ? { adresseExacte: exacte } : {}) });
     if (fait && avecAdresse) { setAdresseForcee(false); setAdresseExacte(""); }
   }
+  async function bloquer() {
+    if (!active) return;
+    const nom = nomDe(active);
+    if (!window.confirm(`Bloquer ${nom} ?\n\nSes messages seront masqués et elle ne pourra plus vous écrire, pour toutes vos demandes. L'équipe Koji est prévenue. Vous pourrez la débloquer depuis ce fil.`)) return;
+    setEnvoi(true);
+    setErreur("");
+    try {
+      const r = await fetch("/api/client/blocages", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        credentials: "same-origin",
+        body: JSON.stringify({ entrepriseUserId: active.entrepriseUserId, offerId: active.offerId })
+      });
+      const data = await r.json().catch(() => ({}));
+      if (!r.ok) throw new Error(data.error || "Le blocage n'a pas pu être enregistré.");
+      // L'équipe Koji est prévenue, comme depuis l'app (sans attendre).
+      const id = `radar:${active.offerId}:${active.entrepriseUserId}`;
+      fetch("/api/support/report", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        credentials: "same-origin",
+        body: JSON.stringify({
+          message: `[Blocage] Conversation avec ${nom}\nType : conversation · id : ${id}`,
+          accountType: "particulier",
+          page: `site/conversation/${id}`,
+          nature: "blocage",
+          cible: { type: "conversation", id }
+        })
+      }).catch(() => {});
+      charger(true);
+    } catch (e) {
+      setErreur(e.message);
+    } finally {
+      setEnvoi(false);
+    }
+  }
+  async function debloquer() {
+    if (!active) return;
+    setEnvoi(true);
+    setErreur("");
+    try {
+      const r = await fetch("/api/client/blocages", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        credentials: "same-origin",
+        body: JSON.stringify({ action: "debloquer", entrepriseUserId: active.entrepriseUserId })
+      });
+      const data = await r.json().catch(() => ({}));
+      if (!r.ok) throw new Error(data.error || "Le déblocage n'a pas pu être enregistré.");
+      charger(true);
+    } catch (e) {
+      setErreur(e.message);
+    } finally {
+      setEnvoi(false);
+    }
+  }
+
   async function proposerRdv(event) {
     event.preventDefault();
     if (!rdvDate) return;
@@ -214,7 +276,7 @@ function Messages() {
 
   const liste = conversations.map((c) => {
     const m = dernier(c);
-    const apercu = m ? `${m.senderType === "particulier" ? "Vous : " : ""}${String(m.message || "").replace(/\s+/g, " ")}` : "";
+    const apercu = c.bloque ? "Entreprise bloquée" : m ? `${m.senderType === "particulier" ? "Vous : " : ""}${String(m.message || "").replace(/\s+/g, " ")}` : "";
     return (
       <Link key={cle(c)} href={`/client/messages?fil=${encodeURIComponent(cle(c))}`} scroll={false} className={`kc3-mt${cle(c) === cleActive ? " on" : ""}`} aria-current={cle(c) === cleActive ? "true" : undefined}>
         <b>{nomDe(c)}</b>
@@ -225,7 +287,23 @@ function Messages() {
     );
   });
 
-  const outils = active ? (
+  const bloque = Boolean(active?.bloque);
+  const blocage = active ? (
+    bloque ? (
+      <p className="kc3-n">
+        Vous avez bloqué {nomDe(active)} : ses messages sont masqués et elle ne peut plus vous écrire.{" "}
+        <button type="button" className="kc3-lien" onClick={debloquer} disabled={envoi}>Débloquer cette entreprise</button>
+      </p>
+    ) : (
+      <div className="kc3-outils">
+        <button type="button" className="kc3-lien" onClick={bloquer} disabled={envoi}>Bloquer cette entreprise</button>
+      </div>
+    )
+  ) : null;
+
+  const outils = active && bloque ? (
+    erreur ? <p className="kc3-err" role="alert">{erreur}</p> : null
+  ) : active ? (
     <>
       {rdvOuvert ? (
         <form className="kc3-rdvf" onSubmit={proposerRdv}>
@@ -283,8 +361,9 @@ function Messages() {
                 <section className="kc3-mc" aria-label={`Conversation avec ${nomDe(active)}`}>
                   <div className="kc3-mh"><b>{nomDe(active)}</b><small>{active.offre?.titre || ""}</small></div>
                   <div className="kc3-chat" ref={chatOrdi}>{fils}</div>
-                  {saisie(false)}
+                  {bloque ? null : saisie(false)}
                   {outils}
+                  {blocage}
                   <p className="kc3-n">Vos messages sont traduits pour les compagnons qui le souhaitent ; en cas de doute, le texte original fait foi.</p>
                 </section>
               ) : null}
@@ -297,7 +376,8 @@ function Messages() {
           <div className="kc-t kc-body">
             <div className="kc3-chat tel">{fils}</div>
             {outils}
-            {saisie(true)}
+            {blocage}
+            {bloque ? null : saisie(true)}
           </div>
         ) : (
           <div className="kc-t kc-body">

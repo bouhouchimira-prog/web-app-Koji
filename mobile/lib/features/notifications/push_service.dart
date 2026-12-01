@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 
@@ -32,8 +33,26 @@ class PushNotificationService {
 
   String? _token;
   bool _started = false;
+  final _ouvertes = StreamController<Map<String, dynamic>>.broadcast();
+  Map<String, dynamic>? _auDemarrage;
 
   String? get token => _token;
+
+  /// Données (`{type, lien}`) d'une notification touchée pendant que l'app
+  /// tournait (en arrière-plan ou ouverte) : l'app ouvre l'écran voulu.
+  Stream<Map<String, dynamic>> get notificationsOuvertes => _ouvertes.stream;
+
+  /// Données de la notification qui a lancé l'app, une seule fois (lues
+  /// par l'écran de démarrage).
+  Map<String, dynamic>? prendreNotificationDeDemarrage() {
+    final d = _auDemarrage;
+    _auDemarrage = null;
+    return d;
+  }
+
+  void _ouvrir(Map<String, dynamic> data) {
+    if (data.isNotEmpty) _ouvertes.add(data);
+  }
 
   /// Initialize FCM, request permission, listen to foreground messages and
   /// register the device token with the backend once the user is signed in.
@@ -43,6 +62,23 @@ class PushNotificationService {
     try {
       await Firebase.initializeApp(options: KojiFirebaseOptions.currentPlatform);
       FirebaseMessaging.onBackgroundMessage(firebaseMessagingBackgroundHandler);
+
+      // Notification touchée : app lancée par elle, ou ramenée au premier
+      // plan. Lu avant la demande d'autorisation (l'écran de démarrage le
+      // consulte).
+      final initiale = await FirebaseMessaging.instance.getInitialMessage();
+      if (initiale != null && initiale.data.isNotEmpty) {
+        _auDemarrage = Map<String, dynamic>.from(initiale.data);
+      }
+      FirebaseMessaging.onMessageOpenedApp
+          .listen((message) => _ouvrir(Map<String, dynamic>.from(message.data)));
+      // Notification locale affichée app ouverte (ci-dessous), touchée.
+      NotificationService.instance.surToucheNotificationPush = (payload) {
+        try {
+          final data = jsonDecode(payload);
+          if (data is Map) _ouvrir(Map<String, dynamic>.from(data));
+        } catch (_) {}
+      };
 
       final settings = await FirebaseMessaging.instance.requestPermission(
         alert: true,
@@ -71,6 +107,7 @@ class PushNotificationService {
           NotificationService.instance.notifyPush(
             title: notification.title ?? 'Koji',
             body: notification.body ?? '',
+            payload: message.data.isEmpty ? null : jsonEncode(message.data),
           );
         }
       });

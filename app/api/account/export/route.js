@@ -3,6 +3,7 @@ import { readDb, scopedItems } from "../../../../lib/db";
 import { getVerifiedPortalUserId } from "../../../../lib/portal-session";
 import { getVerifiedWorkerId } from "../../../../lib/worker-session";
 import { resolveEntreprise } from "../../../../lib/entreprise-auth";
+import { exportCompletParticulier } from "../../../../lib/rgpd-particulier-serveur";
 
 // Droit a la portabilite des donnees (RGPD art. 20, 30 septembre) — export
 // autoservice, contrairement a la suppression de compte (voir
@@ -16,8 +17,12 @@ import { resolveEntreprise } from "../../../../lib/entreprise-auth";
 // - entreprise : profil, devis, chantiers, calendrier, equipe, contacts,
 //   taches, depenses, interventions, fournisseurs, fournitures, alertes,
 //   notifications, signalements techniques envoyes.
-// - particulier : profil, offres Radar des Chantiers publiees, messages et
-//   paiements lies, notifications.
+// - particulier (1er déc. 2026, lib/rgpd-particulier.js) : profil, demandes
+//   du Radar, messages, paiements, notifications, devis qui lui sont
+//   adressés (lecture seule, même règle que /api/client/quotes), expertises
+//   Koji, avis, réserves, urgences, conversations et brouillons du Radar,
+//   blocages, et les photos en liens signés (7 jours), jamais le fichier.
+//   L'identité vient seulement de la session particulier vérifiée.
 // - ouvrier : fiche, pointages, notifications.
 const SECRET_FIELDS = [
   "passwordHash", "passwordSalt", "password", "temporaryPassword",
@@ -64,19 +69,6 @@ async function exportEntreprise(request, db) {
   };
 }
 
-function exportParticulier(portalUserId, db) {
-  const profil = (db.users || []).find((u) => u.id === portalUserId);
-  const offres = (db.chantierOffres || []).filter((o) => o.userId === portalUserId);
-  const offreIds = new Set(offres.map((o) => o.id));
-  return {
-    accountType: "particulier",
-    profil: stripSecrets(profil),
-    offresRadarDesChantiers: offres,
-    messages: (db.chantierOffreMessages || []).filter((m) => offreIds.has(m.offerId)),
-    paiements: (db.chantierPaiements || []).filter((p) => offreIds.has(p.offerId)),
-    notifications: scopedItems(db.notifications, portalUserId)
-  };
-}
 
 function exportOuvrier(workerId, db) {
   const fiche = (db.workers || []).find((w) => w.id === workerId);
@@ -95,7 +87,7 @@ export async function GET(request) {
   if (entreprise) return ok({ export: entreprise, generatedAt: new Date().toISOString() });
 
   const portalUserId = getVerifiedPortalUserId(request);
-  if (portalUserId) return ok({ export: exportParticulier(portalUserId, db), generatedAt: new Date().toISOString() });
+  if (portalUserId) return ok({ export: await exportCompletParticulier(db, portalUserId), generatedAt: new Date().toISOString() });
 
   const workerId = getVerifiedWorkerId(request);
   if (workerId) return ok({ export: exportOuvrier(workerId, db), generatedAt: new Date().toISOString() });

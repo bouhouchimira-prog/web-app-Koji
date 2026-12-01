@@ -5,19 +5,81 @@ import { Suspense, useEffect, useState } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
 import { ClientTopbar, CHARTE_CLIENT } from "../../../components/ClientTopbar";
 import { ClientDonnees, ClientSuppression } from "../../../components/ClientDonnees";
-import { OU_LES_RETROUVER } from "../../../lib/notifications-client";
+import { FAMILLES_NOTIFICATIONS, PREFERENCES_DEFAUT } from "../../../lib/notifications-particulier-envoi";
 import "../cli03.css";
 
 // Koji Client · Paramètres (maquette CLI-06) : notifications, langue, mes
-// données (télécharger, supprimer mon compte), pages légales. La maquette
-// prévoit quatre familles de notifications et « par e-mail aussi » : Koji
-// n'envoie aujourd'hui au particulier ni e-mail ni notification sur le
-// téléphone, les interrupteurs ne régleraient rien ; ils ne sont pas
-// affichés. Sur ordinateur, les mêmes réglages sont aussi dans Profil.
+// données (télécharger, supprimer mon compte), pages légales. Notifications :
+// les quatre familles envoyées sur le téléphone, « Par e-mail aussi » et
+// « Masquer le contenu sur l'écran verrouillé », lus et enregistrés par
+// /api/client/notifications/preferences (règles :
+// lib/notifications-particulier-envoi.js). Sur ordinateur, les autres
+// réglages sont aussi dans Profil.
 
 function compteLocal() {
   if (typeof window === "undefined") return null;
   try { return JSON.parse(localStorage.getItem("koji-user") || "null"); } catch { return null; }
+}
+
+function Bascule({ titre, detail, actif, onChange, desactive }) {
+  return (
+    <button type="button" role="switch" aria-checked={actif} className="kc3-row" disabled={desactive} onClick={() => onChange(!actif)}>
+      <div><strong>{titre}</strong>{detail ? <small>{detail}</small> : null}</div>
+      <span className={`kc3-sw${actif ? " on" : ""}`} aria-hidden="true" />
+    </button>
+  );
+}
+
+// Les réglages s'enregistrent dès qu'un interrupteur change ; en cas
+// d'échec, l'interrupteur revient où il était et le dit. Lus une fois pour
+// la page (la liste est affichée en deux mises en page).
+function useReglagesNotifications(actifCompte) {
+  const [prefs, setPrefs] = useState(null);
+  const [erreur, setErreur] = useState("");
+
+  useEffect(() => {
+    if (!actifCompte) return undefined;
+    let actif = true;
+    fetch("/api/client/notifications/preferences", { credentials: "same-origin" })
+      .then((r) => (r.ok ? r.json() : Promise.reject(r)))
+      .then((d) => { if (actif) setPrefs({ ...PREFERENCES_DEFAUT, ...(d.preferences || {}) }); })
+      .catch(() => { if (actif) setErreur("Impossible de lire vos réglages de notifications."); });
+    return () => { actif = false; };
+  }, [actifCompte]);
+
+  async function changer(cle, valeur) {
+    const avant = prefs;
+    setPrefs({ ...prefs, [cle]: valeur });
+    setErreur("");
+    try {
+      const r = await fetch("/api/client/notifications/preferences", { method: "PATCH", headers: { "Content-Type": "application/json" }, credentials: "same-origin", body: JSON.stringify({ [cle]: valeur }) });
+      const d = await r.json().catch(() => ({}));
+      if (!r.ok) throw new Error(d.error || "");
+      setPrefs({ ...PREFERENCES_DEFAUT, ...(d.preferences || {}) });
+    } catch (err) {
+      setPrefs(avant);
+      setErreur(err?.message || "Réglage non enregistré. Réessayez.");
+    }
+  }
+
+  return { prefs, erreur, changer };
+}
+
+function Notifications({ email, reglages: { prefs, erreur, changer } }) {
+  const p = prefs || PREFERENCES_DEFAUT;
+  return (
+    <>
+      <div className="kc3-row fixe"><div><strong>Dans Koji</strong><small>toujours : ici et sur la cloche, en haut de l&apos;écran</small></div></div>
+      <p className="kc3-sec">Sur le téléphone (app Koji)</p>
+      {FAMILLES_NOTIFICATIONS.map((f) => (
+        <Bascule key={f.cle} titre={f.titre} detail={f.detail} actif={p[f.cle]} desactive={!prefs} onChange={(v) => changer(f.cle, v)} />
+      ))}
+      <Bascule titre="Par e-mail aussi" detail={email ? `les familles activées, aussi à ${email}` : "les familles activées, aussi par e-mail"} actif={p.email} desactive={!prefs} onChange={(v) => changer("email", v)} />
+      <Bascule titre="Masquer le contenu sur l'écran verrouillé" detail="le téléphone affiche seulement « Vous avez une nouvelle notification. »" actif={p.masquerContenu} desactive={!prefs} onChange={(v) => changer("masquerContenu", v)} />
+      {erreur ? <p className="kc3-err" role="alert">{erreur}</p> : null}
+      <p className="kc-s">Sur le téléphone, l&apos;app Koji doit aussi avoir l&apos;autorisation d&apos;envoyer des notifications. Une urgence arrive toujours sur le téléphone. Jamais de publicité.</p>
+    </>
+  );
 }
 
 function Parametres() {
@@ -25,12 +87,15 @@ function Parametres() {
   const params = useSearchParams();
   const suppression = params.get("rubrique") === "suppression";
   const [nom, setNom] = useState("");
+  const [email, setEmail] = useState("");
   const [connecte, setConnecte] = useState(true);
+  const reglages = useReglagesNotifications(connecte);
 
   useEffect(() => {
     const c = compteLocal();
     if (!c?.id) { setConnecte(false); return; }
     setNom([c.personal?.firstName, c.personal?.lastName].filter(Boolean).join(" ") || c.name || "");
+    setEmail(String(c.email || ""));
   }, []);
 
   function deconnexion() {
@@ -60,7 +125,7 @@ function Parametres() {
   ) : (
     <>
       <p className="kc3-sec">Notifications</p>
-      <div className="kc3-row fixe"><div><strong>Dans Koji</strong><small>{OU_LES_RETROUVER}</small></div></div>
+      <Notifications email={email} reglages={reglages} />
       <p className="kc3-sec">Langue</p>
       <div className="kc3-row fixe"><div><strong>Français</strong><small>les messages des compagnons vous arrivent en français</small></div></div>
       <p className="kc3-sec">Mes données</p>

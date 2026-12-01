@@ -74,6 +74,18 @@ class _ClientMessagesInboxScreenState
   void initState() {
     super.initState();
     _ouvert = widget.fil;
+    // Les blocages sont tenus par le serveur (lib/blocages.js) : ceux posés
+    // sur un autre appareil arrivent ici, ceux gardés sur ce téléphone
+    // partent une fois au serveur.
+    WidgetsBinding.instance.addPostFrameCallback((_) => _synchroniser());
+  }
+
+  /// Après un blocage ou à l'ouverture : l'état du serveur, puis les fils
+  /// relus (le serveur masque les messages d'une entreprise bloquée).
+  Future<void> _synchroniser() async {
+    if (!mounted) return;
+    await ref.read(moderationProvider.notifier).synchroniser();
+    if (mounted) ref.invalidate(clientMessagesInboxProvider);
   }
 
   @override
@@ -344,19 +356,22 @@ class _ClientMessagesInboxScreenState
       case 'signaler':
         await showReportDialog(context, ref, _cible(fil), depuisKoji: true);
       case 'bloquer':
-        await confirmBlock(
+        final bloquee = await confirmBlock(
           context,
           ref,
           target: _cible(fil),
           depuisKoji: true,
           title: 'Bloquer ${_nom(fil)} ?',
-          explanation: 'Ses messages seront masqués et vous ne pourrez plus '
-              "lui écrire. L'équipe Koji est prévenue. Vous pourrez la "
-              'débloquer depuis cet écran.',
+          explanation: 'Ses messages seront masqués et elle ne pourra plus '
+              'vous écrire, pour toutes vos demandes. '
+              "L'équipe Koji est prévenue. Vous pourrez la débloquer depuis "
+              'cet écran.',
           apply: () => moderation.setThreadBlocked(cle, true),
         );
+        if (bloquee) await _synchroniser();
       case 'debloquer':
         await moderation.setThreadBlocked(cle, false);
+        await _synchroniser();
     }
   }
 
@@ -487,8 +502,9 @@ class _ClientMessagesInboxScreenState
       if (_erreur != null)
         Text(_erreur!, style: ClCharte.texte(13, couleur: ClCharte.gris)),
       if (bloque)
-        ClInfo('Vous avez bloqué $nom : ses messages sont masqués. '
-            'Débloquez-la avec le menu ⋮ pour lui écrire de nouveau.'),
+        ClInfo('Vous avez bloqué $nom : ses messages sont masqués et elle '
+            'ne peut plus vous écrire. Débloquez-la avec le menu ⋮ pour '
+            'échanger de nouveau.'),
       if (!bloque && photosDemandees && !photosMontrees)
         ClBouton('Montrer mes photos à $nom',
             secondaire: true,

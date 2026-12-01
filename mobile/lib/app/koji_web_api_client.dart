@@ -5,6 +5,7 @@ import 'dart:typed_data';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:http/http.dart' as http;
+import 'package:http_parser/http_parser.dart' show MediaType;
 
 import 'koji_web_api_config.dart';
 
@@ -166,6 +167,27 @@ class KojiWebApiClient {
     }
   }
 
+  /// « Mot de passe oublié » d'un compte particulier : POST
+  /// /api/auth/forgot-password avec `accountType: "particulier"`, comme la
+  /// page /forgot-password?type=particulier du site. Le site répond le même
+  /// message neutre, que le compte existe ou non ; l'e-mail envoyé mène à
+  /// /set-password sur le site. Seule une panne réseau ou serveur lève une
+  /// erreur.
+  Future<String> demanderReinitialisationParticulier(String email) async {
+    final res = await _http.post(
+      _uri('/api/auth/forgot-password'),
+      headers: {'Content-Type': 'application/json'},
+      body: jsonEncode({'email': email, 'accountType': 'particulier'}),
+    );
+    if (res.statusCode >= 400) {
+      throw KojiWebApiException(res.statusCode, 'Une erreur est survenue. Réessayez.');
+    }
+    final message = _decodeJson(res.body)?['message'];
+    return message is String && message.trim().isNotEmpty
+        ? message
+        : 'Si ce compte existe, un e-mail a été envoyé.';
+  }
+
   /// Étape 2 : POST /api/auth/particulier-code/verifier. Même réponse et même
   /// cookie `koji_portal_session` que [login], gardés de la même façon.
   Future<Map<String, dynamic>> connexionParCode({
@@ -259,6 +281,29 @@ class KojiWebApiClient {
       headers: await _headers(),
       body: jsonEncode(body),
     );
+    return _unwrap(res);
+  }
+
+  /// Envoi d'un formulaire (`multipart/form-data`) avec la session, comme
+  /// un `FormData` du navigateur : champs texte et, s'il y en a un, un
+  /// fichier sous [champFichier] avec son type (le site le vérifie).
+  Future<dynamic> postMultipart(
+    String path, {
+    required Map<String, String> champs,
+    Uint8List? fichier,
+    String typeFichier = '',
+    String nomFichier = 'fichier',
+    String champFichier = 'file',
+  }) async {
+    final requete = http.MultipartRequest('POST', _uri(path))
+      ..headers.addAll(await _headers(json: false))
+      ..fields.addAll(champs);
+    if (fichier != null) {
+      requete.files.add(http.MultipartFile.fromBytes(champFichier, fichier,
+          filename: nomFichier,
+          contentType: typeFichier.isEmpty ? null : MediaType.parse(typeFichier)));
+    }
+    final res = await http.Response.fromStream(await _http.send(requete));
     return _unwrap(res);
   }
 

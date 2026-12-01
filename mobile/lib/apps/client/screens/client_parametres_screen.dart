@@ -80,12 +80,61 @@ final clientNotificationsTelephoneProvider =
   }
 });
 
-/// « Paramètres » (maquette CLI-06) avec ce qui existe : notifications (ce
-/// que Koji envoie vraiment, comme la page du site : pas d'interrupteur qui
-/// ne réglerait rien), langue, affichage (thème), Mes données (télécharger :
-/// /api/account/export ; supprimer : /api/account/deletion-request),
-/// déconnexion, pages légales. « Supprimer mon compte » est le second écran
-/// de la maquette.
+/// Familles de notifications envoyées sur le téléphone (maquette CLI-06),
+/// dans l'ordre et avec les mots du site (FAMILLES_NOTIFICATIONS,
+/// lib/notifications-particulier-envoi.js).
+const clientFamillesNotifications = [
+  ('devis', 'Devis et propositions',
+      'devis à signer, nouvelle version, entreprise positionnée'),
+  ('chantier', 'Chantier', 'démarrage, ouvrage à valider, réserve levée'),
+  ('messages', 'Messages', "message ou réponse d'une entreprise"),
+  ('paiements', 'Paiements', 'facture à payer, paiement reçu'),
+];
+
+/// Réglages par défaut (PREFERENCES_DEFAUT du site) : chaque famille sur le
+/// téléphone (l'autorisation du téléphone vaut accord), e-mail coupé.
+const clientPreferencesNotificationsDefaut = {
+  'devis': true,
+  'chantier': true,
+  'messages': true,
+  'paiements': true,
+  'email': false,
+  'masquerContenu': false,
+};
+
+/// Interrupteur d'une ligne de réglage (`.kc3-sw` du site).
+class ClientInterrupteur extends StatelessWidget {
+  const ClientInterrupteur({super.key, required this.actif});
+
+  final bool actif;
+
+  @override
+  Widget build(BuildContext context) => AnimatedContainer(
+        duration: const Duration(milliseconds: 150),
+        width: 40,
+        height: 24,
+        padding: const EdgeInsets.all(3),
+        alignment: actif ? Alignment.centerRight : Alignment.centerLeft,
+        decoration: BoxDecoration(
+          color: actif ? ClCharte.marine : ClCharte.ligne,
+          borderRadius: BorderRadius.circular(12),
+        ),
+        child: Container(
+          width: 18,
+          height: 18,
+          decoration: const BoxDecoration(
+              color: ClCharte.blanc, shape: BoxShape.circle),
+        ),
+      );
+}
+
+/// « Paramètres » (maquette CLI-06) : notifications (Dans Koji, l'autorisation
+/// du téléphone, les quatre familles, « Par e-mail aussi », « Masquer le
+/// contenu sur l'écran verrouillé », enregistrés sur le site :
+/// /api/client/notifications/preferences), langue, affichage (thème), Mes
+/// données (télécharger : /api/account/export ; supprimer :
+/// /api/account/deletion-request), déconnexion, pages légales. « Supprimer
+/// mon compte » est le second écran de la maquette.
 class ClientParametresScreen extends ConsumerStatefulWidget {
   const ClientParametresScreen({super.key});
 
@@ -101,6 +150,84 @@ class _ClientParametresScreenState
   bool _envoi = false;
   bool _demandeEnvoyee = false;
   bool _export = false;
+
+  /// Réglages des notifications lus sur le site ; nuls tant qu'ils ne sont
+  /// pas lus (interrupteurs inactifs).
+  Map<String, bool>? _prefs;
+  String? _erreurPrefs;
+
+  @override
+  void initState() {
+    super.initState();
+    _chargerPreferences();
+  }
+
+  Future<void> _chargerPreferences() async {
+    if (!ref.read(kojiWebApiClientProvider).isLoggedIn) {
+      _erreurPrefs = 'Connectez-vous à votre espace Koji pour régler '
+          'les notifications.';
+      return;
+    }
+    try {
+      final lues = await ref
+          .read(marketplaceRepositoryProvider)
+          .getNotificationPreferences();
+      if (mounted) {
+        setState(() =>
+            _prefs = {...clientPreferencesNotificationsDefaut, ...lues});
+      }
+    } catch (_) {
+      if (mounted) {
+        setState(() => _erreurPrefs =
+            'Impossible de lire vos réglages de notifications.');
+      }
+    }
+  }
+
+  /// Enregistré dès que l'interrupteur change ; en cas d'échec, il revient
+  /// où il était et le dit.
+  Future<void> _changer(String cle, bool valeur) async {
+    final avant = _prefs;
+    if (avant == null) return;
+    setState(() {
+      _prefs = {...avant, cle: valeur};
+      _erreurPrefs = null;
+    });
+    try {
+      final enregistrees = await ref
+          .read(marketplaceRepositoryProvider)
+          .updateNotificationPreferences({cle: valeur});
+      if (mounted) {
+        setState(() => _prefs = {
+              ...clientPreferencesNotificationsDefaut,
+              ...enregistrees
+            });
+      }
+    } catch (err) {
+      if (mounted) {
+        setState(() {
+          _prefs = avant;
+          _erreurPrefs = err is KojiWebApiException
+              ? err.message
+              : 'Réglage non enregistré. Réessayez.';
+        });
+      }
+    }
+  }
+
+  Widget _bascule(String cle, String titre, String detail) {
+    final p = _prefs ?? clientPreferencesNotificationsDefaut;
+    final actif = p[cle] ?? false;
+    return Semantics(
+      toggled: actif,
+      child: ClRangee(
+        titre: titre,
+        detail: detail,
+        fin: ClientInterrupteur(actif: actif),
+        onTap: _prefs == null ? null : () => _changer(cle, !actif),
+      ),
+    );
+  }
 
   void _retour() {
     if (context.canPop()) {
@@ -220,20 +347,30 @@ class _ClientParametresScreenState
         const ClSection('Notifications'),
         ClRangee(
           titre: 'Dans Koji',
-          detail: "ici et sur la cloche, en haut de l'écran Projets",
+          detail: "toujours : ici et sur la cloche de l'écran Projets",
           onTap: () => context.push('/client/notifications'),
         ),
         ClRangee(
           titre: 'Sur ce téléphone',
           detail: switch (ref.watch(clientNotificationsTelephoneProvider).valueOrNull) {
-            true => "autorisées · pour une urgence : l'artisan qui accepte et son arrivée",
+            true => 'autorisées dans les réglages du téléphone',
             false => 'désactivées : à autoriser dans les réglages du téléphone',
-            null => "pour une urgence : l'artisan qui accepte et son arrivée",
+            null => 'selon les réglages du téléphone',
           },
         ),
-        const ClInfo('Les autres notifications (devis, messages, paiements, '
-            'chantier) sont dans Koji ; elles ne partent pas encore sur le '
-            'téléphone ni par e-mail. Jamais de publicité.'),
+        for (final (cle, titre, detail) in clientFamillesNotifications)
+          _bascule(cle, titre, detail),
+        _bascule(
+            'email',
+            'Par e-mail aussi',
+            email.isEmpty
+                ? 'les familles activées, aussi par e-mail'
+                : 'les familles activées, aussi à $email'),
+        _bascule('masquerContenu', "Masquer le contenu sur l'écran verrouillé",
+            'le téléphone affiche seulement « Vous avez une nouvelle notification. »'),
+        if (_erreurPrefs != null) ClInfo(_erreurPrefs!),
+        const ClInfo('Une urgence arrive toujours sur le téléphone. '
+            'Jamais de publicité.'),
         const ClSection('Langue'),
         const ClRangee(
           titre: 'Français',

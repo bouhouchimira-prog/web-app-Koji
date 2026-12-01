@@ -7,6 +7,7 @@ import { maskedCityPostal } from "../../../../lib/offer-privacy";
 import { prixRecommandesPour } from "../../../../lib/prix-recommande-server";
 import { positionApprochee, zoneDeTravail } from "../../../../lib/radar-position";
 import { contexteRadar, decorerOffre } from "../../../../lib/radar-server";
+import { particuliersEnBlocage } from "../../../../lib/blocages";
 
 // Cote entreprise (Koji Pro) de Radar des Chantiers : liste des offres
 // publiees par des particuliers. Diffusion par zone/metier (cahier des
@@ -78,8 +79,12 @@ export async function GET(request) {
   const professions = Array.isArray(webUser.professions) ? webUser.professions : [];
 
   const mesOffres = new Set(ctx.positions.filter((p) => !p.termine).map((p) => p.pos.offerId));
+  // Bloquer (lib/blocages.js) : les demandes d'un client bloqué, ou qui a
+  // bloqué l'entreprise, quittent son Radar (sauf ses positionnements en cours).
+  const enBlocage = particuliersEnBlocage(db, entreprise.userId);
   const offres = (db.chantierOffres || [])
     .filter((offre) => offre.status === "Publiee" || mesOffres.has(offre.id))
+    .filter((offre) => mesOffres.has(offre.id) || !enBlocage.has(offre.userId))
     .filter((offre) => mesOffres.has(offre.id) || matchesZoneAndMetier(offre, zone, professions))
     .sort((a, b) => String(b.createdAt || "").localeCompare(String(a.createdAt || "")));
   const budgets = new Map();

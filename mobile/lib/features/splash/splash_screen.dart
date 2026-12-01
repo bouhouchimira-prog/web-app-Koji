@@ -11,6 +11,8 @@ import 'package:koji/features/auth/repository/user_repository.dart';
 import 'package:koji/features/demarrage/demarrage_logic.dart';
 import 'package:koji/apps/client/lien_compte_site.dart';
 import 'package:koji/app/koji_web_api_client.dart';
+import 'package:koji/apps/client/client_push_lien.dart';
+import 'package:koji/features/notifications/push_service.dart';
 
 /// Écran de démarrage de chaque app (maquettes PRO-00.1 et CLI-05) : pas de
 /// porte d'entrée commune sur mobile, chaque application a la sienne.
@@ -118,7 +120,12 @@ class _SplashScreenState extends ConsumerState<SplashScreen>
       // The client app only has the client space. Un seul compte (T-55) :
       // l'espace Koji du site s'ouvre avant l'accueil.
       await relierCompteSite(ref.read(kojiWebApiClientProvider), apresConnexion: false);
-      if (mounted) context.go('/client-home');
+      // App lancée en touchant une notification : son écran directement.
+      final push =
+          PushNotificationService.instance.prendreNotificationDeDemarrage();
+      if (mounted) {
+        context.go(push == null ? '/client-home' : routeClientDuPush(push));
+      }
     } else {
       // Has account - check user type and profile completion
       try {

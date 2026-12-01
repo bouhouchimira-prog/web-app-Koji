@@ -14,6 +14,7 @@ import { getSupabaseAdmin } from "../../../lib/supabase";
 import { prefsCompte } from "../../../lib/compte-serveur";
 import { accesReseau } from "../../../lib/reseau";
 import { traductionPublique } from "../../../lib/traduction-messages";
+import { particuliersBloquesPar } from "../../../lib/blocages";
 
 // Messages (maquette PRO-12) : une seule messagerie pour les fils des devis
 // (le client écrit depuis sa page de signature ou Koji Client, table
@@ -59,11 +60,16 @@ async function charger(entreprise, db) {
     if (!radar.has(m.offerId)) radar.set(m.offerId, []);
     radar.get(m.offerId).push(m);
   }
-  for (const [offerId, m] of radar) {
+  // Client bloqué par l'entreprise (lib/blocages.js) : fil marqué « bloque »,
+  // sans ses messages.
+  const clientsBloques = particuliersBloquesPar(db, userId);
+  for (const [offerId, tous] of radar) {
     const o = (db.chantierOffres || []).find((x) => x.id === offerId);
     if (!o) continue;
+    const bloque = clientsBloques.has(o.userId);
+    const m = bloque ? tous.filter((x) => x.senderType !== "particulier") : tous;
     fils.push({
-      cle: `radar:${offerId}`, type: "radar", pro: false, offreId: offerId, projectId: "",
+      cle: `radar:${offerId}`, type: "radar", pro: false, offreId: offerId, projectId: "", bloque,
       titre: nomCourt(o.clientName), sousTitre: [o.metier, String(o.description || "").slice(0, 50)].filter(Boolean).join(" · "),
       // traduction : message écrit dans la langue de l'artisan, envoyé en
       // français (son original reste consultable).
