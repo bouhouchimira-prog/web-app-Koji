@@ -81,7 +81,9 @@ export async function POST(request) {
     accessInstructions: fixText(body.accessInstructions || ""),
     notes: fixText(body.notes || ""),
     roles,
-    linkedUserId: body.linkedUserId || "",
+    // Jamais choisi par l'appelant (faille du 1er déc.) : seul le serveur
+    // relie un contact à un compte (accès créé ici, urgence).
+    linkedUserId: "",
     archived: false,
     archivedAt: "",
     createdAt: now,
@@ -119,6 +121,7 @@ export async function PATCH(request) {
   if (action === "createAccess" || action === "resetCredentials") {
     const access = await createOrResetClientPortalAccount(db, contact, request);
     if (!access) return badRequest("Un email ou un téléphone est nécessaire pour créer l'accès.", 400);
+    if (access.erreur) return badRequest(access.erreur, 409);
     contact.linkedUserId = access.userId;
     contact.updatedAt = new Date().toISOString();
     db.contacts[index] = contact;
@@ -178,7 +181,7 @@ export async function PATCH(request) {
     contact.archived = false;
     contact.archivedAt = "";
   } else {
-    for (const key of ["type", "firstName", "lastName", "companyName", "siret", "contactPerson", "phone", "email", "address", "city", "postalCode", "floor", "accessCode", "complement", "accessInstructions", "notes", "linkedUserId"]) {
+    for (const key of ["type", "firstName", "lastName", "companyName", "siret", "contactPerson", "phone", "email", "address", "city", "postalCode", "floor", "accessCode", "complement", "accessInstructions", "notes"]) {
       if (Object.prototype.hasOwnProperty.call(body, key)) contact[key] = fixObjectText(body[key]);
     }
     if (Object.prototype.hasOwnProperty.call(body, "roles") && Array.isArray(body.roles)) {
