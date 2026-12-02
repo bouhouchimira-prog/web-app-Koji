@@ -8,6 +8,7 @@ import { ClientDonnees, ClientSuppression } from "../../../components/ClientDonn
 import { ligneCoordonnees, ligneLogement, nomAffiche } from "../../../lib/profil-client";
 import { CE_QUE_KOJI_ENVOIE, OU_LES_RETROUVER } from "../../../lib/notifications-client";
 import "../cli03.css";
+import { LienConnexionRetour } from "../../../components/LienConnexionRetour";
 
 // Koji Client · Profil (maquette CLI-03). Ordinateur : la liste à gauche,
 // la rubrique choisie à droite. Téléphone : la liste, puis chaque rubrique
@@ -105,17 +106,18 @@ function MotDePasse({ onUser }) {
   const [etat, lancer] = useEnvoi(onUser);
   async function valider(e) {
     e.preventDefault();
-    if (await lancer({ password: nouveau.trim(), currentPassword: actuel.trim() || undefined })) { setActuel(""); setNouveau(""); }
+    // Envoyés tels quels (lot E, audit n° 20) : une espace fait partie du mot de passe.
+    if (await lancer({ password: nouveau, currentPassword: actuel || undefined })) { setActuel(""); setNouveau(""); }
   }
   return (
     <form className="kc3-list" onSubmit={valider}>
       <p className="kc-s">Le mot de passe est facultatif : vous pouvez aussi retrouver votre projet avec un code reçu par e-mail.</p>
       <div className="kc-fld"><label htmlFor="kc3-mdp1">Mot de passe actuel</label><input id="kc3-mdp1" type="password" value={actuel} onChange={(e) => setActuel(e.target.value)} autoComplete="current-password" /></div>
-      <p className="kc-s">Laissez vide si vous n'en avez jamais choisi.</p>
+      <p className="kc-s">Celui que vous utilisez sur le site ou dans l'app Koji (ou le mot de passe provisoire reçu par e-mail). Laissez vide si vous n'en avez jamais eu.</p>
       <div className="kc-fld"><label htmlFor="kc3-mdp2">Nouveau mot de passe</label><input id="kc3-mdp2" type="password" value={nouveau} onChange={(e) => setNouveau(e.target.value)} autoComplete="new-password" minLength={8} /></div>
-      <p className="kc-s">8 caractères au moins.</p>
+      <p className="kc-s">8 caractères, une lettre et un chiffre, ni votre e-mail ni « koji ». Le même pour le site et l'app ; vos autres appareils seront déconnectés.</p>
       <Retour etat={etat} />
-      <button type="submit" className="kc-btn sm" disabled={etat.envoi || nouveau.trim().length < 8}>{etat.envoi ? "Enregistrement…" : "Changer le mot de passe"}</button>
+      <button type="submit" className="kc-btn sm" disabled={etat.envoi || nouveau.length < 8}>{etat.envoi ? "Enregistrement…" : "Changer le mot de passe"}</button>
     </form>
   );
 }
@@ -181,7 +183,7 @@ function Profil() {
         <main className="kc-m">
           <div className="kc-body" style={{ maxWidth: 520 }}>
             <p className="kc-p">Connectez-vous pour retrouver votre profil.</p>
-            <Link className="kc-btn" href="/login?type=particulier">Se connecter</Link>
+            <LienConnexionRetour />
           </div>
         </main>
       </div>

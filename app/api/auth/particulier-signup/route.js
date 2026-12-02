@@ -7,6 +7,8 @@ import { fixText } from "../../../../lib/text";
 import { checkRateLimit, recordFailedAttempt } from "../../../../lib/rate-limit";
 import { CODE_COMPTE_NON_ACTIVE, attendActivation } from "../../../../lib/activation-particulier";
 import { renvoyerLienActivationParticulier } from "../../../../lib/activation-particulier-serveur";
+import { erreurMotDePasse } from "../../../../lib/password-rules";
+import { CODE_CONSENTEMENT_REQUIS, MESSAGE_CONSENTEMENT_REQUIS, consentementDonne, enregistrerConsentement } from "../../../../lib/consentement-inscription";
 
 const ACTIVATION_TTL_MS = 48 * 60 * 60 * 1000; // 48h, matches the signature-link convention elsewhere
 
@@ -61,7 +63,13 @@ export async function POST(request) {
   const name = fixText(body.name || "") || email.split("@")[0] || "Particulier";
 
   if (!email || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) return withCors(badRequest("Adresse e-mail invalide."), request);
-  if (password.length < 8) return withCors(badRequest("Le mot de passe doit contenir au moins 8 caractères."), request);
+  // Trois règles du mot de passe partout (audit n° 15).
+  const regle = erreurMotDePasse(password, email);
+  if (regle) return withCors(badRequest(regle), request);
+  // Accord explicite aux conditions et à la confidentialité (audit n° 13).
+  if (!consentementDonne(body)) {
+    return withCors(ok({ error: MESSAGE_CONSENTEMENT_REQUIS, code: CODE_CONSENTEMENT_REQUIS }, 400), request);
+  }
 
   const db = await readDb();
   const existing = db.users.find((u) => u.accountType === "particulier" && normalizeEmail(u.email) === email);
@@ -108,6 +116,7 @@ export async function POST(request) {
     clientAccess: { quoteIds: [], projectIds: [] }
   };
 
+  enregistrerConsentement(user, { moyen: "formulaire", maintenant: now });
   db.users.push(user);
   addHistory(db, {
     userId: "",

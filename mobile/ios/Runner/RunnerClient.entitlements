@@ -1,0 +1,32 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<!--
+  Koji (com.koji.client) : Universal Links (lot E, audit du 1er déc. 2026, n° 11).
+  PAS ENCORE BRANCHÉ au projet Xcode, volontairement : le profil de
+  distribution actuel n'a pas la capacité « Associated Domains », et signer
+  avec ce fichier ferait échouer le build TestFlight. Étapes (humaines) :
+  1. developer.apple.com › Identifiers › com.koji.client : cocher
+     « Associated Domains » ;
+  2. régénérer le profil App Store de com.koji.client et remplacer le secret
+     IOS_PROFILE_CLIENT_BASE64 ;
+  3. dans Xcode, configurations Debug-client / Release-client / Profile-client :
+     CODE_SIGN_ENTITLEMENTS = Runner/RunnerClient.entitlements ;
+  4. Vercel (site) : variable APPLE_TEAM_ID = identifiant d'équipe Apple
+     (app/.well-known/apple-app-site-association).
+  Mêmes clés que Runner.entitlements, plus associated-domains.
+-->
+<plist version="1.0">
+<dict>
+	<key>aps-environment</key>
+	<string>production</string>
+	<key>com.apple.developer.applesignin</key>
+	<array>
+		<string>Default</string>
+	</array>
+	<key>com.apple.developer.associated-domains</key>
+	<array>
+		<string>applinks:getkoji.io</string>
+		<string>applinks:www.getkoji.io</string>
+	</array>
+</dict>
+</plist>

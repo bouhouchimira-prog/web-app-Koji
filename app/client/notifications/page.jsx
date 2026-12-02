@@ -6,6 +6,7 @@ import { ClientTopbar, CHARTE_CLIENT } from "../../../components/ClientTopbar";
 import { ClientNotifIcone } from "../../../components/ClientNotifIcone";
 import { estPourClient, heureNotification, parJour, CE_QUE_KOJI_ENVOIE, OU_LES_RETROUVER } from "../../../lib/notifications-client";
 import "../cli03.css";
+import { LienConnexionRetour } from "../../../components/LienConnexionRetour";
 
 // Koji Client · Notifications (maquette CLI-04). Liste par jour ; non lue =
 // titre gras et point marine ; l'action attend dans le détail
@@ -50,7 +51,7 @@ export default function ClientNotificationsPage() {
         <main className="kc-m">
           <div className="kc-body" style={{ maxWidth: 520 }}>
             <p className="kc-p">Connectez-vous pour retrouver vos notifications.</p>
-            <Link className="kc-btn" href="/login?type=particulier">Se connecter</Link>
+            <LienConnexionRetour />
           </div>
         </main>
       </div>

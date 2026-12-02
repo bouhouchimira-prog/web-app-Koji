@@ -329,7 +329,6 @@ export default function RadarOffreDetailPage() {
           <div className="kc-cr kcr-cr-t"><span>Adresse</span><b>{offre.address}</b></div>
         )}
         {offre.budget ? <div className="kc-cr kcr-cr-t"><span>Budget indiqué</span><b>{offre.budget}</b></div> : null}
-        {offre.delaiEstimeJours ? <div className="kc-cr"><span>Délai estimé</span><b>{offre.delaiEstimeJours} jour{offre.delaiEstimeJours > 1 ? "s" : ""}</b></div> : null}
       </div>
 
       {offre.ouvrages?.length > 0 ? (

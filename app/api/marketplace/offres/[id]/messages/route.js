@@ -82,7 +82,7 @@ export async function GET(request, context) {
     return ok({ messages: thread });
   }
 
-  const portalUserId = getVerifiedPortalUserId(request);
+  const portalUserId = await getVerifiedPortalUserId(request);
   if (portalUserId && portalUserId === offre.userId) {
     // Cote particulier, proprietaire de l'offre : tous les fils.
     // Entreprises bloquées par le particulier : leurs messages sont masqués.
@@ -231,7 +231,7 @@ export async function POST(request, context) {
     return ok({ message: publicMessage(entry) }, 201);
   }
 
-  const portalUserId = getVerifiedPortalUserId(request, body);
+  const portalUserId = await getVerifiedPortalUserId(request, body);
   if (portalUserId && portalUserId === offre.userId) {
     if (particulierSuspendu(db, portalUserId)) return badRequest(MESSAGE_SUSPENDU, 403);
     if (kindFields.kind === "photo_request") {

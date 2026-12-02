@@ -2,13 +2,28 @@ import { badRequest, ok } from "../../../../lib/http";
 import { nowIso } from "../../../../lib/auth";
 import { publicUser, readDb, writeDb } from "../../../../lib/db";
 import { hashPassword } from "../../../../lib/worker-auth";
-import { hashPassword as hashParticulierPassword } from "../../../../lib/password-hash";
 import { getSupabaseAdmin } from "../../../../lib/supabase";
 import { readUsers, writeUsers } from "../../../../lib/particulier-users";
 import { erreurMotDePasse } from "../../../../lib/password-rules";
 import { getSupabase } from "../../../../lib/supabase";
 import { MESSAGE_SUSPENDU, compteSuspendu } from "../../../../lib/moderation";
 import { activerParPreuveEmail } from "../../../../lib/activation-particulier";
+import { accesSupabaseMotDePasse, appliquerNouveauMotDePasse, recopierSurLeSite } from "../../../../lib/mot-de-passe-compte";
+import { oublierComptesSession, revoquerSessionsPortail } from "../../../../lib/portal-session";
+
+// Le compte de l'app vient de changer de mot de passe : l'espace du site
+// relié reçoit le même. Jamais bloquant.
+async function recopierSurLeSiteSansEchec(supabaseUserId, password) {
+  try {
+    const users = await readUsers();
+    if (recopierSurLeSite(users, supabaseUserId, password)) {
+      await writeUsers(users);
+      oublierComptesSession();
+    }
+  } catch (error) {
+    console.warn(`set-password: espace du site non mis à jour (${error.message})`);
+  }
+}
 
 // Supabase recovery links land on /set-password with session tokens in the URL
 // hash; the page forwards them as accessToken and the password is updated via
@@ -72,6 +87,7 @@ export async function POST(request) {
   if (accessToken) {
     try {
       const authUser = await setSupabasePassword(accessToken, password);
+      if (authUser?.id) await recopierSurLeSiteSansEchec(authUser.id, password);
       return ok({
         message: "Mot de passe reinitialise avec succes.",
         email: authUser.email || ""
@@ -107,6 +123,9 @@ export async function POST(request) {
     // Le lien reçu par e-mail prouve l'adresse : le compte est aussi activé.
     await admin.from("users").update({ password_reset_token: null, password_reset_expires_at: null, email_verified: true }).eq("id", row.id);
     await deconnecterPartout(row.email, password);
+    // Compte de l'app Koji relié à un espace du site : même mot de passe des
+    // deux côtés, sessions du site fermées (lot E, un seul mot de passe).
+    await recopierSurLeSiteSansEchec(row.id, password);
     return ok({ message: "Mot de passe réinitialisé avec succès.", email: row.email || "" });
   }
 
@@ -120,15 +139,22 @@ export async function POST(request) {
       return badRequest("Lien de réinitialisation expiré", 410);
     }
     if (compteSuspendu(user)) return badRequest(MESSAGE_SUSPENDU, 403);
-    const { salt, hash } = hashParticulierPassword(password);
-    user.passwordHash = hash;
-    user.passwordSalt = salt;
+    const regle = erreurMotDePasse(password, user.email);
+    if (regle) return badRequest(regle);
+    // Un seul mot de passe (lot E) : compte relié à l'app, le mot de passe
+    // de l'app change aussi ; toutes les sessions du site sont fermées.
+    try {
+      await appliquerNouveauMotDePasse(user, password, accesSupabaseMotDePasse(getSupabaseAdmin(), getSupabase()));
+    } catch {
+      return badRequest("Réinitialisation impossible pour le moment. Réessayez.", 502);
+    }
     user.resetToken = null;
     user.resetExpiresAt = null;
     // Le lien reçu par e-mail prouve l'adresse : un compte jamais activé
     // l'est maintenant (audit du 1er déc., n° 16), comme côté entreprise.
     activerParPreuveEmail(user);
     await writeUsers(users);
+    oublierComptesSession();
     return ok({ message: "Mot de passe réinitialisé avec succès.", email: user.email || "" });
   }
 
@@ -152,6 +178,8 @@ export async function POST(request) {
   user.passwordHash = passwordHash;
   user.passwordSalt = passwordSalt;
   delete user.password;
+  // Sessions ouvertes avant ce lien fermées (lot E).
+  revoquerSessionsPortail(user);
   user.isActive = true;
   user.lastLoginAt = nowIso();
   user.activationToken = null;

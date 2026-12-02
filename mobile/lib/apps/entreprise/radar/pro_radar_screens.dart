@@ -156,6 +156,39 @@ class _DemandePhotosState extends State<_DemandePhotos> {
   }
 }
 
+/// « Le projet en détail » : résumé, pièces, ajouts et infos pratiques tels
+/// que le site les renvoie (`details`, null pour une demande ancienne).
+List<Widget> _detailsProjet(ProDa da, dynamic details) {
+  if (details is! Map) return const [];
+  final resume = _s(details['resume']).trim();
+  final pieces = [for (final p in (details['pieces'] as List? ?? const [])) if (p is Map) p];
+  final ajouts = [for (final c in (details['complements'] as List? ?? const [])) if (c is Map) c];
+  final champs = [for (final c in (details['champs'] as List? ?? const [])) if (c is Map && _s(c['valeur']).trim().isNotEmpty) c];
+  if (resume.isEmpty && pieces.isEmpty && ajouts.isEmpty && champs.isEmpty) return const [];
+  Widget ligne(String t) => Padding(padding: const EdgeInsets.symmetric(vertical: 2), child: Text(t, style: da.text(13.5, height: 1.4)));
+  return [
+    const SizedBox(height: 14),
+    Text('Le projet en détail', style: da.text(11, weight: FontWeight.w700, color: da.grey, letterSpacing: 0.6)),
+    const SizedBox(height: 4),
+    if (resume.isNotEmpty) Text(resume, style: da.text(13.5, height: 1.45)),
+    for (final p in pieces)
+      ligne([
+        '· ${_s(p['label'])}${_s(p['summary']).isNotEmpty ? ' : ${_s(p['summary'])}' : ''}',
+        if ((p['metiers'] as List?)?.isNotEmpty == true) '(${(p['metiers'] as List).join(', ')})',
+      ].join(' ')),
+    for (final c in ajouts) ligne('· ${_s(c['item'])}${_s(c['precision']).isNotEmpty ? ' (${_s(c['precision'])})' : ''}'),
+    if (champs.isNotEmpty) const SizedBox(height: 6),
+    for (final c in champs)
+      Padding(
+        padding: const EdgeInsets.symmetric(vertical: 3),
+        child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+          SizedBox(width: 130, child: Text(_s(c['libelle']), style: da.text(12.5, color: da.grey))),
+          Expanded(child: Text(_s(c['valeur']), style: da.text(13.5, weight: FontWeight.w600))),
+        ]),
+      ),
+  ];
+}
+
 // ── Fiche du chantier ─────────────────────────────────────────────────────
 
 class ProRadarFicheView extends StatelessWidget {
@@ -310,6 +343,9 @@ class ProRadarFicheView extends StatelessWidget {
               const SizedBox(height: 10),
               Text('Budget du client : $budget', style: da.text(13.5, weight: FontWeight.w600)),
             ],
+            // Ce que l'assistant Koji a recueilli et que le client a relu
+            // (lot D, audit A1) : jamais son identité ni son adresse.
+            ..._detailsProjet(da, offre['details']),
             // Photos du client (PRO-04) : visibles une fois l'accès donné,
             // sinon « Demander l'accès aux photos ».
             if (photos.isNotEmpty) ...[

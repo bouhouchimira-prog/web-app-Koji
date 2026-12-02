@@ -26,6 +26,7 @@ import 'package:koji/features/worker/worker_shell.dart';
 import 'package:koji/features/equipe/compagnon_app.dart';
 import 'package:koji/apps/client/lien_compte_site.dart';
 import 'package:koji/app/koji_web_api_client.dart';
+import 'package:koji/features/auth/regles_connexion.dart';
 import 'package:flutter/gestures.dart';
 
 enum KojiAuthTab { login, signup }
@@ -51,9 +52,17 @@ enum _LoginMode { email, code }
 ///     « J'ai reçu un lien de signature » (maquette CLI-07).
 ///   • entreprise app  → "Ouvrier" (worker code created by the entreprise)
 class KojiAuthScreen extends ConsumerStatefulWidget {
-  const KojiAuthScreen({super.key, this.initialTab = KojiAuthTab.login});
+  const KojiAuthScreen({
+    super.key,
+    this.initialTab = KojiAuthTab.login,
+    this.ensuite,
+  });
 
   final KojiAuthTab initialTab;
+
+  /// Koji : page de l'app à ouvrir après la connexion (lien reçu,
+  /// notification touchée, « Décrire un projet »), sinon l'accueil (lot E).
+  final String? ensuite;
 
   @override
   ConsumerState<KojiAuthScreen> createState() => _KojiAuthScreenState();
@@ -102,12 +111,74 @@ class _KojiAuthScreenState extends ConsumerState<KojiAuthScreen> {
 
   // ── Actions ────────────────────────────────────────────────────────────
 
+  /// Koji : la connexion par mot de passe essaie le site quand le compte de
+  /// l'app la refuse (lot E, audit n° 23). Pendant cet essai, l'erreur du
+  /// compte de l'app n'est pas affichée.
+  bool _essaiSite = false;
+
+  String get _accueilClient => widget.ensuite ?? '/client-home';
+
   Future<void> _login() async {
     if (!_emailFormValid) return;
-    setState(() => _authAttempted = true);
+    setState(() {
+      _authAttempted = true;
+      _essaiSite = _isClient;
+    });
     await ref
         .read(authProvider.notifier)
         .signInWithEmailAndPassword(_email.text.trim(), _password.text);
+    if (!_isClient) return;
+    final etat = ref.read(authProvider);
+    final erreur = etat.hasError ? etat.error : null;
+    if (erreur == null || !identifiantsRefuses(erreur)) {
+      _essaiSite = false;
+      if (erreur != null) _erreurConnexion(erreur);
+      return;
+    }
+    // Un seul compte : un espace créé sur le site (ou à la signature d'un
+    // devis) garde son mot de passe ; l'app l'accepte aussi.
+    try {
+      await ref
+          .read(kojiWebApiClientProvider)
+          .login(identifier: _email.text.trim(), password: _password.text);
+      if (!mounted) return;
+      _essaiSite = false;
+      context.go(_accueilClient);
+    } catch (e) {
+      _essaiSite = false;
+      if (!mounted) return;
+      final suspension = messageSuspension(e);
+      _snack(suspension ??
+          (e is KojiWebApiException && e.statusCode == 403 ? e.message : authErrorMessage(erreur)));
+    }
+  }
+
+  /// Erreur de connexion ; adresse jamais confirmée : « Renvoyer l'e-mail »
+  /// (audit n° 16, côté app).
+  void _erreurConnexion(Object erreur) {
+    if (!adresseNonConfirmee(erreur)) {
+      _snack(authErrorMessage(erreur));
+      return;
+    }
+    if (!mounted) return;
+    ScaffoldMessenger.of(context)
+      ..hideCurrentSnackBar()
+      ..showSnackBar(SnackBar(
+        content: Text(authErrorMessage(erreur)),
+        duration: const Duration(seconds: 8),
+        action: SnackBarAction(label: "Renvoyer l'e-mail", onPressed: _renvoyerConfirmation),
+      ));
+  }
+
+  Future<void> _renvoyerConfirmation() async {
+    final email = _email.text.trim();
+    if (email.isEmpty) return;
+    try {
+      await ref.read(authRepositoryProvider).renvoyerConfirmation(email, isPro: KojiAppConfig.isPro);
+      _snack('E-mail de confirmation renvoyé à $email. Pensez aux indésirables.');
+    } catch (e) {
+      _snack(authErrorMessage(e));
+    }
   }
 
   Future<void> _apple() async {
@@ -129,9 +200,9 @@ class _KojiAuthScreenState extends ConsumerState<KojiAuthScreen> {
     // Mêmes règles que le site (8 caractères ; Koji Pro : SIREN de 9
     // chiffres s'il est donné, conditions acceptées). Koji acceptait 6
     // caractères alors que la réinitialisation en exige 8 (revue du 30 nov.).
-    const minLength = 8;
-    if (_password.text.length < minLength) {
-      _snack('Le mot de passe doit contenir au moins $minLength caractères.');
+    final regle = regleMotDePasse(_password.text, _email.text.trim());
+    if (regle != null) {
+      _snack(regle);
       return;
     }
     final siren = _siren.text.replaceAll(RegExp(r'[\s.]'), '');
@@ -188,9 +259,9 @@ class _KojiAuthScreenState extends ConsumerState<KojiAuthScreen> {
     if (!mounted) return;
     if (user != null) {
       // Un seul compte (T-55) : l'espace Koji du site s'ouvre avant l'accueil.
-      if (_isClient) await relierCompteSite(ref.read(kojiWebApiClientProvider), apresConnexion: true);
+      if (_isClient && await _refuseSiSuspendu(consentement: _acceptedTerms)) return;
       if (!mounted) return;
-      context.go(_isClient ? '/client-home' : '/demarrage');
+      context.go(_isClient ? _accueilClient : '/demarrage');
     }
   }
 
@@ -254,8 +325,8 @@ class _KojiAuthScreenState extends ConsumerState<KojiAuthScreen> {
     try {
       if (_isClient) {
         // Un seul compte (T-55) : l'espace Koji du site s'ouvre avant l'accueil.
-        await relierCompteSite(ref.read(kojiWebApiClientProvider), apresConnexion: true);
-        if (mounted) context.go('/client-home');
+        if (await _refuseSiSuspendu()) return;
+        if (mounted) context.go(_accueilClient);
         return;
       }
       final data = await ref.read(userRepositoryProvider).getUser(user.id);
@@ -269,6 +340,28 @@ class _KojiAuthScreenState extends ConsumerState<KojiAuthScreen> {
     } finally {
       _navigating = false;
     }
+  }
+
+  /// Ouvre l'espace du site. Compte suspendu par l'équipe (audit n° 34) :
+  /// le dit et ferme la session de l'app. Espace à créer après Google ou
+  /// Apple : la case des conditions d'abord (audit n° 13) ; refusée, la
+  /// session de l'app se ferme. Vrai si l'accueil ne doit pas s'ouvrir.
+  Future<bool> _refuseSiSuspendu({bool consentement = false}) async {
+    final web = ref.read(kojiWebApiClientProvider);
+    var r = await relierCompteSite(web, apresConnexion: true, consentement: consentement);
+    if (r == lienConsentementRequis) {
+      if (!mounted) return true;
+      final accepte = await demanderConsentement(context);
+      if (!accepte) {
+        await ref.read(authProvider.notifier).signOut();
+        return true;
+      }
+      r = await relierCompteSite(web, apresConnexion: true, consentement: true);
+    }
+    if (r == null || r == lienConsentementRequis) return false;
+    await ref.read(authProvider.notifier).signOut();
+    _snack(r);
+    return true;
   }
 
   void _forgotPassword() {
@@ -367,7 +460,8 @@ class _KojiAuthScreenState extends ConsumerState<KojiAuthScreen> {
           }
         },
         error: (error, _) {
-          if (_authAttempted) _snack(authErrorMessage(error));
+          // Koji, mot de passe : _login décide après l'essai sur le site.
+          if (_authAttempted && !_essaiSite) _erreurConnexion(error);
         },
       );
     });
@@ -933,7 +1027,8 @@ class _KojiAuthScreenState extends ConsumerState<KojiAuthScreen> {
         autofillHints: [
           isLogin ? AutofillHints.password : AutofillHints.newPassword,
         ],
-        helper: isLogin ? null : '6 caractères minimum.',
+        // Mêmes règles que le site (audit n° 14 et 15).
+        helper: isLogin ? null : '8 caractères, une lettre et un chiffre.',
         onChanged: (_) => setState(() {}),
         onSubmitted: (_) => isLogin ? _login() : _signup(),
         suffix: IconButton(
@@ -996,6 +1091,8 @@ class _KojiAuthScreenState extends ConsumerState<KojiAuthScreen> {
                     const TextSpan(
                         text: '. Les contenus abusifs ou illicites sont interdits : '
                             'chacun peut les signaler, et leur auteur peut être suspendu.'),
+                    // Information RGPD (audit n° 13) : finalité, durée, droits.
+                    const TextSpan(text: '\n\n$informationRgpd'),
                   ]),
                   style: TextStyle(fontSize: 13, color: p.muted, height: 1.4),
                 ),

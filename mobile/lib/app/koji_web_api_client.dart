@@ -26,7 +26,8 @@ class SseEvent {
 }
 
 /// Échéance d'un jeton de session du site (`koji_portal_session`) : le site
-/// l'émet en base64url de `idCompte.échéanceEnMs.signature`
+/// l'émet en base64url de `idCompte.échéanceEnMs.signature`, ou depuis le
+/// lot E `idCompte.échéanceEnMs.version.session.signature`
 /// (lib/portal-session.js). Null si le jeton est absent ou illisible ; seul
 /// le site décide de sa validité, ceci sert à le renouveler à temps.
 DateTime? echeanceJetonPortail(String? jeton) {
@@ -34,7 +35,7 @@ DateTime? echeanceJetonPortail(String? jeton) {
   try {
     final texte = utf8.decode(base64Url.decode(base64Url.normalize(jeton)));
     final parties = texte.split('.');
-    if (parties.length != 3) return null;
+    if (parties.length != 3 && parties.length != 5) return null;
     final ms = int.tryParse(parties[1]);
     return ms == null ? null : DateTime.fromMillisecondsSinceEpoch(ms, isUtc: true);
   } catch (_) {
@@ -173,14 +174,17 @@ class KojiWebApiClient {
   /// crée l'espace Koji de ce compte et ouvre sa session (même cookie que
   /// [login]). [appUserId] = l'identifiant Supabase, gardé pour savoir à qui
   /// appartient la session.
+  /// [consentement] : la case des conditions a été cochée (nécessaire
+  /// quand l'espace du site est créé, lot E).
   Future<Map<String, dynamic>> sessionDepuisApp({
     required String accessToken,
     required String appUserId,
+    bool consentement = false,
   }) async {
     final res = await _http.post(
       _uri('/api/auth/particulier-depuis-app'),
       headers: {'Content-Type': 'application/json', 'Authorization': 'Bearer $accessToken'},
-      body: '{}',
+      body: consentement ? '{"consentement":true}' : '{}',
     );
     final body = await _garderSession(res, 'Votre espace Koji ne peut pas être ouvert.');
     _cachedOwner = appUserId;
@@ -266,6 +270,7 @@ class KojiWebApiClient {
       throw KojiWebApiException(
         res.statusCode,
         (body?['error'] as String?) ?? erreurParDefaut,
+        code: body?['code'] is String ? body!['code'] as String : '',
       );
     }
     final cookie = _extractCookie(res.headers['set-cookie']);
@@ -282,7 +287,26 @@ class KojiWebApiClient {
     return body!;
   }
 
-  Future<void> logout() async {
+  /// Ferme la session du site. [serveur] : le site la révoque aussi (lot E,
+  /// audit n° 29) ; avant, l'app l'oubliait seulement sur le téléphone et le
+  /// jeton restait valable 30 jours. Jamais bloquant (réseau absent : la
+  /// session est oubliée ici quand même).
+  Future<void> logout({bool serveur = true}) async {
+    final cookie = _cachedCookie ?? await _storage.read(key: _storageKey);
+    final echeance = echeanceJetonPortail(cookie);
+    // Session déjà expirée : rien à révoquer.
+    final valable = echeance == null || echeance.isAfter(DateTime.now().toUtc());
+    if (serveur && cookie != null && valable) {
+      try {
+        await _http
+            .post(_uri('/api/auth/logout'),
+                headers: {'Content-Type': 'application/json', 'Cookie': '$_cookieName=$cookie'},
+                body: '{}')
+            .timeout(const Duration(seconds: 5));
+      } catch (_) {
+        // Hors ligne : la session expirera d'elle-même.
+      }
+    }
     _cachedCookie = null;
     _cachedAccountName = null;
     _cachedOwner = null;
@@ -379,6 +403,13 @@ class KojiWebApiClient {
   }
 
   dynamic _unwrap(http.Response res) {
+    // Session renouvelée par le site (mot de passe changé : les autres
+    // sessions tombent, celle-ci reçoit un nouveau jeton, lot E).
+    final nouveau = _extractCookie(res.headers['set-cookie']);
+    if (nouveau != null && res.statusCode < 400) {
+      _cachedCookie = nouveau;
+      unawaited(_storage.write(key: _storageKey, value: nouveau));
+    }
     final decoded = res.body.isEmpty ? null : jsonDecode(res.body);
     if (res.statusCode >= 400) {
       final message = (decoded is Map && decoded['error'] is String)

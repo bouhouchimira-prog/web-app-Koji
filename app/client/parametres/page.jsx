@@ -8,6 +8,7 @@ import { ClientDonnees, ClientSuppression } from "../../../components/ClientDonn
 import { FAMILLES_NOTIFICATIONS, PREFERENCES_DEFAUT } from "../../../lib/notifications-particulier-envoi";
 import { deconnecterNavigateur } from "../../../lib/deconnexion-navigateur";
 import "../cli03.css";
+import { LienConnexionRetour } from "../../../components/LienConnexionRetour";
 
 // Koji Client · Paramètres (maquette CLI-06) : notifications, langue, mes
 // données (télécharger, supprimer mon compte), pages légales. Notifications :
@@ -99,9 +100,10 @@ function Parametres() {
     setEmail(String(c.email || ""));
   }, []);
 
-  async function deconnexion() {
-    // Ferme aussi la session Google ou Apple du navigateur (audit n° 27).
-    await deconnecterNavigateur();
+  async function deconnexion(partout = false) {
+    // Ferme aussi la session Google ou Apple du navigateur (audit n° 27) ;
+    // « partout » : aussi les autres appareils (lot E, audit n° 29).
+    await deconnecterNavigateur({ partout });
     router.push("/login?type=particulier");
   }
 
@@ -114,7 +116,7 @@ function Parametres() {
         <main className="kc-m">
           <div className="kc-body" style={{ maxWidth: 520 }}>
             <p className="kc-p">Connectez-vous pour régler votre compte.</p>
-            <Link className="kc-btn" href="/login?type=particulier">Se connecter</Link>
+            <LienConnexionRetour />
           </div>
         </main>
       </div>
@@ -134,7 +136,7 @@ function Parametres() {
       <p className="kc-s" style={{ marginTop: 6 }}>
         <Link className="kc3-lien" href="/legal/conditions-particuliers">Conditions particuliers</Link>, <Link className="kc3-lien" href="/legal/confidentialite">confidentialité</Link> et <Link className="kc3-lien" href="/legal/cookies">cookies</Link> : pages légales.
       </p>
-      <p className="kc-s"><button type="button" className="kc3-lien" onClick={deconnexion}>Se déconnecter</button></p>
+      <p className="kc-s"><button type="button" className="kc3-lien" onClick={() => deconnexion()}>Se déconnecter</button> · <button type="button" className="kc3-lien" onClick={() => deconnexion(true)}>Se déconnecter de tous les appareils</button></p>
     </>
   );
 

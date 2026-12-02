@@ -66,7 +66,7 @@ export async function POST(request, context) {
   // du client — le sien s'il est connecté, sinon celui de son adresse
   // e-mail, créé sans mot de passe s'il n'existe pas (il y entre avec un
   // code reçu par e-mail). Réponses et visites se font alors dans Koji.
-  const sessionId = getVerifiedPortalUserId(request, body);
+  const sessionId = await getVerifiedPortalUserId(request, body);
   const connecte = sessionId ? (db.users || []).find((u) => u.id === sessionId && u.accountType === "particulier" && !u.suspendu) : null;
   const espace = connecte
     ? { user: connecte, cree: false }

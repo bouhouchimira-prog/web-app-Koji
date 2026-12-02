@@ -2,11 +2,12 @@ import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
 
 import 'package:koji/app/router_location.dart';
-import 'package:koji/app/session_guard.dart';
+import 'package:supabase_flutter/supabase_flutter.dart';
 import 'package:koji/apps/client/client_shell.dart';
 import 'package:koji/apps/client/signature_lien/client_signature_lien_screen.dart';
 import 'package:koji/apps/client/screens/client_accueil_screen.dart';
 import 'package:koji/apps/client/client_widgets.dart';
+import 'package:koji/apps/client/liens_entrants.dart';
 import 'package:koji/apps/client/screens/client_aide_screen.dart';
 import 'package:koji/apps/client/screens/client_chantier_detail_screen.dart';
 import 'package:koji/apps/client/screens/client_devis_chantier_screen.dart';
@@ -48,23 +49,65 @@ GoRoute _page(String path, Widget Function(GoRouterState state) build) =>
       pageBuilder: (context, state) => _fade(state, build(state)),
     );
 
-GoRouter buildClientRouter({bool requireSession = true}) => GoRouter(
+bool _sessionAppOuverte() {
+  try {
+    return Supabase.instance.client.auth.currentSession != null;
+  } catch (_) {
+    return false; // Supabase non initialisé (tests).
+  }
+}
+
+/// [sessionSite] : l'espace du site est-il ouvert (KojiWebApiClient) ? Lot E
+/// (audit du 1er déc. 2026, n° 3 et 11) : une personne entrée par « Retrouver
+/// mon projet » (sans compte de l'app) n'est plus renvoyée à la connexion ;
+/// un lien du site (App Links, Universal Links) ouvre la page de l'app qui
+/// lui correspond ; sans session, « Retrouver mon projet » puis la page.
+GoRouter buildClientRouter({
+  bool requireSession = true,
+  bool Function()? sessionSite,
+}) =>
+    GoRouter(
       initialLocation: '/splash',
-      redirect: requireSession
-          ? kojiSessionGuard(const {'/splash', '/login', '/signup'})
-          : null,
+      redirect: (context, state) {
+        if (!requireSession) {
+          final t = routeAppDuLienEntrant(state.uri,
+              chantierCharge: state.extra is ClientChantier);
+          return t != null && t != state.uri.toString() ? t : null;
+        }
+        return redirectionClient(
+          state.uri,
+          sessionApp: _sessionAppOuverte(),
+          sessionSite: sessionSite?.call() ?? false,
+          chantierCharge: state.extra is ClientChantier,
+        );
+      },
       routes: [
         _page('/splash', (_) => const SplashScreen()),
         // Retour d'un paiement en ligne (com.koji.client://paiement).
         GoRoute(path: '/paiement', redirect: (_, __) => '/client/paiements'),
-        _page('/login', (_) => const KojiAuthScreen()),
-        _page('/signup',
-            (_) => const KojiAuthScreen(initialTab: KojiAuthTab.signup)),
+        _page(
+          '/login',
+          (state) => KojiAuthScreen(
+            ensuite: cheminRetourApp(state.uri.queryParameters['next']),
+          ),
+        ),
+        _page(
+          '/signup',
+          (state) => KojiAuthScreen(
+            initialTab: KojiAuthTab.signup,
+            ensuite: cheminRetourApp(state.uri.queryParameters['next']),
+          ),
+        ),
         // Session du site absente : « Retrouver mon projet » par code
         // (maquette CLI-05). L'adresse historique est gardée, tous les
         // écrans y envoient déjà ; le mot de passe reste en lien secondaire.
-        _page('/client/marketplace/login',
-            (_) => const ClientRetrouverScreen()),
+        _page(
+          '/client/marketplace/login',
+          (state) => ClientRetrouverScreen(
+            ensuite: cheminRetourApp(state.uri.queryParameters['next']),
+            suspendu: state.uri.queryParameters['suspendu'] == '1',
+          ),
+        ),
         _page('/client/connexion', (_) => const MarketplaceLoginScreen()),
         // « J'ai reçu un lien de signature » (maquette CLI-07) : le devis
         // reçu par e-mail se signe dans l'app, sans compte. « ?lien= » : le

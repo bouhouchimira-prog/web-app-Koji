@@ -51,7 +51,7 @@ Widget _app(_ApiCode api) {
     initialLocation: '/client/marketplace/login',
     routes: [
       GoRoute(path: '/client/marketplace/login', builder: (_, __) => const ClientRetrouverScreen()),
-      for (final c in ['/client-home', '/client/connexion']) GoRoute(path: c, builder: (_, s) => arrivee(s)),
+      for (final c in ['/client-home', '/login', '/signup', '/client/marketplace/new']) GoRoute(path: c, builder: (_, s) => arrivee(s)),
     ],
   );
   return ProviderScope(
@@ -90,9 +90,12 @@ void main() {
     expect(find.textContaining('SMS'), findsNothing);
     expect(find.textContaining('Téléphone'), findsNothing);
 
-    await tester.tap(find.text('Se connecter avec un mot de passe'));
+    // Lot E : écran des personnes déconnectées ; « Se connecter » (mot de
+    // passe, Google, Apple) et « Créer un compte » en liens secondaires ;
+    // « Décrire un projet » reste dans l'app.
+    await tester.tap(find.text('Se connecter'));
     await tester.pumpAndSettle();
-    expect(find.text('→ /client/connexion'), findsOneWidget);
+    expect(find.text('→ /login'), findsOneWidget);
   });
 
   testWidgets('adresse invalide : message, rien n\'est envoyé', (tester) async {
@@ -125,7 +128,8 @@ void main() {
     await tester.pump();
     await tester.pump();
     expect(api.demandes, hasLength(2));
-    expect(find.text('Nouveau code envoyé. Le précédent ne fonctionne plus.'), findsOneWidget);
+    // Neutre (audit n° 7) : rien ne part au-delà de 5 envois par heure.
+    expect(find.text("Si l'adresse est connue, un nouveau code arrive."), findsOneWidget);
     // Même message, qu'une adresse existe ou non : le site ne le dit pas.
     expect(find.text(messageCodeEnvoye), findsOneWidget);
 
@@ -176,5 +180,23 @@ void main() {
     await tester.pumpAndSettle();
     await expectLater(find.byType(ClientRetrouverScreen), matchesGoldenFile('goldens/cli05_retrouver.png'));
     expect(tester.takeException(), isNull);
+  });
+
+  testWidgets("lot E : « Décrire un projet » et « Créer un compte » restent dans l'app", (tester) async {
+    cadreTelephone(tester);
+    await tester.pumpWidget(_app(_ApiCode()));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Décrire un projet'));
+    await tester.pumpAndSettle();
+    expect(find.textContaining('→ /signup?next='), findsOneWidget);
+  });
+
+  testWidgets('lot E : « Créer un compte » ouvre l\'inscription de l\'app', (tester) async {
+    cadreTelephone(tester);
+    await tester.pumpWidget(_app(_ApiCode()));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Créer un compte'));
+    await tester.pumpAndSettle();
+    expect(find.text('→ /signup'), findsOneWidget);
   });
 }

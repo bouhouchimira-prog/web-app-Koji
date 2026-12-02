@@ -97,7 +97,7 @@ function filsRadar(db, userId) {
 }
 
 export async function GET(request) {
-  const userId = getVerifiedPortalUserId(request);
+  const userId = await getVerifiedPortalUserId(request);
   if (!userId) return ok({ conversations: [] });
 
   const db = await readDb();
@@ -125,7 +125,7 @@ export async function GET(request) {
 //   { fil: "kojipage:…", kind: "rdv_response", respondsToId, rdvStatus, adresseExacte? }
 export async function POST(request) {
   const body = await request.json().catch(() => ({}));
-  const userId = getVerifiedPortalUserId(request, body);
+  const userId = await getVerifiedPortalUserId(request, body);
   if (!userId) return badRequest("Session expirée. Reconnectez-vous.", 401);
   const db = await readDb();
   const user = (db.users || []).find((u) => u.id === userId);

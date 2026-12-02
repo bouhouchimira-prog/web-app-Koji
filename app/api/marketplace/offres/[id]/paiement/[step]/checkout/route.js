@@ -13,7 +13,7 @@ import { getStripe } from "../../../../../../../../lib/stripe";
 // definir des etapes a libelle libre (lib/chantier-paiements.js), qui ne
 // feraient pas de segments d'URL surs ni une cle stable.
 export async function POST(request, context) {
-  const portalUserId = getVerifiedPortalUserId(request);
+  const portalUserId = await getVerifiedPortalUserId(request);
   if (!portalUserId) return badRequest("Session expirée. Reconnectez-vous.", 401);
 
   const { id, step: paiementId } = await context.params;

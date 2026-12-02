@@ -9,6 +9,9 @@ import { normesFor } from "../../../../lib/renovation-question-bank";
 import ChoiceList from "../../../../components/ChoiceList";
 import { MESSAGE_LIEU, budgetDonne } from "../../../../lib/adresse-demande";
 import { InscriptionPublication } from "../../../../components/InscriptionPublication";
+import { CHAMPS_PROJET } from "../../../../lib/radar-details";
+import { normaliserDonnees } from "../../../../lib/radar-chat-engine";
+import { compresserPhoto, MESSAGE_PHOTOS_TROP_LOURDES } from "../../../../lib/photo-compression";
 import "../../cli02.css";
 import "../../cli03.css";
 import "../../cli-complements.css";
@@ -190,12 +193,33 @@ function looksRedundantWithPrompt(ack, prompt) {
   return shared / Math.min(ackWords.size, promptWords.size) >= 0.6;
 }
 
-function readAsDataUrl(file) {
-  return new Promise((resolve) => {
-    const reader = new FileReader();
-    reader.onload = () => resolve(String(reader.result || ""));
-    reader.readAsDataURL(file);
-  });
+// Réponses relues par le client, envoyées à l'expertise et publiées pour
+// les entreprises : sans les photos (envoyées une seule fois à part) ni les
+// marqueurs internes de l'écran (audit A1, A6).
+function reponsesSansPhotos(answers = {}) {
+  return Object.fromEntries(Object.entries(answers).filter(([cle]) => cle !== "photos" && !cle.startsWith("_")));
+}
+
+// Panneau « Votre projet se remplit au fil de vos réponses » (maquette
+// PRO-13.5, audit F1) : ce que l'assistant a déjà retenu, jamais de prix.
+function PanneauProjet({ projet }) {
+  const lignes = [
+    ["Pièce", projet?.piece],
+    ["Travaux", (projet?.travaux || []).join(" · ") || (projet?.metier ? projet.metier : "")],
+    ["Votre budget", projet?.budget],
+    ["Photos", projet?.photos ? `${projet.photos} ajoutée${projet.photos > 1 ? "s" : ""}` : ""],
+    ["Accès", projet?.acces],
+    ["Ville", projet?.ville]
+  ];
+  return (
+    <section className="kc3-pan kcr-projet" aria-label="Votre projet">
+      <h3>Votre projet se remplit au fil de vos réponses</h3>
+      {lignes.map(([libelle, valeur]) => (
+        <div className="kc-cr" key={libelle}><span>{libelle}</span><b className={valeur ? "" : "kcr-vide"}>{valeur || "à préciser"}</b></div>
+      ))}
+      <p className="kc-s">Votre projet est gardé si vous quittez : retrouvez-le dans Mes projets.</p>
+    </section>
+  );
 }
 
 // Ordre des phases de l'onglet "Offre IA", pour l'indicateur de
@@ -287,7 +311,12 @@ export default function NewRadarOffrePage() {
   // bandeau au-dessus du formulaire, le trombone reste le seul moyen
   // d'envoyer une photo.
   const [pendingPhotoRequest, setPendingPhotoRequest] = useState(null);
+  // Panneau « Votre projet se remplit » : renvoyé par le serveur à chaque tour.
+  const [projetEnCours, setProjetEnCours] = useState(null);
+  const [champsRecap, setChampsRecap] = useState([]);
   const draftIdRef = useRef("");
+  const cameraInputRef = useRef(null);
+  const galerieInputRef = useRef(null);
   const messagesEndRef = useRef(null);
   const bottomAnchorRef = useRef(null);
 
@@ -335,27 +364,18 @@ export default function NewRadarOffrePage() {
   function onPhotosChange(event) {
     const files = Array.from(event.target.files || []).slice(0, 8 - photos.length);
     if (!files.length) return;
-    Promise.all(files.map(readAsDataUrl)).then((dataUrls) => setPhotos((p) => [...p, ...dataUrls]));
+    // Réduites avant l'envoi (1 600 px, JPEG) : audit A6.
+    Promise.all(files.map((f) => compresserPhoto(f)))
+      .then((dataUrls) => setPhotos((p) => [...p, ...dataUrls.filter(Boolean)].slice(0, 8)));
     event.target.value = "";
   }
   function removePhoto(index) {
     setPhotos((p) => p.filter((_, i) => i !== index));
   }
 
-  // Enregistrement de la conversation (2 oct, demande d'Amira) — tache de
-  // fond, jamais bloquant, erreurs ignorees : n'interfere jamais avec la
-  // conversation garde-fou elle-meme si l'enregistrement echoue.
-  function logConversation(allTurns, metier) {
-    fetch("/api/radar-assistant/log", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({
-        conversationId,
-        turns: allTurns.map(({ role, text }) => ({ role, text })),
-        metier: metier || expertiseAnswers.metier || ""
-      })
-    }).catch(() => {});
-  }
+  // Journal de la conversation : écrit par le serveur à chaque tour
+  // (ai_conversations). L'ancien appel /api/radar-assistant/log, qui
+  // réécrivait tout l'état partagé à chaque message, est retiré (audit B15).
 
   // Ouvre directement la discussion : l'assistant koji ouvre lui-meme la
   // conversation (accueil personnalise par prenom, voir isFirstMessage dans
@@ -368,6 +388,7 @@ export default function NewRadarOffrePage() {
     setConversationId(`radarconv-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`);
     draftIdRef.current = "";
     setExpertiseAnswers({});
+    setProjetEnCours(null);
     setPendingChoice(null);
     setPendingPhotoRequest(null);
     setPhase("chat");
@@ -385,6 +406,7 @@ export default function NewRadarOffrePage() {
     setConversationId(`radarconv-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`);
     draftIdRef.current = id;
     setExpertiseAnswers({});
+    setProjetEnCours(null);
     setPendingChoice(null);
     setPendingPhotoRequest(null);
     setPhase("chat");
@@ -399,10 +421,17 @@ export default function NewRadarOffrePage() {
   async function loadDraftIntoRecap(id) {
     const response = await fetch(`/api/radar-chat/draft/${encodeURIComponent(id)}`);
     const body = await response.json();
-    const data = body.draft?.data || {};
+    if (!response.ok) throw new Error(body.error || "Brouillon introuvable.");
+    draftIdRef.current = id;
+    // Valeurs relues de façon tolérante : une liste enregistrée par l'IA ne
+    // casse plus l'écran (audit A4).
+    const data = normaliserDonnees(body.draft?.data || {});
     setMetier(data.metier || "Tout corps d'état");
     setMode("ia");
     setExpertiseAnswers({ ...data, _needsRoomBreakdown: Array.isArray(data.rooms) && data.rooms.length > 0, _freeformSummary: true });
+    // Champs affichés au récapitulatif : ceux que l'assistant a remplis (un
+    // champ vidé pendant la relecture reste à l'écran).
+    setChampsRecap(CHAMPS_PROJET.map((c) => c.cle).filter((cle) => Boolean(data[cle])));
     if (Array.isArray(data.photos)) setPhotos(data.photos);
     // Ville et budget donnés à l'assistant : « 69003 Lyon » ou « Lyon
     // 69003 » remplit la ville ; sinon le texte reste dans le champ, avec
@@ -440,6 +469,7 @@ export default function NewRadarOffrePage() {
           prenom
         })
       });
+      if (response.status === 413) throw new Error(MESSAGE_PHOTOS_TROP_LOURDES);
       if (!response.ok || !response.body) {
         const data = await response.json().catch(() => ({}));
         throw new Error(data.error || "L'assistant n'a pas pu répondre.");
@@ -465,7 +495,11 @@ export default function NewRadarOffrePage() {
           let data;
           try { data = JSON.parse(dataMatch[1]); } catch { continue; }
 
-          if (eventType === "delta") {
+          if (eventType === "draft") {
+            // Identifiant du brouillon dès le début du tour (audit A5) : une
+            // erreur plus loin ne fait plus repartir d'un brouillon vide.
+            if (data.draftId) draftIdRef.current = data.draftId;
+          } else if (eventType === "delta") {
             liveText += data.text;
             setStreamingText(liveText);
           } else if (eventType === "choice") {
@@ -506,11 +540,17 @@ export default function NewRadarOffrePage() {
             // visible uniquement sur le tout premier message).
             if (finalMessage) setTurns((current) => [...current, { role: "assistant", text: finalMessage, time: nowTime() }]);
             setStreamingText("");
-            logConversation([...nextTurns, ...(finalMessage ? [{ role: "assistant", text: finalMessage }] : [])], expertiseAnswers.metier);
+            if (data.projet) setProjetEnCours(data.projet);
             if (data.finished) {
               loadDraftIntoRecap(data.draftId).catch(() => setError("Impossible de charger le récapitulatif. Réessayez."));
             }
           } else if (eventType === "error") {
+            if (data.draftId) draftIdRef.current = data.draftId;
+            // Ce qui était déjà écrit reste dans le fil.
+            const partiel = liveText.trim();
+            if (partiel && !uiHandled) setTurns((current) => [...current, { role: "assistant", text: partiel, time: nowTime() }]);
+            liveText = "";
+            setStreamingText("");
             setError(data.message || "L'assistant n'a pas pu répondre.");
           }
         }
@@ -663,8 +703,10 @@ export default function NewRadarOffrePage() {
       const response = await fetch("/api/expertise-koji", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ answers, photos })
+        // Les photos partent une seule fois, à part (audit A6).
+        body: JSON.stringify({ answers: reponsesSansPhotos(answers), photos })
       });
+      if (response.status === 413) throw new Error(MESSAGE_PHOTOS_TROP_LOURDES);
       const data = await response.json();
       // Session absente ou expirée : l'inscription au dernier moment, puis
       // l'analyse reprend, sans rien perdre.
@@ -718,9 +760,15 @@ export default function NewRadarOffrePage() {
           lon: address.lon,
           budget: budget.trim(),
           conversationId,
+          // Tout ce que l'assistant a recueilli, avec les corrections du
+          // récapitulatif, pour les entreprises (audit A1) ; le brouillon
+          // publié quitte « Mes projets » (A3).
+          details: mode === "ia" ? reponsesSansPhotos(expertiseAnswers) : { intro: description.trim(), cotes: surface.trim() },
+          draftId: draftIdRef.current || undefined,
           consentement: true
         })
       });
+      if (response.status === 413) throw new Error(MESSAGE_PHOTOS_TROP_LOURDES);
       const data = await response.json();
       if (response.status === 401) {
         try { localStorage.removeItem("koji-user"); } catch { /* rien */ }
@@ -736,7 +784,22 @@ export default function NewRadarOffrePage() {
     }
   }
 
+  // « Modifier ma demande » (audit A8) : retour au récapitulatif, rien
+  // n'est effacé ; la saisie libre revient à son formulaire.
+  function modifierDemande() {
+    setError("");
+    setAccepte(false);
+    setPhase(mode === "ia" ? "recap" : "form");
+  }
+
+  // « Recommencer » efface la conversation : toujours après confirmation.
+  function confirmerRecommencer() {
+    if (typeof window !== "undefined" && !window.confirm("Recommencer depuis le début ? La conversation en cours sera effacée de cet écran (votre brouillon reste dans Mes projets).")) return;
+    restart();
+  }
+
   function restart() {
+    setProjetEnCours(null);
     setPhase(mode === "ia" ? "hero" : "form");
     setExpertise(null);
     setSelectedConseils(new Set());
@@ -823,9 +886,10 @@ export default function NewRadarOffrePage() {
           <div className="kc3-mh kcr-mh">
             <div>
               <b>Assistant Koji</b>
-              <small>Répondez à ses questions pour préparer votre demande</small>
+              {/* Transparence IA (maquette PRO-18, AI Act art. 50, audit F2). */}
+              <small>Assistant IA · peut se tromper, vous relisez tout avant de publier</small>
             </div>
-            <button type="button" className="kc3-lien" onClick={restart} disabled={sending}>Recommencer</button>
+            <button type="button" className="kc3-lien" onClick={confirmerRecommencer} disabled={sending}>Recommencer</button>
           </div>
 
           <div className="kc3-chat" role="log" aria-live="polite">
@@ -888,7 +952,6 @@ export default function NewRadarOffrePage() {
               allowUnknown={pendingChoice.allowUnknown}
               allowOther={pendingChoice.allowOther}
               onSubmit={answerText}
-              onRestart={restart}
               disabled={sending}
             />
           ) : null}
@@ -898,20 +961,17 @@ export default function NewRadarOffrePage() {
               <button type="button" title="Ajouter une photo" aria-label="Ajouter une photo" aria-haspopup="menu" aria-expanded={attachMenuOpen} onClick={() => setAttachMenuOpen((o) => !o)}>
                 <PaperclipIcon />
               </button>
+              {/* Entrées en boutons : atteignables au clavier (audit F9). */}
+              <input ref={cameraInputRef} type="file" accept="image/*" capture="environment" onChange={(e) => { onPhotosChange(e); setAttachMenuOpen(false); }} hidden />
+              <input ref={galerieInputRef} type="file" accept="image/*" multiple onChange={(e) => { onPhotosChange(e); setAttachMenuOpen(false); }} hidden />
               {attachMenuOpen ? (
                 <div className="kcr-menu" role="menu">
-                  <label role="menuitem">
-                    <input type="file" accept="image/*" capture="environment" onChange={(e) => { onPhotosChange(e); setAttachMenuOpen(false); }} hidden />
-                    <CameraIcon /> Prendre une photo
-                  </label>
-                  <label role="menuitem">
-                    <input type="file" accept="image/*" multiple onChange={(e) => { onPhotosChange(e); setAttachMenuOpen(false); }} hidden />
-                    <GalleryIcon /> Depuis la galerie
-                  </label>
+                  <button type="button" role="menuitem" onClick={() => cameraInputRef.current?.click()}><CameraIcon /> Prendre une photo</button>
+                  <button type="button" role="menuitem" onClick={() => galerieInputRef.current?.click()}><GalleryIcon /> Depuis la galerie</button>
                 </div>
               ) : null}
             </div>
-            <input value={draft} onChange={(e) => setDraft(e.target.value)} placeholder="Écrivez votre réponse…" aria-label="Votre réponse" disabled={sending} />
+            <input value={draft} onChange={(e) => setDraft(e.target.value)} placeholder={pendingChoice ? "Écrivez votre réponse, ou choisissez ci-dessus" : "Écrivez votre réponse…"} aria-label="Votre réponse" disabled={sending} />
             <button type="submit" disabled={sending || (!draft.trim() && photos.length === 0)} aria-label="Envoyer">
               <SendIcon />
             </button>
@@ -920,6 +980,8 @@ export default function NewRadarOffrePage() {
         </section>
       ) : null}
 
+      {phase === "chat" ? <PanneauProjet projet={projetEnCours} /> : null}
+
       {phase === "recap" ? (
         <>
           <section className="kc3-pan kcr-form">
@@ -927,24 +989,16 @@ export default function NewRadarOffrePage() {
               <h3>Voici le récapitulatif de votre projet</h3>
               <p className="kc-s">Modifiez directement ce qui ne convient pas avant de publier.</p>
             </div>
-            <Champ id="kcr-intro" label="Description" rows={3} value={expertiseAnswers.intro} onChange={(v) => setAnswerField("intro", v)} />
+            <Champ id="kcr-intro" label="Description" rows={4} value={expertiseAnswers.intro} onChange={(v) => setAnswerField("intro", v)} />
             <div className="kc-cr"><span>Métier</span><b>{metier}</b></div>
-            {expertiseAnswers.cadragePrecisions ? (
-              <div className="kcr-cr-l">
-                <span>Précisions sur les travaux</span>
-                <ul>
-                  {expertiseAnswers.cadragePrecisions.split(" ; ").map((reponse, index) => <li key={index}>{reponse}</li>)}
-                </ul>
-              </div>
-            ) : null}
+            {/* Chaque information retenue par l'assistant, modifiable ; seuls
+                les champs remplis s'affichent (audit D1). Ce que le client
+                corrige ici part aux entreprises (A1). */}
+            {CHAMPS_PROJET.filter(({ cle }) => cle !== "intro" && champsRecap.includes(cle)).map(({ cle, libelle, lignes }) => (
+              <Champ key={cle} id={`kcr-${cle}`} label={libelle} rows={lignes} value={expertiseAnswers[cle]} onChange={(v) => setAnswerField(cle, v)} />
+            ))}
             {villeChantier("kcr-ville", false)}
             {champBudget("kcr-budget")}
-            <Champ id="kcr-cotes" label="Surface" value={expertiseAnswers.cotes} onChange={(v) => setAnswerField("cotes", v)} />
-            <Champ id="kcr-disposition" label="Disposition" value={expertiseAnswers.disposition} onChange={(v) => setAnswerField("disposition", v)} />
-            <Champ id="kcr-etage" label="Étage" value={expertiseAnswers.etage} onChange={(v) => setAnswerField("etage", v)} />
-            <Champ id="kcr-ascenseur" label="Ascenseur" value={expertiseAnswers.ascenseur} onChange={(v) => setAnswerField("ascenseur", v)} />
-            <Champ id="kcr-acces" label="Accès" value={expertiseAnswers.acces} onChange={(v) => setAnswerField("acces", v)} />
-            <Champ id="kcr-stationnement" label="Stationnement" value={expertiseAnswers.stationnement} onChange={(v) => setAnswerField("stationnement", v)} />
           </section>
 
           {Array.isArray(expertiseAnswers.complements) && expertiseAnswers.complements.length > 0 ? (
@@ -998,20 +1052,19 @@ export default function NewRadarOffrePage() {
                 </div>
               ))}
             </section>
-          ) : expertiseAnswers._freeformSummary ? (
-            // L'IA decrit ces champs en texte libre au fil de la
-            // conversation — champs texte simples, modifiables, plutot que
-            // des cases a cocher.
-            <section className="kc3-pan kcr-form">
-              <Champ id="kcr-etat" label="État actuel" rows={2} value={expertiseAnswers.etatGeneral} onChange={(v) => setAnswerField("etatGeneral", v)} />
-              <Champ id="kcr-equipements" label="Équipements souhaités" rows={2} value={expertiseAnswers.equipements} onChange={(v) => setAnswerField("equipements", v)} />
-              <Champ id="kcr-style" label="Style / gamme" value={expertiseAnswers.style} onChange={(v) => setAnswerField("style", v)} />
-              <Champ id="kcr-travaux" label="Travaux" rows={3} value={expertiseAnswers.travauxDetail} onChange={(v) => setAnswerField("travauxDetail", v)} />
-              <Champ id="kcr-mesures" label="Mesures et quantités" rows={2} value={expertiseAnswers.travauxPrecisions} onChange={(v) => setAnswerField("travauxPrecisions", v)} />
-            </section>
           ) : null}
 
           <div className="kc-cr"><span>Photos</span><b>{photos.length > 0 ? `${photos.length} photo${photos.length > 1 ? "s" : ""} ajoutée${photos.length > 1 ? "s" : ""}` : "Aucune"}</b></div>
+          {photos.length > 0 ? (
+            <div className="kcr-photos">
+              {photos.map((photo, index) => (
+                <div className="kcr-photo" key={index}>
+                  <button type="button" onClick={() => setLightboxPhoto(photo)} aria-label={`Agrandir la photo ${index + 1}`}><img src={photo} alt={`Photo ${index + 1}`} /></button>
+                  <button type="button" className="x" onClick={() => removePhoto(index)} aria-label="Retirer la photo">×</button>
+                </div>
+              ))}
+            </div>
+          ) : null}
 
           {error ? <p className="kc-alerte" role="alert">{error}</p> : null}
           <button type="button" className="kc-btn" onClick={confirmRecap}>C'est correct</button>
@@ -1084,9 +1137,6 @@ export default function NewRadarOffrePage() {
           {(expertise.breakdown || []).length > 0 ? (
             <div className="kc-cr"><span>Travaux prévus</span><b>{expertise.breakdown.map((lot) => lot.room).join(", ")}</b></div>
           ) : null}
-          {expertise.delaiEstimeJours ? (
-            <div className="kc-cr"><span>Délai estimé</span><b>{expertise.delaiEstimeJours} jour{expertise.delaiEstimeJours > 1 ? "s" : ""}</b></div>
-          ) : null}
           <div className="kc-info">Chaque entreprise intéressée vous propose son prix, établi avec ses propres tarifs.</div>
 
           {expertise.conseils && expertise.conseils.length > 0 ? (
@@ -1119,7 +1169,7 @@ export default function NewRadarOffrePage() {
             {publishing ? "Publication…" : "Publier mon projet"}
           </button>
           <div className="kc-suite">
-            <button type="button" className="kc-lien" onClick={restart}>Modifier ma demande</button>
+            <button type="button" className="kc-lien" onClick={modifierDemande}>Modifier ma demande</button>
             <button type="button" className="kc-lien" onClick={() => launchExpertise()}>Relancer l'analyse</button>
           </div>
         </div>

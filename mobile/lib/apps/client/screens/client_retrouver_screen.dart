@@ -4,10 +4,8 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
-import 'package:url_launcher/url_launcher.dart';
-
 import 'package:koji/app/koji_web_api_client.dart';
-import 'package:koji/app/koji_web_api_config.dart';
+import 'package:koji/apps/client/liens_entrants.dart';
 import 'package:koji/apps/client/screens/client_profil_screen.dart'
     show masquerEmail;
 import 'package:koji/design/koji_brand_marks.dart';
@@ -28,8 +26,19 @@ final _emailValide = RegExp(r'^[^\s@]+@[^\s@]+\.[^\s@]+$');
 /// connexion par mot de passe (cookie `koji_portal_session`, gardé de la
 /// même façon). Celle-ci reste accessible par un lien discret.
 /// Gabarit web : components/RetrouverMonProjet.jsx.
+///
+/// Lot E (audit du 1er déc. 2026, n° 3 et 9) : c'est l'écran des personnes
+/// déconnectées au démarrage, avec « Se connecter » et « Créer un compte »
+/// en liens secondaires ; « Décrire un projet » reste dans l'app (création
+/// du compte de l'app, puis la description). [ensuite] : page de l'app à
+/// ouvrir après la connexion (lien reçu, notification touchée).
 class ClientRetrouverScreen extends ConsumerStatefulWidget {
-  const ClientRetrouverScreen({super.key});
+  const ClientRetrouverScreen({super.key, this.ensuite, this.suspendu = false});
+
+  final String? ensuite;
+
+  /// Arrivée après le refus d'un compte suspendu (audit n° 34).
+  final bool suspendu;
 
   @override
   ConsumerState<ClientRetrouverScreen> createState() =>
@@ -85,7 +94,8 @@ class _ClientRetrouverScreenState extends ConsumerState<ClientRetrouverScreen> {
         _etapeCode = true;
         _code.clear();
         if (renvoi) {
-          _info = 'Nouveau code envoyé. Le précédent ne fonctionne plus.';
+          // Neutre (audit n° 7) : au-delà de 5 envois par heure, rien ne part.
+          _info = "Si l'adresse est connue, un nouveau code arrive.";
         }
       });
       _compter();
@@ -114,7 +124,7 @@ class _ClientRetrouverScreenState extends ConsumerState<ClientRetrouverScreen> {
       if (!mounted) return;
       ref.invalidate(clientProjetsProvider);
       ref.invalidate(clientNotificationsProvider);
-      context.go('/client-home');
+      context.go(widget.ensuite ?? '/client-home');
     } catch (err) {
       if (!mounted) return;
       setState(() {
@@ -134,21 +144,24 @@ class _ClientRetrouverScreenState extends ConsumerState<ClientRetrouverScreen> {
         _info = '';
       });
 
-  Future<void> _decrireProjet() async {
-    try {
-      await launchUrl(
-        Uri.parse('${KojiWebApiConfig.baseUrl}'
-            '/login?type=particulier&mode=inscription'),
-        mode: LaunchMode.externalApplication,
-      );
-    } catch (_) {
-      if (!mounted) return;
-      ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(content: Text("Impossible d'ouvrir le site Koji.")));
-    }
+  /// Reste dans l'app (audit n° 9) : avant, le site s'ouvrait dans le
+  /// navigateur et y créait un compte à mot de passe que l'app refusait.
+  void _decrireProjet() => context.push(cheminDecrireProjet(
+        sessionOuverte: ref.read(kojiWebApiClientProvider).isLoggedIn,
+      ));
+
+  String _avecSuite(String chemin) {
+    final suite = widget.ensuite;
+    return suite == null
+        ? chemin
+        : '$chemin?next=${Uri.encodeQueryComponent(suite)}';
   }
 
-  void _motDePasse() => context.push('/client/connexion');
+  /// Connexion par mot de passe, Google ou Apple (compte de l'app ; le
+  /// mot de passe du site y est aussi accepté).
+  void _motDePasse() => context.push(_avecSuite('/login'));
+
+  void _creerCompte() => context.push(_avecSuite('/signup'));
 
   @override
   Widget build(BuildContext context) {
@@ -230,6 +243,7 @@ class _ClientRetrouverScreenState extends ConsumerState<ClientRetrouverScreen> {
                       'votre demande. Vous recevez un code, pas de mot de '
                       'passe à retenir.',
                       style: ClCharte.texte(14, hauteur: 1.5)),
+                  if (widget.suspendu) const ClInfo(messageCompteSuspendu),
                   ClChamp(
                     label: 'Adresse e-mail',
                     controller: _email,
@@ -247,7 +261,7 @@ class _ClientRetrouverScreenState extends ConsumerState<ClientRetrouverScreen> {
                   _phrase([
                     'Nouveau sur Koji ? ',
                     ('Décrire un projet', _decrireProjet),
-                    ' : créez votre accès, puis décrivez vos travaux.',
+                    ' : créez votre compte, puis décrivez vos travaux.',
                   ]),
                   // CLI-07 : le devis reçu par e-mail se signe dans l'app.
                   _phrase([
@@ -258,7 +272,11 @@ class _ClientRetrouverScreenState extends ConsumerState<ClientRetrouverScreen> {
                     ),
                     ' : il s\'ouvre ici, sans cette étape.',
                   ]),
-                  _phrase([('Se connecter avec un mot de passe', _motDePasse)]),
+                  _phrase([
+                    ('Se connecter', _motDePasse),
+                    ' avec un mot de passe, Google ou Apple · ',
+                    ('Créer un compte', _creerCompte),
+                  ]),
                 ]),
               ),
             ),
@@ -306,6 +324,12 @@ class _ClientRetrouverScreenState extends ConsumerState<ClientRetrouverScreen> {
   }
 }
 
+/// « Décrire un projet » : la description dans l'app si un espace est
+/// ouvert, sinon la création du compte de l'app qui y mène ensuite.
+String cheminDecrireProjet({required bool sessionOuverte}) => sessionOuverte
+    ? '/client/marketplace/new'
+    : '/signup?next=${Uri.encodeQueryComponent('/client/marketplace/new')}';
+
 /// Bandeau du haut (`.cl-top`) : le mot-symbole sable, seul.
 class _Bandeau extends StatelessWidget {
   const _Bandeau();
@@ -321,15 +345,19 @@ class _Bandeau extends StatelessWidget {
         alignment: Alignment.centerLeft,
         // Retour (T-55) : l'écran était une impasse, sans bouton ni geste
         // pour revenir. Revient à l'écran précédent, sinon à l'accueil.
+        // Écran de démarrage sans session (lot E) : rien derrière, pas de
+        // retour.
         child: Row(children: [
-          IconButton(
-            tooltip: 'Retour',
-            padding: EdgeInsets.zero,
-            constraints: const BoxConstraints(minWidth: 40, minHeight: 32),
-            icon: const Icon(Icons.chevron_left, color: ClCharte.sable, size: 28),
-            onPressed: () => context.canPop() ? context.pop() : context.go('/client-home'),
-          ),
-          const SizedBox(width: 4),
+          if (context.canPop()) ...[
+            IconButton(
+              tooltip: 'Retour',
+              padding: EdgeInsets.zero,
+              constraints: const BoxConstraints(minWidth: 40, minHeight: 32),
+              icon: const Icon(Icons.chevron_left, color: ClCharte.sable, size: 28),
+              onPressed: () => context.pop(),
+            ),
+            const SizedBox(width: 4),
+          ],
           const KojiWordmark(height: 13, color: ClCharte.sable),
         ]),
       ),

@@ -17,6 +17,7 @@ import { villeSeule } from "../../../../../lib/radar-display";
 import { distanceKm } from "../../../../../lib/geo";
 import { prefsCompte } from "../../../../../lib/compte-serveur";
 import { paireBloquee } from "../../../../../lib/blocages";
+import { detailsAffiches } from "../../../../../lib/radar-details";
 
 // Detail cote entreprise (Koji Pro) d'une offre Radar des Chantiers.
 // Regle unique (decisions du 4 septembre) : aucune coordonnee visible
@@ -39,6 +40,9 @@ function detailOffer(offer, rdvUnlocked, photosUnlocked) {
     delaiEstimeJours: offer.delaiEstimeJours || null,
     // Budget facultatif du client (maquette PRO-13.5), tel qu'il l'a donné.
     budget: fixText(offer.budget || ""),
+    // Ce que l'assistant a recueilli et que le client a relu (audit A1),
+    // nettoyé de son identité et de son adresse à la publication.
+    details: detailsAffiches(offer),
     // Demande publiée avec la ville seule : l'adresse exacte arrive à la
     // confirmation de la visite (lib/adresse-demande.js).
     adresseApresVisite: !rdvUnlocked || !offer.address,
@@ -116,7 +120,7 @@ export async function GET(request, context) {
         metier: offre.metier || "",
         ville: villeSeule([offre.postalCode, offre.city].filter(Boolean).join(" "))
       }),
-      aVerifier: listeAVerifier([offre.description, ...(offre.ouvrages || []).flatMap((o) => [o.room, ...(o.postes || [])])].join(" ")).map((p) => p.libelle),
+      aVerifier: listeAVerifier([offre.description, offre.details?.resume || "", ...(offre.ouvrages || []).flatMap((o) => [o.room, ...(o.postes || [])])].join(" ")).map((p) => p.libelle),
       raisonsPasInteresse: RAISONS_PAS_INTERESSE,
       // Langue de l'artisan (PRO-15.1) : ses messages au client partent
       // traduits en français, avec l'original (« voir l'original »).

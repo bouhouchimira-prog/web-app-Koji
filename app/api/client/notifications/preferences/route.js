@@ -10,7 +10,7 @@ import { FAMILLES_NOTIFICATIONS, lireModification, preferencesNotifications } fr
 // aucun identifiant envoyé par l'appareil n'est cru.
 
 async function compteDeLaSession(request) {
-  const userId = getVerifiedPortalUserId(request);
+  const userId = await getVerifiedPortalUserId(request);
   if (!userId) return { erreur: badRequest("Session expirée. Reconnectez-vous.", 401) };
   const users = await readUsers();
   const user = users.find((u) => u.id === userId && u.accountType === "particulier");

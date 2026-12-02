@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useId, useState } from "react";
 
 // Presentation standard des questions a choix de l'assistant koji (10 oct,
 // specification precise d'Amira) — liste verticale a selection multiple,
@@ -15,9 +15,11 @@ import { useState } from "react";
 const UNKNOWN_OPTION = "Je ne sais pas";
 const OTHER_OPTION = "Autre, précisez";
 
-function Row({ label, selected, onClick }) {
+// Accessibilité (audit F8) : case à cocher en choix multiple, bouton radio
+// en choix unique, état annoncé.
+function Row({ label, selected, onClick, multiple }) {
   return (
-    <button type="button" className={`choice-list-row ${selected ? "selected" : ""}`} onClick={onClick}>
+    <button type="button" role={multiple ? "checkbox" : "radio"} aria-checked={selected} className={`choice-list-row ${selected ? "selected" : ""}`} onClick={onClick}>
       <span className="choice-list-checkbox" aria-hidden="true">
         {selected ? (
           <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="white" strokeWidth="3" strokeLinecap="round" strokeLinejoin="round">
@@ -39,6 +41,7 @@ function Row({ label, selected, onClick }) {
 // app/api/radar-assistant/route.js) qui attend EXACTEMENT ce separateur.
 export default function ChoiceList({ question, options, multiple, allowUnknown = true, allowOther = true, separator = ", ", onSubmit, onRestart, disabled }) {
   const [selected, setSelected] = useState(new Set());
+  const idQuestion = useId();
   const [otherOpen, setOtherOpen] = useState(false);
   const [otherText, setOtherText] = useState("");
 
@@ -90,14 +93,16 @@ export default function ChoiceList({ question, options, multiple, allowUnknown =
 
   return (
     <div className="choice-list">
-      {question ? <p className="choice-list-question">{question}</p> : null}
-      <div className="choice-list-rows">
+      {question ? <p className="choice-list-question" id={idQuestion}>{question}</p> : null}
+      {multiple ? <p className="choice-list-question">Plusieurs choix possibles.</p> : null}
+      <div className="choice-list-rows" role={multiple ? "group" : "radiogroup"} aria-labelledby={question ? idQuestion : undefined} aria-label={question ? undefined : "Réponses proposées"}>
         {allOptions.map((option) => (
           <Row
             key={option}
             label={option}
             selected={option === OTHER_OPTION ? otherOpen : selected.has(option)}
             onClick={() => toggle(option)}
+            multiple={multiple || option === OTHER_OPTION}
           />
         ))}
       </div>

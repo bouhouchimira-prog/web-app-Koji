@@ -13,7 +13,7 @@ import { bloquer, debloquer, entrepriseEnContact, vueBlocagesParticulier } from 
 //   DELETE ?entrepriseUserId=…                     → débloque
 
 export async function GET(request) {
-  const userId = getVerifiedPortalUserId(request);
+  const userId = await getVerifiedPortalUserId(request);
   if (!userId) return badRequest("Session expirée. Reconnectez-vous.", 401);
   const db = await readDb();
   return ok(vueBlocagesParticulier(db, userId));
@@ -27,7 +27,7 @@ async function lever(userId, entrepriseUserId) {
 
 export async function POST(request) {
   const body = await request.json().catch(() => ({}));
-  const userId = getVerifiedPortalUserId(request, body);
+  const userId = await getVerifiedPortalUserId(request, body);
   if (!userId) return badRequest("Session expirée. Reconnectez-vous.", 401);
   const entrepriseUserId = String(body.entrepriseUserId || "").trim();
   if (!entrepriseUserId) return badRequest("Entreprise manquante.");
@@ -42,7 +42,7 @@ export async function POST(request) {
 }
 
 export async function DELETE(request) {
-  const userId = getVerifiedPortalUserId(request);
+  const userId = await getVerifiedPortalUserId(request);
   if (!userId) return badRequest("Session expirée. Reconnectez-vous.", 401);
   const entrepriseUserId = new URL(request.url).searchParams.get("entrepriseUserId") || "";
   if (!entrepriseUserId) return badRequest("Entreprise manquante.");

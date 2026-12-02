@@ -138,3 +138,12 @@
 /* Fiche d'une demande : la demande à gauche, les entreprises et le fil à droite. */
 .kcr.kcr-large{max-width:1100px}
 @media (min-width:900px){.kc3-cols.kcr-cols{grid-template-columns:360px minmax(0,1fr)}}
+
+/* Lot D (2 déc.) : entrées du menu de pièce jointe en boutons (clavier),
+   panneau « Votre projet se remplit au fil de vos réponses » (PRO-13.5). */
+.kc .kcr-menu button{display:flex;gap:10px;align-items:center;padding:11px 14px;font-size:14px;color:#101529;border:0;border-bottom:1px solid #EFEBE3;background:#FFFFFF;cursor:pointer;text-align:left;width:100%}
+.kc .kcr-menu button:last-child{border-bottom:0}
+.kc .kcr-menu button:hover,.kc .kcr-menu button:focus-visible{background:#F8F6F1}
+.kcr-projet h3{font-size:15px;margin:0 0 4px}
+.kcr-projet .kc-cr b{white-space:normal;text-align:right}
+.kcr-projet .kcr-vide{color:#6B6A66;font-weight:400}

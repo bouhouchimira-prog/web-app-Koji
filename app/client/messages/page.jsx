@@ -9,6 +9,7 @@ import { MESSAGE_ADRESSE_VISITE } from "../../../lib/adresse-demande";
 import { AdresseVisiteChamp } from "../../../components/AdresseVisiteChamp";
 import "../cli03.css";
 import "../cli-complements.css";
+import { LienConnexionRetour } from "../../../components/LienConnexionRetour";
 
 // Koji Client · Messages (maquette CLI-03). Un fil par entreprise et par
 // demande : liste à gauche et fil à droite sur ordinateur, fil plein écran
@@ -333,7 +334,7 @@ function Messages() {
         <main className="kc-m">
           <div className="kc-body" style={{ maxWidth: 520 }}>
             <p className="kc-p">Connectez-vous pour retrouver vos échanges avec les entreprises.</p>
-            <Link className="kc-btn" href="/login?type=particulier">Se connecter</Link>
+            <LienConnexionRetour />
           </div>
         </main>
       </div>

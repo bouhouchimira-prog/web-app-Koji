@@ -17,7 +17,7 @@ export async function GET(request, context) {
   const entrepriseUserId = new URL(request.url).searchParams.get("entrepriseUserId") || "";
   if (!entrepriseUserId) return badRequest("Entreprise non précisée.");
 
-  const portalUserId = getVerifiedPortalUserId(request);
+  const portalUserId = await getVerifiedPortalUserId(request);
   if (!portalUserId) return badRequest("Session expirée. Reconnectez-vous.", 401);
 
   const db = await readDb();

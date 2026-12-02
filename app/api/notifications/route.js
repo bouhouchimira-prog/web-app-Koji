@@ -15,7 +15,7 @@ import { notificationsVisibles } from "../../../lib/blocages";
 async function resolveRequesterId(request, body, db) {
   const companyScope = body ? await resolveUserId(request, body, db) : await getUserScope(request, db);
   if (companyScope) return companyScope;
-  return getVerifiedPortalUserId(request, body);
+  return await getVerifiedPortalUserId(request, body);
 }
 
 function normalizeNotification(notification) {

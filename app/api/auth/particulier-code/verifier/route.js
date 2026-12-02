@@ -1,6 +1,6 @@
 import { ok, badRequest } from "../../../../../lib/http";
 import { readDb, writeDb } from "../../../../../lib/db";
-import { issuePortalToken } from "../../../../../lib/portal-session";
+import { jetonPortailPour } from "../../../../../lib/portal-session";
 import { setSessionCookie } from "../../../../../lib/session-cookies";
 import { requestLogger } from "../../../../../lib/logger";
 import { adresseNormalisee, cleAdresse, nettoyerCodes, verifierCode, ERREUR_CODE, ERREUR_EPUISE } from "../../../../../lib/code-particulier";
@@ -53,7 +53,7 @@ export async function POST(request) {
         clientAccess: compte.clientAccess || {}
       }
     });
-    setSessionCookie(response, "portal", issuePortalToken(compte.id));
+    setSessionCookie(response, "portal", jetonPortailPour(compte));
     return response;
   } catch (error) {
     log.fail(error);

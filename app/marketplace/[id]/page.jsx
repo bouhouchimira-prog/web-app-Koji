@@ -432,6 +432,29 @@ export default function MarketplaceOffreDetailPage() {
                   {(offre.ouvrages || []).flatMap((lot) => lot.postes || []).map((poste, i) => <li key={i}>{poste}</li>)}
                 </ul>
               </div>
+              {/* Ce que l'assistant Koji a recueilli, relu par le client
+                  (audit A1) : jamais son identité ni son adresse. */}
+              {offre.details ? (
+                <div className="rd-sec">
+                  <span>Le projet en détail</span>
+                  {offre.details.resume ? <p className="rd-p" style={{ whiteSpace: "pre-line" }}>{offre.details.resume}</p> : null}
+                  {offre.details.pieces?.length ? (
+                    <ul className="rd-ul">
+                      {offre.details.pieces.map((p, i) => <li key={i}><b>{p.label}</b>{p.summary ? ` : ${p.summary}` : ""}{p.metiers?.length ? ` (${p.metiers.join(", ")})` : ""}</li>)}
+                    </ul>
+                  ) : null}
+                  {offre.details.complements?.length ? (
+                    <ul className="rd-ul">
+                      {offre.details.complements.map((c, i) => <li key={i}>{c.item}{c.precision ? ` (${c.precision})` : ""}</li>)}
+                    </ul>
+                  ) : null}
+                  {offre.details.champs?.length ? (
+                    <div className="rd-facts">
+                      {offre.details.champs.map((c) => <div key={c.cle || c.libelle}><span>{c.libelle}</span><b>{c.valeur}</b></div>)}
+                    </div>
+                  ) : null}
+                </div>
+              ) : null}
               {offre.photosUnlocked && offre.photos?.length > 0 ? (
                 <div className="rd-ph">{offre.photos.map((photo, index) => <img key={index} src={photo} alt={`Photo ${index + 1} du chantier`} />)}</div>
               ) : offre.photosCount > 0 ? (

@@ -86,7 +86,7 @@ export async function GET(request) {
   const entreprise = await exportEntreprise(request, db);
   if (entreprise) return ok({ export: entreprise, generatedAt: new Date().toISOString() });
 
-  const portalUserId = getVerifiedPortalUserId(request);
+  const portalUserId = await getVerifiedPortalUserId(request);
   if (portalUserId) return ok({ export: await exportCompletParticulier(db, portalUserId), generatedAt: new Date().toISOString() });
 
   const workerId = getVerifiedWorkerId(request);

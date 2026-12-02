@@ -7,7 +7,7 @@ import { getDraft } from "../../../../../lib/radar-offer-draft";
 // charger "l'etat structure en base" une fois terminer_collecte appelee
 // par le nouveau chat (app/client/radar/new-chat/page.jsx).
 export async function GET(request, context) {
-  const portalUserId = getVerifiedPortalUserId(request);
+  const portalUserId = await getVerifiedPortalUserId(request);
   if (!portalUserId) return badRequest("Session expirée. Reconnectez-vous.", 401);
 
   const { id } = await context.params;

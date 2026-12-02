@@ -93,7 +93,7 @@ describe("Koji Client : aide (CLI-06)", () => {
 
   it("filtre la FAQ sur la question tapée, sans accents ni mots vides", async () => {
     const { chercherAide } = await import("../../lib/aide-client.js");
-    assert.deepEqual(chercherAide("puis-je annuler après avoir signé ?").map((r) => r.question), ["Puis-je changer d'avis après avoir signé ?"]);
+    assert.deepEqual(chercherAide("puis-je annuler après avoir signé ?").map((r) => r.question), ["Puis-je changer d'avis après signature ?"]);
     assert.ok(chercherAide("retenue").some((r) => r.question === "Qu'est-ce que la retenue de garantie ?"));
     assert.ok(chercherAide("PHOTOS").some((r) => r.question === "Qui voit mes photos ?"));
     assert.deepEqual(chercherAide("  "), []);

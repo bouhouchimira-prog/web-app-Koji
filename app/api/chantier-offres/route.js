@@ -11,6 +11,8 @@ import { fixObjectText, fixText } from "../../../lib/text";
 import { maxLength, validateFields } from "../../../lib/validators";
 import { MESSAGE_SUSPENDU, compteSuspendu } from "../../../lib/moderation";
 import { budgetDonne, lieuDePublication } from "../../../lib/adresse-demande";
+import { detailsPourEntreprises } from "../../../lib/radar-details";
+import { getDraft, markDraftPublished } from "../../../lib/radar-offer-draft";
 
 // V1 de Radar des Chantiers : cote particulier — creer/lister ses propres
 // offres. Stocke dans le blob koji_web_state (db.chantierOffres), pas
@@ -27,12 +29,14 @@ import { budgetDonne, lieuDePublication } from "../../../lib/adresse-demande";
 // fourchette calculee depuis la bibliotheque de prix n'a plus de sens a
 // annoncer au client ni aux entreprises.
 
+// Sans la durée estimée par l'IA : jamais montrée au particulier (audit D4).
 function publicOffer(offer, hasArtisanReply) {
-  return { ...fixObjectText(offer), hasArtisanReply };
+  const { delaiEstimeJours: _delai, ...reste } = offer;
+  return { ...fixObjectText(reste), hasArtisanReply };
 }
 
 export async function GET(request) {
-  const userId = getVerifiedPortalUserId(request);
+  const userId = await getVerifiedPortalUserId(request);
   if (!userId) return ok({ offres: [] });
 
   const db = await readDb();
@@ -54,7 +58,7 @@ export async function GET(request) {
 
 export async function POST(request) {
   const body = await request.json().catch(() => ({}));
-  const userId = getVerifiedPortalUserId(request, body);
+  const userId = await getVerifiedPortalUserId(request, body);
   if (!userId) return badRequest("Session expirée. Reconnectez-vous.", 401);
 
   const expertiseId = String(body.expertiseId || "");
@@ -104,6 +108,21 @@ export async function POST(request) {
     }))
     .filter((r) => r.postes.length > 0);
 
+  // Détails du projet : le récapitulatif relu et corrigé par le client
+  // (`details`), sinon le brouillon de l'assistant (anciennes versions de
+  // l'app). Le brouillon n'est lu que s'il appartient à ce particulier.
+  let brouillon = null;
+  const draftId = String(body.draftId || "").trim();
+  if (draftId) {
+    try {
+      const lu = await getDraft(draftId);
+      if (lu && lu.user_id === userId) brouillon = lu;
+    } catch { /* la publication passe sans le brouillon */ }
+  }
+  const details = body.details && typeof body.details === "object" && !Array.isArray(body.details)
+    ? body.details
+    : (brouillon?.data || {});
+
   const selectedIds = new Set(Array.isArray(body.conseilsSelectionnes) ? body.conseilsSelectionnes.map(String) : []);
   const allConseils = expertise.expertiseConseils || [];
   // Fourchette de prix retiree (17 oct, demande d'Amira) : chaque
@@ -148,7 +167,11 @@ export async function POST(request) {
     // Preuve de l'accord donné à la publication (maquette CLI-01 : case
     // jamais pré-cochée). Vide pour une demande publiée avant le 18 nov.
     // ou depuis une version de l'app qui n'envoie pas encore l'accord.
-    consentementLe: body.consentement === true ? now : ""
+    consentementLe: body.consentement === true ? now : "",
+    // Tout ce que l'assistant a recueilli, relu par le client (audit A1) :
+    // lu par les entreprises sur la fiche du Radar, sans identité ni adresse.
+    details: detailsPourEntreprises(details, { nomClient: user.name || user.email || "" }),
+    draftId: brouillon ? brouillon.id : ""
   };
 
   db.chantierOffres.unshift(offer);
@@ -206,6 +229,9 @@ export async function POST(request) {
   } catch { /* la publication passe avant l'alerte */ }
 
   await writeDb(db);
+
+  // Le brouillon publié quitte « Mes projets » (audit A3) ; jamais bloquant.
+  if (brouillon) await markDraftPublished(brouillon.id, userId, offer.id).catch(() => {});
 
   // Relie le devis interne a l'offre maintenant qu'elle existe (pour le
   // retrouver depuis /devis, et pour app/api/estimer-devis/route.js qui en

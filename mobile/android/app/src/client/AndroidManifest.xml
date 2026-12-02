@@ -1,0 +1,28 @@
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+    <!-- Koji (com.koji.client) seulement : Android App Links (lot E, audit
+         du 1er déc. 2026, n° 11). Un lien https://getkoji.io/client/… ou
+         /signature/… touché dans un e-mail ouvre l'app quand elle est
+         installée ; le routeur le traduit (lib/apps/client/liens_entrants.dart).
+         autoVerify : Android vérifie https://getkoji.io/.well-known/assetlinks.json
+         (public/.well-known/assetlinks.json du site). Tant que l'empreinte
+         SHA-256 de la clé de signature Play n'y est pas, la vérification
+         échoue et le lien s'ouvre dans le navigateur, comme avant.
+         Les avenants (/signature/avenant/…) restent sur le site. -->
+    <application>
+        <activity android:name="com.koji.pro.MainActivity">
+            <intent-filter android:autoVerify="true">
+                <action android:name="android.intent.action.VIEW" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <category android:name="android.intent.category.BROWSABLE" />
+                <data android:scheme="https" />
+                <data android:host="getkoji.io" />
+                <data android:host="www.getkoji.io" />
+                <data android:pathPrefix="/client" />
+                <data android:path="/signature/login" />
+                <!-- /signature/{jeton} sans /signature/avenant/{jeton}
+                     (Android 12 et plus ; avant, le navigateur). -->
+                <data android:pathAdvancedPattern="/signature/[A-Za-z0-9_-]+" />
+            </intent-filter>
+        </activity>
+    </application>
+</manifest>

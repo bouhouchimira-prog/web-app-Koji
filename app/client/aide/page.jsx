@@ -15,6 +15,13 @@ import "../cli03.css";
 // Délai de réponse de Koji : promis seulement sur le site entreprise, il
 // n'est pas écrit ici.
 
+// « Koji répond ou renvoie à la bonne page » (CLI-06) : chaque réponse
+// mène à la page qui la concerne.
+function LienReponse({ lien }) {
+  if (!lien?.web) return null;
+  return <Link className="kc3-lien" href={lien.web}>{lien.libelle} ›</Link>;
+}
+
 function Theme({ theme, ouvert, onBascule }) {
   return (
     <div>
@@ -24,7 +31,7 @@ function Theme({ theme, ouvert, onBascule }) {
       </button>
       {ouvert ? (
         <div className="kc3-qr">
-          {theme.questions.map(([q, r]) => <div key={q}><b>{q}</b><p>{r}</p></div>)}
+          {theme.questions.map((x) => <div key={x.question}><b>{x.question}</b><p>{x.reponse}</p><LienReponse lien={x.lien} /></div>)}
         </div>
       ) : null}
     </div>
@@ -95,7 +102,7 @@ export default function ClientAidePage() {
     resultats.length ? (
       <div className="kc3-list" aria-live="polite">
         {resultats.map((r) => (
-          <div key={r.question} className="kc3-qr seul"><div><b>{r.question}</b><p>{r.reponse}</p><small className="kc-s">{r.theme}</small></div></div>
+          <div key={r.question} className="kc3-qr seul"><div><b>{r.question}</b><p>{r.reponse}</p><LienReponse lien={r.lien} /> <small className="kc-s">{r.theme}</small></div></div>
         ))}
       </div>
     ) : (

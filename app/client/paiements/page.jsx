@@ -5,6 +5,7 @@ import { useCallback, useEffect, useState } from "react";
 import { ClientTopbar, CHARTE_CLIENT } from "../../../components/ClientTopbar";
 import { BoutonPayer, ListePaiements, RetourPaiement } from "../../../components/PaiementsClient";
 import "../cli02.css";
+import { LienConnexionRetour } from "../../../components/LienConnexionRetour";
 
 // Koji Client · « Paiements » (maquette CLI-02) : les factures de tous les
 // chantiers du particulier, regroupées par chantier, avec le même rendu que
@@ -35,7 +36,7 @@ export default function PaiementsClient() {
     corps = (
       <div className="kc-body" style={{ maxWidth: 520 }}>
         <p className="kc-p">Votre session a expiré. Connectez-vous pour retrouver vos paiements.</p>
-        <Link className="kc-btn" href="/login?type=particulier">Se connecter</Link>
+        <LienConnexionRetour />
       </div>
     );
   } else if (etat === "erreur") {

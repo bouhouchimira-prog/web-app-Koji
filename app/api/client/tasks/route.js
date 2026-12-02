@@ -27,7 +27,7 @@ export async function PATCH(request) {
   const db = await readDb();
   const now = new Date().toISOString();
 
-  const userId = getVerifiedPortalUserId(request, body);
+  const userId = await getVerifiedPortalUserId(request, body);
   const taskId = body.taskId || "";
   const action = body.action || "validate";
 

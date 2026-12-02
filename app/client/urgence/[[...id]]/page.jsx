@@ -7,6 +7,7 @@ import { ClientTopbar, CHARTE_CLIENT } from "../../../../components/ClientTopbar
 import { fichierPourEnvoi } from "../../../../lib/fichier-client";
 import { euros2 } from "../../../../lib/intervention-rapide";
 import "../../../urgences/urgences.css";
+import { LienConnexionRetour } from "../../../../components/LienConnexionRetour";
 
 // Koji Client · commander une urgence (maquette PRO-17, écrans A à D) :
 // /client/urgence (A, choisir), /client/urgence/nouvelle/{type} (B, deux
@@ -49,7 +50,7 @@ function Deconnecte() {
   return (
     <Cadre titre="Urgence" sousTitre="connexion nécessaire">
       <p className="kc-p">Connectez-vous à votre espace Koji pour commander une urgence : l'artisan qui accepte reçoit votre adresse et votre téléphone quand vous confirmez.</p>
-      <Link className="kc-btn" href="/login?type=particulier">Se connecter</Link>
+      <LienConnexionRetour />
     </Cadre>
   );
 }

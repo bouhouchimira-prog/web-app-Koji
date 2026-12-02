@@ -54,7 +54,7 @@ export async function POST(request) {
   // nom invente) dans le fil d'une entreprise en devinant/connaissant un
   // taskId (ids previsibles, t-${Date.now()}).
   const workerId = source === "worker" ? getVerifiedWorkerId(request, body) : "";
-  const portalUserId = source === "client" ? getVerifiedPortalUserId(request, body) : "";
+  const portalUserId = source === "client" ? await getVerifiedPortalUserId(request, body) : "";
   if (source === "worker" && !workerId) return badRequest("Session expiree. Reconnectez-vous.", 401);
   if (source === "client" && !portalUserId) return badRequest("Session expiree. Reconnectez-vous.", 401);
   if (source === "client" && particulierSuspendu(db, portalUserId)) return badRequest(MESSAGE_SUSPENDU, 403);

@@ -15,7 +15,7 @@ import { RENOVATION_METIERS, matchMetierFromVocabulaire } from "../../../lib/ren
 // des classifications rapides de cette app.
 export async function POST(request) {
   const body = await request.json().catch(() => ({}));
-  const portalUserId = getVerifiedPortalUserId(request, body);
+  const portalUserId = await getVerifiedPortalUserId(request, body);
   if (!portalUserId) return badRequest("Session expirée. Reconnectez-vous.", 401);
 
   const description = fixText(body.description || "").trim();

@@ -2,9 +2,14 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
+import 'package:supabase_flutter/supabase_flutter.dart';
+
 import 'package:koji/app/account_provider.dart';
+import 'package:koji/app/koji_pro_api.dart';
 import 'package:koji/app/koji_web_api_client.dart';
 import 'package:koji/apps/client/client_nav.dart';
+import 'package:koji/apps/client/lien_compte_site.dart';
+import 'package:koji/features/auth/regles_connexion.dart';
 import 'package:koji/design/koji_client_charte.dart';
 import 'package:koji/features/marketplace/providers/marketplace_providers.dart';
 import 'package:koji/features/marketplace/repository/marketplace_repository.dart';
@@ -33,6 +38,49 @@ String masquerEmail(String email) {
 }
 
 enum _Vue { liste, coordonnees, logement }
+
+/// Quel mot de passe Profil › Mot de passe change (lot E, audit n° 23 :
+/// « un seul compte, un seul mot de passe ») :
+/// - [app] : compte de l'app avec e-mail et mot de passe. Celui de l'app
+///   (Supabase) change par /api/auth/change-password ; le site recopie le
+///   même mot de passe sur l'espace relié (lib/mot-de-passe-compte.js).
+/// - [fournisseur] : compte de l'app ouvert avec Google ou Apple, sans mot de
+///   passe : rien à changer, la ligne le dit.
+/// - [site] : espace du site seul (« Retrouver mon projet ») : son mot de
+///   passe, par /api/client/profile (le site le recopie sur un compte de
+///   l'app relié).
+enum ModeMotDePasse { app, fournisseur, site }
+
+ModeMotDePasse modeMotDePasse({required bool sessionApp, required List<String> fournisseurs}) {
+  if (!sessionApp) return ModeMotDePasse.site;
+  return fournisseurs.contains('email') ? ModeMotDePasse.app : ModeMotDePasse.fournisseur;
+}
+
+ModeMotDePasse _modeCourant() {
+  try {
+    final session = Supabase.instance.client.auth.currentSession;
+    final p = session?.user.appMetadata['providers'];
+    final fournisseurs = p is List
+        ? p.map((e) => '$e').toList()
+        : [(session?.user.appMetadata['provider'] ?? '').toString()];
+    return modeMotDePasse(sessionApp: session != null, fournisseurs: fournisseurs);
+  } catch (_) {
+    return ModeMotDePasse.site; // Supabase non initialisé (tests).
+  }
+}
+
+/// Mode du mot de passe pour ce téléphone (remplaçable dans les tests).
+final modeMotDePasseProvider = Provider<ModeMotDePasse Function()>((ref) => _modeCourant);
+
+/// Change le mot de passe du compte de l'app, puis rouvre l'espace du site
+/// (ses anciennes sessions sont fermées par le changement).
+final changerMotDePasseAppProvider =
+    Provider<Future<void> Function(String actuel, String nouveau)>((ref) =>
+        (actuel, nouveau) async {
+          await ref.read(kojiProApiProvider).post('/api/auth/change-password',
+              {'currentPassword': actuel, 'newPassword': nouveau});
+          await renouvelerSessionSite(ref.read(kojiWebApiClientProvider));
+        });
 
 /// « Profil » (maquette CLI-03) : Coordonnées masquées, Mon logement, Mes
 /// données, puis Aide. Les champs viennent du compte du site
@@ -103,13 +151,28 @@ class _ClientProfilScreenState extends ConsumerState<ClientProfilScreen> {
   /// Enregistre les coordonnées et l'adresse ; le type de compte et la
   /// structure déjà saisis ne sont pas envoyés, donc restent tels quels.
   Future<void> _enregistrer() async {
-    final nouveau = _nouveauMotDePasse.text.trim();
-    final actuel = _motDePasse.text.trim();
+    // Plus de rognage (audit n° 20) : une espace fait partie du mot de passe.
+    final nouveau = _nouveauMotDePasse.text;
+    final actuel = _motDePasse.text;
+    final mode = ref.read(modeMotDePasseProvider)();
+    if (nouveau.isNotEmpty) {
+      final regle = regleMotDePasse(nouveau, _email.text.trim());
+      if (regle != null) {
+        setState(() => _erreur = regle);
+        return;
+      }
+    }
     setState(() {
       _enregistrement = true;
       _erreur = null;
     });
     try {
+      final motDePasseApp = mode == ModeMotDePasse.app && nouveau.isNotEmpty;
+      if (motDePasseApp) {
+        if (actuel.isEmpty) throw KojiWebApiException(400, 'Saisissez votre mot de passe actuel.');
+        await ref.read(changerMotDePasseAppProvider)(actuel, nouveau);
+      }
+      final motDePasseSite = mode == ModeMotDePasse.site && nouveau.isNotEmpty;
       await ref.read(marketplaceRepositoryProvider).updateClientProfile(
             personal: {
               'firstName': _prenom.text.trim(),
@@ -119,16 +182,18 @@ class _ClientProfilScreenState extends ConsumerState<ClientProfilScreen> {
               'city': _ville.text.trim(),
               'postalCode': _codePostal.text.trim(),
             },
-            password: nouveau.isEmpty ? null : nouveau,
-            currentPassword: actuel.isEmpty ? null : actuel,
+            password: motDePasseSite ? nouveau : null,
+            currentPassword: motDePasseSite && actuel.isNotEmpty ? actuel : null,
           );
       _motDePasse.clear();
       _nouveauMotDePasse.clear();
       ref.invalidate(clientPortalProfileProvider);
       if (!mounted) return;
       setState(() => _vue = _Vue.liste);
-      ScaffoldMessenger.of(context)
-          .showSnackBar(const SnackBar(content: Text('Profil enregistré.')));
+      ScaffoldMessenger.of(context).showSnackBar(SnackBar(
+          content: Text(nouveau.isNotEmpty && mode != ModeMotDePasse.fournisseur
+              ? 'Profil et mot de passe enregistrés. Vos autres appareils sont déconnectés.'
+              : 'Profil enregistré.')));
     } catch (err) {
       if (mounted) {
         setState(() => _erreur = err is KojiWebApiException
@@ -267,14 +332,21 @@ class _ClientProfilScreenState extends ConsumerState<ClientProfilScreen> {
             keyboardType: TextInputType.phone),
         ClChamp(label: 'E-mail', controller: _email, lectureSeule: true),
         const ClSection('Mot de passe'),
-        ClChamp(
-            label: 'Mot de passe actuel', controller: _motDePasse, masque: true),
-        ClChamp(
-            label: 'Nouveau mot de passe',
-            controller: _nouveauMotDePasse,
-            masque: true),
-        Text("Laissez-les vides pour garder votre mot de passe.",
-            style: ClCharte.texte(12, couleur: ClCharte.gris)),
+        if (ref.read(modeMotDePasseProvider)() == ModeMotDePasse.fournisseur)
+          const ClInfo('Vous vous connectez avec Google ou Apple : aucun mot '
+              'de passe Koji à changer.')
+        else ...[
+          ClChamp(
+              label: 'Mot de passe actuel', controller: _motDePasse, masque: true),
+          ClChamp(
+              label: 'Nouveau mot de passe',
+              controller: _nouveauMotDePasse,
+              masque: true),
+          Text(
+              "Le même pour l'app et le site getkoji.io : 8 caractères, une "
+              'lettre et un chiffre. Laissez-les vides pour le garder.',
+              style: ClCharte.texte(12, couleur: ClCharte.gris)),
+        ],
         if (_erreur != null)
           Text(_erreur!, style: ClCharte.texte(13, graisse: FontWeight.w600)),
         ClBouton('Enregistrer',

@@ -13,7 +13,7 @@ import { getVerifiedPortalUserId } from "../../../../lib/portal-session";
 // appelee en tache de fond cote client, erreurs ignorees.
 export async function POST(request) {
   const body = await request.json().catch(() => ({}));
-  const portalUserId = getVerifiedPortalUserId(request, body);
+  const portalUserId = await getVerifiedPortalUserId(request, body);
   if (!portalUserId) return badRequest("Session expirée. Reconnectez-vous.", 401);
 
   const conversationId = String(body.conversationId || "").trim();

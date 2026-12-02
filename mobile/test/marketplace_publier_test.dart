@@ -4,12 +4,14 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:go_router/go_router.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
+import 'package:image_picker/image_picker.dart';
 
 import 'package:koji/app/koji_web_api_client.dart';
 import 'package:koji/design/koji_client_charte.dart';
 import 'package:koji/design/koji_theme.dart';
 import 'package:koji/features/marketplace/marketplace_address.dart';
 import 'package:koji/features/marketplace/marketplace_new_screen.dart';
+import 'package:koji/features/marketplace/marketplace_recap.dart';
 import 'package:koji/features/marketplace/repository/marketplace_repository.dart';
 
 import 'client_charte_support.dart';
@@ -19,11 +21,20 @@ import 'client_charte_support.dart';
 // facultatif. Dépôt et recherche de ville simulés, rien ne part.
 
 class _DepotPublication extends DepotSimule {
-  _DepotPublication({this.brouillon = const {}});
+  _DepotPublication({this.brouillon = const {}, this.tours});
 
   /// `data` du brouillon rendu par l'assistant (terminer_collecte).
   final Map<String, dynamic> brouillon;
+
+  /// Évènements rendus à chaque tour du chat (par défaut : collecte finie).
+  final List<List<SseEvent>>? tours;
+  final List<Map<String, dynamic>> envois = [];
   Map<String, dynamic>? publie;
+  Map<String, dynamic>? publieDetails;
+  String? publieDraftId;
+  List<String> publiePhotos = const [];
+  Map<String, dynamic>? analyse;
+  List<String> analysePhotos = const [];
   int expertises = 0;
 
   @override
@@ -33,9 +44,14 @@ class _DepotPublication extends DepotSimule {
     String? draftId,
     List<String> photos = const [],
     String prenom = '',
-  }) =>
-      Stream.value(const SseEvent(
-          'done', {'draftId': 'brouillon-1', 'finished': true, 'message': ''}));
+  }) {
+    envois.add({'turns': turns, 'draftId': draftId, 'photos': photos});
+    if (tours != null && tours!.isNotEmpty) {
+      return Stream.fromIterable(tours!.removeAt(0));
+    }
+    return Stream.value(const SseEvent(
+        'done', {'draftId': 'brouillon-1', 'finished': true, 'message': ''}));
+  }
 
   @override
   Future<Map<String, dynamic>> getChatDraft(String draftId) async =>
@@ -47,6 +63,8 @@ class _DepotPublication extends DepotSimule {
     List<String> photos = const [],
   }) async {
     expertises++;
+    analyse = answers;
+    analysePhotos = photos;
     return {
       'expertiseId': 'exp-1',
       'metier': 'Plomberie',
@@ -71,7 +89,12 @@ class _DepotPublication extends DepotSimule {
     List<String> photos = const [],
     String? conversationId,
     bool consentement = false,
+    Map<String, dynamic>? details,
+    String? draftId,
   }) async {
+    publieDetails = details;
+    publieDraftId = draftId;
+    publiePhotos = photos;
     publie = {
       'address': address,
       'city': city,
@@ -103,7 +126,8 @@ Future<MarketplaceAddress> _villeSimulee(String texte) async =>
                 lon: 2.38)
             : MarketplaceAddress(address: '', city: texte.trim());
 
-Widget _app(_DepotPublication depot, {String? draftId}) {
+Widget _app(_DepotPublication depot,
+    {String? draftId, ChoisirPhoto? choisirPhoto}) {
   final router = GoRouter(
     initialLocation: '/publier',
     routes: [
@@ -122,6 +146,8 @@ Widget _app(_DepotPublication depot, {String? draftId}) {
       kojiWebApiClientProvider.overrideWithValue(ApiConnectee()),
       marketplaceRepositoryProvider.overrideWithValue(depot),
       villeChantierGeocodeurProvider.overrideWithValue(_villeSimulee),
+      if (choisirPhoto != null)
+        choisirPhotoProvider.overrideWithValue(choisirPhoto),
     ],
     child: MaterialApp.router(
       debugShowCheckedModeBanner: false,
@@ -136,6 +162,15 @@ Finder _champ(String label) => find.descendant(
 
 String _texte(WidgetTester tester, String label) =>
     tester.widget<TextField>(_champ(label)).controller!.text;
+
+/// Fait défiler jusqu'à [cible] (liste paresseuse), puis la touche.
+Future<void> _toucher(WidgetTester tester, Finder cible) async {
+  await tester.scrollUntilVisible(cible, 200,
+      scrollable: find.byType(Scrollable).first);
+  await tester.pumpAndSettle();
+  await tester.tap(cible);
+  await tester.pumpAndSettle();
+}
 
 const _note = "L'adresse exacte n'est demandée qu'au moment où vous confirmez "
     'une visite avec une entreprise.';
@@ -246,6 +281,176 @@ void main() {
     await tester.pumpWidget(_app(depot, draftId: 'brouillon-1'));
     await tester.pumpAndSettle();
     expect(_texte(tester, 'Budget (facultatif)'), '');
+  });
+
+  // ── Lot D (2 déc.) : assistant IA, conformité ──────────────────────────
+
+  const png = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNkYAAAAAYAAjCB0C8AAAAASUVORK5CYII=';
+
+  testWidgets(
+      'assistant : récapitulatif modifiable, photos du brouillon gardées, '
+      'détails et brouillon envoyés à la publication (A1, A3, A7, D1)',
+      (tester) async {
+    cadreTelephone(tester);
+    final depot = _DepotPublication(brouillon: {
+      'metier': 'Plomberie',
+      'intro': 'Remplacer la baignoire par une douche.',
+      // Valeurs non texte enregistrées par l'IA : lues sans planter (A4).
+      'etage': 3,
+      'fournitures': ['carrelage par le client', "colle par l'entreprise"],
+      'rooms': ['Salle de bain'],
+      'adresse': '75011 Paris',
+      'photos': [png],
+    });
+    await tester.pumpWidget(_app(depot, draftId: 'brouillon-1'));
+    await tester.pumpAndSettle();
+
+    expect(find.text('Votre projet'), findsOneWidget);
+    expect(_texte(tester, 'Étage'), '3');
+    expect(_texte(tester, 'Fournitures'),
+        "carrelage par le client ; colle par l'entreprise");
+    expect(_texte(tester, 'Pièce 1'), 'Salle de bain');
+    expect(find.text('1 photo ajoutée'), findsOneWidget);
+    // Champ non rempli par l'assistant : pas affiché.
+    expect(find.text('Disposition'), findsNothing);
+
+    await tester.enterText(_champ('Étage'), '3e sans ascenseur');
+    await _toucher(tester, find.widgetWithText(ClBouton, 'Continuer'));
+    await tester.pumpAndSettle();
+    // Photos du brouillon, une seule fois, hors des réponses (A6, A7).
+    expect(depot.analysePhotos, [png]);
+    expect(depot.analyse!.containsKey('photos'), isFalse);
+
+    // Pas de durée estimée au particulier (D4) ; liens vers les deux pages (D6).
+    expect(find.textContaining('jours estimés'), findsNothing);
+    await tester.scrollUntilVisible(find.text('Lire les conditions'), 200,
+        scrollable: find.byType(Scrollable).first);
+    expect(find.text('Lire les conditions'), findsOneWidget);
+    expect(find.text('Lire la politique de confidentialité'), findsOneWidget);
+
+    // « Modifier ma demande » ramène au récapitulatif sans rien effacer (A8).
+    await _toucher(tester, find.text('Modifier ma demande'));
+    await tester.pumpAndSettle();
+    expect(_texte(tester, 'Étage'), '3e sans ascenseur');
+    await _toucher(tester, find.widgetWithText(ClBouton, 'Continuer'));
+    await tester.pumpAndSettle();
+
+    await _toucher(tester, find.textContaining("J'accepte les conditions"));
+    await tester.pumpAndSettle();
+    await _toucher(tester, find.widgetWithText(ClBouton, 'Publier mon projet'));
+    await tester.pumpAndSettle();
+    expect(depot.publieDraftId, 'brouillon-1');
+    expect(depot.publieDetails!['etage'], '3e sans ascenseur');
+    expect(depot.publieDetails!['intro'], 'Remplacer la baignoire par une douche.');
+    expect(depot.publieDetails!.containsKey('photos'), isFalse);
+    expect(depot.publiePhotos, [png]);
+  });
+
+  testWidgets(
+      'chat : mention IA, identifiant du brouillon gardé après une erreur, '
+      'panneau du projet (A5, F1, F2)', (tester) async {
+    cadreTelephone(tester);
+    final depot = _DepotPublication(tours: [
+      [
+        const SseEvent('draft', {'draftId': 'brouillon-9'}),
+        const SseEvent('delta', {'text': 'Bonjour, quels travaux ?'}),
+        const SseEvent('done', {
+          'draftId': 'brouillon-9',
+          'finished': false,
+          'message': 'Bonjour, quels travaux ?',
+          'projet': {'piece': 'Cuisine', 'travaux': [], 'budget': '', 'photos': 0, 'acces': '', 'ville': ''},
+        }),
+      ],
+      [
+        const SseEvent('draft', {'draftId': 'brouillon-9'}),
+        const SseEvent('error', {'message': "L'assistant est momentanément indisponible. Réessayez dans un instant.", 'draftId': 'brouillon-9'}),
+      ],
+      [
+        const SseEvent('done', {'draftId': 'brouillon-9', 'finished': false, 'message': 'Quelle surface ?'}),
+      ],
+    ]);
+    await tester.pumpWidget(_app(depot));
+    await tester.pumpAndSettle();
+    await tester.tap(find.widgetWithText(ClBouton, 'Démarrer mon projet'));
+    await tester.pumpAndSettle();
+
+    expect(find.text('Assistant Koji'), findsOneWidget);
+    expect(
+        find.text(
+            'Assistant IA · peut se tromper, vous relisez tout avant de publier'),
+        findsOneWidget);
+    expect(find.text('Votre projet se remplit au fil de vos réponses'),
+        findsOneWidget);
+    await tester.tap(find.text('Votre projet se remplit au fil de vos réponses'));
+    await tester.pumpAndSettle();
+    expect(find.text('Cuisine'), findsOneWidget);
+
+    await tester.enterText(find.byType(TextField).last, 'Refaire la cuisine');
+    await tester.tap(find.byTooltip('Envoyer'));
+    await tester.pumpAndSettle();
+    expect(find.textContaining('momentanément indisponible'), findsOneWidget);
+
+    await tester.enterText(find.byType(TextField).last, 'Je réessaie');
+    await tester.tap(find.byTooltip('Envoyer'));
+    await tester.pumpAndSettle();
+    expect(depot.envois.map((e) => e['draftId']),
+        [null, 'brouillon-9', 'brouillon-9']);
+  });
+
+  testWidgets(
+      'chat : trombone (appareil photo ou galerie), vignette retirable, '
+      'photo seule envoyée et montrée dans la bulle (A2, C5)', (tester) async {
+    cadreTelephone(tester);
+    final depot = _DepotPublication(tours: [
+      [const SseEvent('done', {'draftId': 'b', 'finished': false, 'message': 'Avez-vous une photo ?'})],
+      [const SseEvent('done', {'draftId': 'b', 'finished': false, 'message': 'Merci. Quelle surface ?'})],
+    ]);
+    ImageSource? demandee;
+    await tester.pumpWidget(_app(depot, choisirPhoto: (source) async {
+      demandee = source;
+      return XFile.fromData(UriData.parse(png).contentAsBytes(),
+          path: 'photo.png');
+    }));
+    await tester.pumpAndSettle();
+    await tester.tap(find.widgetWithText(ClBouton, 'Démarrer mon projet'));
+    await tester.pumpAndSettle();
+
+    await tester.tap(find.byTooltip('Ajouter une photo'));
+    await tester.pumpAndSettle();
+    expect(find.text('Prendre une photo'), findsOneWidget);
+    await tester.tap(find.text('Depuis la galerie'));
+    await tester.pumpAndSettle();
+    expect(demandee, ImageSource.gallery);
+    expect(find.bySemanticsLabel('Retirer la photo 1'), findsOneWidget);
+
+    await tester.tap(find.byTooltip('Envoyer'));
+    await tester.pumpAndSettle();
+    expect(depot.envois.last['photos'], hasLength(1));
+    expect((depot.envois.last['turns'] as List).last['text'], '');
+    expect(find.byType(Image), findsWidgets);
+    expect(find.bySemanticsLabel('Retirer la photo 1'), findsNothing);
+  });
+
+  test('récapitulatif : lecture tolérante et panneau sans prix', () {
+    expect(texteChamp(['a', 'b']), 'a ; b');
+    expect(texteChamp(4), '4');
+    expect(piecesDuBrouillon('Cuisine'), [
+      {'label': 'Cuisine', 'summary': '', 'metiers': const <String>[]}
+    ]);
+    expect(photosFusionnees(['x', 3], ['x', 'y']), ['x', 'y']);
+    expect(reponsesSansPhotos({'intro': 'a', 'photos': ['x'], '_interne': 1}),
+        {'intro': 'a'});
+    final lignes = lignesProjet({'piece': 'Salle de bain', 'photos': 2});
+    expect(lignes.first, ('Pièce', 'Salle de bain'));
+    expect(lignes.firstWhere((l) => l.$1 == 'Photos').$2, '2 ajoutées');
+    expect(lignes.firstWhere((l) => l.$1 == 'Ville').$2, 'à préciser');
+    expect(
+        redondantAvecQuestion('Quelle est la surface de la pièce ?',
+            'Quelle surface fait la pièce ?'),
+        isTrue);
+    expect(
+        redondantAvecQuestion("Merci, c'est noté.", 'Quelle surface fait la pièce ?'),
+        isFalse);
   });
 
   group('recherche de la ville (api-adresse, type=municipality)', () {

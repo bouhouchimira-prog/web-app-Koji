@@ -12,7 +12,7 @@ import { getSupabaseAdmin } from "../../../../../../../../lib/supabase";
 // par son id, voir checkout/route.js pour le pourquoi (etapes a libelle
 // libre depuis le 4 septembre).
 export async function POST(request, context) {
-  const portalUserId = getVerifiedPortalUserId(request);
+  const portalUserId = await getVerifiedPortalUserId(request);
   if (!portalUserId) return badRequest("Session expirée. Reconnectez-vous.", 401);
 
   const { id, step: paiementId } = await context.params;

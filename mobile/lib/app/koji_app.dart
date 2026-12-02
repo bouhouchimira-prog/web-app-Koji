@@ -128,7 +128,12 @@ class KojiApp extends ConsumerStatefulWidget {
 
 class _KojiAppState extends ConsumerState<KojiApp> {
   late final GoRouter _router =
-      KojiAppConfig.isClient ? buildClientRouter() : buildEntrepriseRouter();
+      KojiAppConfig.isClient
+          // Espace du site ouvert (« Retrouver mon projet ») : compte comme
+          // une session pour le routeur (lot E).
+          ? buildClientRouter(
+              sessionSite: () => ref.read(kojiWebApiClientProvider).isLoggedIn)
+          : buildEntrepriseRouter();
   StreamSubscription<Map<String, dynamic>>? _pushs;
 
   @override

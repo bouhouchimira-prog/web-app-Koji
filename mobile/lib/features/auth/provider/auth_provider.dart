@@ -31,6 +31,11 @@ String authErrorMessage(Object error) {
   final normalized = message.toLowerCase();
   final rawNormalized = rawMessage.toLowerCase();
 
+  // Compte suspendu par l'équipe (back-office, audit n° 34).
+  if (code == 'user_banned' || normalized.contains('user is banned')) {
+    return 'Ce compte est suspendu. Écrivez à ${KojiAppConfig.supportEmail}.';
+  }
+
   if (normalized.contains('invalid login credentials')) {
     return 'E-mail ou mot de passe incorrect.';
   }

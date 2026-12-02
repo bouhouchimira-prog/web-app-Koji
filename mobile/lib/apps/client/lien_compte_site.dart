@@ -72,16 +72,30 @@ Future<SessionApp?> sessionAppValide() async {
   return (accessToken: session.accessToken, userId: session.user.id);
 }
 
+/// Message du site quand le compte est suspendu par l'équipe (403 de
+/// /api/auth/particulier-depuis-app, MESSAGE_SUSPENDU de lib/moderation.js),
+/// sinon nul (audit du 1er déc. 2026, n° 34).
+/// Renvoyé par [relierCompteSite] quand l'espace du site reste à créer et
+/// attend l'accord aux conditions (après Google ou Apple, lot E).
+const lienConsentementRequis = 'consentement_requis';
+
+String? messageSuspension(Object erreur) {
+  if (erreur is! KojiWebApiException || erreur.statusCode != 403) return null;
+  return erreur.message.toLowerCase().contains('suspendu') ? erreur.message : null;
+}
+
 /// Ouvre l'espace Koji du site pour le compte connecté dans l'app. Ne lève
 /// jamais : sans réseau, l'app s'ouvre et l'écran « Retrouver mon projet »
-/// reste disponible.
-Future<void> relierCompteSite(
+/// reste disponible. Renvoie le message de suspension si le compte est
+/// suspendu (l'appelant l'affiche et ferme la session), sinon nul.
+Future<String?> relierCompteSite(
   KojiWebApiClient web, {
   required bool apresConnexion,
+  bool consentement = false,
   Future<SessionApp?> Function() sessionApp = sessionAppValide,
 }) async {
   final session = await sessionApp();
-  if (session == null) return;
+  if (session == null) return null;
   final d = decisionLienSite(
     apresConnexion: apresConnexion,
     sessionSite: web.isLoggedIn,
@@ -90,14 +104,22 @@ Future<void> relierCompteSite(
     echeance: web.echeanceSession,
   );
   if (d.oublier) await web.logout();
-  if (!d.relier) return;
+  if (!d.relier) return null;
   try {
     await web
-        .sessionDepuisApp(accessToken: session.accessToken, appUserId: session.userId)
+        .sessionDepuisApp(
+            accessToken: session.accessToken,
+            appUserId: session.userId,
+            consentement: consentement)
         .timeout(const Duration(seconds: 10));
   } catch (e) {
     debugPrint('Espace Koji non ouvert : $e');
+    if (e is KojiWebApiException && e.code == lienConsentementRequis) {
+      return lienConsentementRequis;
+    }
+    return messageSuspension(e);
   }
+  return null;
 }
 
 /// Le site a répondu 401 en cours d'usage : sa session a expiré (ou a été
@@ -112,7 +134,7 @@ Future<bool> renouvelerSessionSite(
 }) async {
   final session = await sessionApp();
   if (session == null) return false;
-  await web.logout();
+  await web.logout(serveur: false);
   try {
     await web
         .sessionDepuisApp(accessToken: session.accessToken, appUserId: session.userId)

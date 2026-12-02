@@ -251,6 +251,7 @@ class MarketplaceRepository {
 
   /// POST /api/chantier-offres — publishes the offer for entreprises to see.
   /// [consentement] : la case « J'accepte les conditions… » du récapitulatif.
+  /// [details] : les réponses relues au récapitulatif (sans photos).
   /// La ville et le code postal suffisent (maquette PRO-13.5) : [address]
   /// reste vide, l'adresse exacte est demandée quand le particulier confirme
   /// une visite (voir [respondRdv]). [budget] est facultatif, "" = aucun.
@@ -268,6 +269,8 @@ class MarketplaceRepository {
     List<String> photos = const [],
     String? conversationId,
     bool consentement = false,
+    Map<String, dynamic>? details,
+    String? draftId,
   }) async {
     final data = await _api.postJson('/api/chantier-offres', {
       'consentement': consentement,
@@ -283,6 +286,11 @@ class MarketplaceRepository {
       'lon': lon,
       'budget': budget.trim(),
       if (conversationId != null) 'conversationId': conversationId,
+      // Ce que l'assistant a recueilli, relu au récapitulatif, pour les
+      // entreprises (lot D, audit A1) ; le brouillon publié quitte « Vos
+      // projets » (A3).
+      if (details != null) 'details': details,
+      if (draftId != null && draftId.isNotEmpty) 'draftId': draftId,
     }) as Map<String, dynamic>;
     return data['offre'] as Map<String, dynamic>;
   }

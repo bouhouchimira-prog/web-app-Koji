@@ -179,7 +179,13 @@ class _ChoiceRow extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final p = context.koji;
-    return InkWell(
+    // Accessibilité (lot D, audit F8) : l'état coché est annoncé.
+    return Semantics(
+      checked: selected,
+      button: true,
+      label: label,
+      excludeSemantics: true,
+      child: InkWell(
       onTap: onTap,
       borderRadius: BorderRadius.circular(12),
       child: Container(
@@ -213,6 +219,7 @@ class _ChoiceRow extends StatelessWidget {
             ),
           ],
         ),
+      ),
       ),
     );
   }

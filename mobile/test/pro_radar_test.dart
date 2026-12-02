@@ -97,6 +97,41 @@ void main() {
     expect(find.text('3 jetons réservés · rendus le 21 nov. sans réponse'), findsOneWidget);
   });
 
+  testWidgets('fiche : le projet en détail recueilli par l\'assistant (lot D, A1)', (tester) async {
+    await _ecran(
+        tester,
+        ProRadarFicheView(
+          offre: {
+            ..._offre(),
+            'details': {
+              'resume': 'Salle de bain de 5 m² à refaire entièrement.',
+              'pieces': [
+                {'label': 'Salle de bain', 'summary': 'douche à l\'italienne', 'metiers': ['Plomberie']}
+              ],
+              'complements': [
+                {'item': 'WC', 'precision': 'suspendu'}
+              ],
+              'champs': [
+                {'cle': 'etage', 'libelle': 'Étage', 'valeur': '3e sans ascenseur'},
+                {'cle': 'logementOccupe', 'libelle': 'Logement pendant les travaux', 'valeur': 'occupé'},
+              ],
+            },
+          },
+          onPositionner: () {},
+          onMesPositions: () {},
+        ));
+    expect(find.text('Le projet en détail'), findsOneWidget);
+    expect(find.text('Salle de bain de 5 m² à refaire entièrement.'), findsOneWidget);
+    expect(find.text("· Salle de bain : douche à l'italienne (Plomberie)"), findsOneWidget);
+    expect(find.text('· WC (suspendu)'), findsOneWidget);
+    expect(find.text('3e sans ascenseur'), findsOneWidget);
+    expect(find.text('Logement pendant les travaux'), findsOneWidget);
+
+    // Demande ancienne, sans détails : rien de plus.
+    await _ecran(tester, ProRadarFicheView(offre: _offre(), onPositionner: () {}, onMesPositions: () {}));
+    expect(find.text('Le projet en détail'), findsNothing);
+  });
+
   testWidgets('fiche : budget du client et adresse exacte à la confirmation de la visite (PRO-13.5)', (tester) async {
     await _ecran(
         tester,

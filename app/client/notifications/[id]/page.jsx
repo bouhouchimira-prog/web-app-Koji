@@ -7,6 +7,7 @@ import { ClientTopbar, CHARTE_CLIENT } from "../../../../components/ClientTopbar
 import { ClientNotifIcone } from "../../../../components/ClientNotifIcone";
 import { actionsNotification, cleFil, detailNotification, estPourClient, quandDetail, titreCourt, CE_QUE_KOJI_ENVOIE, OU_LES_RETROUVER } from "../../../../lib/notifications-client";
 import "../../cli03.css";
+import { LienConnexionRetour } from "../../../../components/LienConnexionRetour";
 
 // Koji Client · détail d'une notification (maquette CLI-04) : le fait en
 // Shippori Mincho, l'objet, UN bouton marine vers l'action réelle et, si un
@@ -55,7 +56,7 @@ export default function NotificationDetail() {
         <main className="kc-m">
           <div className="kc-body" style={{ maxWidth: 520 }}>
             <p className="kc-p">Connectez-vous pour lire cette notification.</p>
-            <Link className="kc-btn" href="/login?type=particulier">Se connecter</Link>
+            <LienConnexionRetour />
           </div>
         </main>
       </div>

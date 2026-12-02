@@ -10,6 +10,10 @@ import { EntrepriseAuthLayout } from "../../components/EntrepriseAuthLayout";
 import { LangSwitcher } from "../../components/LangSwitcher";
 import { RetrouverMonProjet } from "../../components/RetrouverMonProjet";
 import { apiSend } from "../../lib/client-api";
+import { ConsentementInscription } from "../../components/ConsentementInscription";
+import { MESSAGE_CONSENTEMENT_REQUIS } from "../../lib/consentement-inscription";
+import { erreurMotDePasse } from "../../lib/password-rules";
+import { cheminDeRetour, lienConnexionAvecRetour } from "../../lib/retour-connexion";
 import { useLocale } from "../../lib/i18n";
 import "../home-pro.css";
 
@@ -57,7 +61,7 @@ function SwitchProfileCard({ label, cta, onClick }) {
   );
 }
 
-function ParticulierLogin({ L, sso }) {
+function ParticulierLogin({ L, sso, next = "/client" }) {
   const router = useRouter();
   const [identifier, setIdentifier] = useState("");
   const [password, setPassword] = useState("");
@@ -90,16 +94,19 @@ function ParticulierLogin({ L, sso }) {
     setNonActive(false);
     setRenvoi("");
     try {
+      // Mot de passe envoyé tel quel (audit n° 20) : rogné, celui qui finit
+      // par une espace ne marchait jamais.
       const data = await apiSend("/api/auth/particulier-login", {
         identifier: identifier.trim(),
-        password: password.trim()
+        password
       });
       if (data.kind === "worker") {
         window.localStorage.setItem(WORKER_SESSION_KEY, JSON.stringify(data.account));
         router.push("/worker");
       } else {
         window.localStorage.setItem("koji-user", JSON.stringify(data.account));
-        router.push("/client");
+        // Page demandée avant la connexion (lien reçu), sinon l'accueil.
+        router.push(next);
       }
     } catch (err) {
       setError(err.message);
@@ -116,7 +123,8 @@ function ParticulierLogin({ L, sso }) {
       {sso}
       <form style={{ display: "flex", flexDirection: "column", gap: 16 }} onSubmit={handleSubmit}>
         <div style={{ display: "flex", flexDirection: "column", gap: 6 }}>
-          <label style={{ fontSize: 13, fontWeight: 600, color: "var(--ink)" }}>{L.auth.email}</label>
+          {/* L'identifiant Koji-… reçu à la signature marche aussi (audit n° 20). */}
+          <label style={{ fontSize: 13, fontWeight: 600, color: "var(--ink)" }}>E-mail ou identifiant</label>
           <input
             type="text"
             style={{
@@ -157,7 +165,7 @@ function ParticulierLogin({ L, sso }) {
               type={showPassword ? "text" : "password"}
               value={password}
               onChange={(e) => { setPassword(e.target.value); setError(""); }}
-              placeholder="Koji-XXXX-XXXX"
+              placeholder="Votre mot de passe"
               autoComplete="current-password"
             />
             <button
@@ -207,7 +215,10 @@ function ParticulierLogin({ L, sso }) {
 // plus de page /signup separee pour ce profil (reservee a Koji Pro
 // desormais). Meme validation par e-mail que /api/auth/particulier-signup
 // prevoit deja (compte inactif jusqu'au clic sur le lien recu).
-function ParticulierSignup({ L, onBack, sso }) {
+function ParticulierSignup({ L, onBack, ssoProps }) {
+  // Case des conditions, jamais pré-cochée ; Google et Apple l'attendent
+  // aussi (audit n° 13).
+  const [consenti, setConsenti] = useState(false);
   const [name, setName] = useState("");
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
@@ -221,15 +232,18 @@ function ParticulierSignup({ L, onBack, sso }) {
   async function handleSubmit(event) {
     event.preventDefault();
     if (!name.trim()) { setError(L.auth.errName); return; }
-    if (password.length < 8) { setError(L.auth.errPasswordLen); return; }
+    const regle = erreurMotDePasse(password, email);
+    if (regle) { setError(regle); return; }
     if (password !== confirmPassword) { setError(L.auth.errPasswordMatch); return; }
+    if (!consenti) { setError(MESSAGE_CONSENTEMENT_REQUIS); return; }
     setLoading(true);
     setError("");
     try {
       const data = await apiSend("/api/auth/particulier-signup", {
         name: name.trim(),
         email: email.trim().toLowerCase(),
-        password
+        password,
+        consentement: true
       });
       if (data.directActivationUrl) setDevUrl(data.directActivationUrl);
       setDone(true);
@@ -258,7 +272,10 @@ function ParticulierSignup({ L, onBack, sso }) {
     <>
       <h2 style={{ fontSize: 22, fontWeight: 700, marginBottom: 6, color: "var(--ink)" }}>{L.auth.createAccount}</h2>
       <p style={{ fontSize: 14, color: "var(--grey)", marginBottom: 24 }}>{L.auth.subtitleSignup2}</p>
-      {sso}
+      <div style={{ marginBottom: 20 }}>
+        <ConsentementInscription coche={consenti} onChange={(v) => { setConsenti(v); setError(""); }} />
+      </div>
+      <SsoButtons {...ssoProps} consentementRequis consenti={consenti} />
       <form style={{ display: "flex", flexDirection: "column", gap: 16 }} onSubmit={handleSubmit}>
         <div style={{ display: "flex", flexDirection: "column", gap: 6 }}>
           <label style={{ fontSize: 13, fontWeight: 600, color: "var(--ink)" }}>{L.auth.fullName}</label>
@@ -315,7 +332,7 @@ function ParticulierSignup({ L, onBack, sso }) {
               type={showPassword ? "text" : "password"}
               value={password}
               onChange={(e) => { setPassword(e.target.value); setError(""); }}
-              placeholder={L.auth.passwordMin}
+              placeholder="8 caractères, une lettre et un chiffre"
               autoComplete="new-password"
             />
             <button
@@ -358,7 +375,7 @@ function ParticulierSignup({ L, onBack, sso }) {
           />
         </div>
         {error ? <p role="alert" style={{ fontSize: 13, color: "#d32f2f", backgroundColor: "rgba(211, 47, 47, 0.08)", padding: "10px 12px", borderRadius: 2, margin: 0 }}>{error}</p> : null}
-        <button type="submit" className="btn btn-main" disabled={loading}>
+        <button type="submit" className="btn btn-main" disabled={loading || !consenti}>
           {loading ? L.auth.creating : L.auth.createBtn}
         </button>
       </form>
@@ -370,7 +387,8 @@ function ParticulierSignup({ L, onBack, sso }) {
 // inscription sur place, sans jamais quitter /login. Porte lui-meme les
 // onglets Connexion/Creer un compte et le badge "Espace particulier" (18
 // oct, nouveau design) puisque c'est lui qui possede l'etat `mode`.
-function KojiPanel({ L, onSwitchProfile, sso, initialMode = "login" }) {
+function KojiPanel({ L, onSwitchProfile, ssoProps, next, initialMode = "login" }) {
+  const sso = <SsoButtons {...ssoProps} />;
   const [mode, setMode] = useState(initialMode);
   return (
     <>
@@ -405,9 +423,9 @@ function KojiPanel({ L, onSwitchProfile, sso, initialMode = "login" }) {
           {L.auth.createAccountTab}
         </button>
       </div>
-      {mode === "login" ? <ParticulierLogin L={L} sso={sso} /> : <ParticulierSignup L={L} onBack={() => setMode("login")} sso={sso} />}
+      {mode === "login" ? <ParticulierLogin L={L} sso={sso} next={next} /> : <ParticulierSignup L={L} onBack={() => setMode("login")} ssoProps={ssoProps} />}
       <p style={{ fontSize: 13, color: "var(--grey)", margin: "20px 0 0" }}>
-        Sans mot de passe : <Link className="link" href="/login?type=particulier">retrouver mon projet avec un code reçu par e-mail</Link>
+        Sans mot de passe : <Link className="link" href={lienConnexionAvecRetour(next)}>retrouver mon projet avec un code reçu par e-mail</Link>
       </p>
       {onSwitchProfile ? (
         <SwitchProfileCard label={L.auth.switchToEntrepriseLabel} cta={L.auth.switchToEntrepriseCta} onClick={onSwitchProfile} />
@@ -445,9 +463,11 @@ function LoginScreen() {
   // par e-mail. La connexion par mot de passe (et Google) et la création de
   // compte restent là : ?mode=motdepasse, ?mode=inscription.
   const modeParticulier = params.get("mode");
-  if (modeParticulier !== "motdepasse" && modeParticulier !== "inscription") return <RetrouverMonProjet />;
+  // Page à rouvrir après la connexion (lien reçu par e-mail ou push).
+  const next = cheminDeRetour(params.get("next"));
+  if (modeParticulier !== "motdepasse" && modeParticulier !== "inscription") return <RetrouverMonProjet next={next} />;
 
-  const sso = <SsoButtons profile={profile} L={L} />;
+  const ssoProps = { profile, L, next };
 
   return (
     <div className="pro" style={{
@@ -478,7 +498,7 @@ function LoginScreen() {
             <LangSwitcher />
           </div>
 
-          <KojiPanel key={modeParticulier} L={L} sso={sso} initialMode={modeParticulier === "inscription" ? "signup" : "login"} onSwitchProfile={() => setProfile("entreprise")} />
+          <KojiPanel key={modeParticulier} L={L} ssoProps={ssoProps} next={next} initialMode={modeParticulier === "inscription" ? "signup" : "login"} onSwitchProfile={() => setProfile("entreprise")} />
 
           <p style={{
             fontSize: 13,

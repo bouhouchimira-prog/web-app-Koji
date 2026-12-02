@@ -3,12 +3,14 @@ import { readDb } from "../../../../lib/db";
 import { getVerifiedPortalUserId } from "../../../../lib/portal-session";
 import { fixObjectText } from "../../../../lib/text";
 
+// Sans la durée estimée par l'IA : jamais montrée au particulier (audit D4).
 function publicOffer(offer) {
-  return fixObjectText(offer);
+  const { delaiEstimeJours: _delai, ...reste } = offer;
+  return fixObjectText(reste);
 }
 
 export async function GET(request, context) {
-  const userId = getVerifiedPortalUserId(request);
+  const userId = await getVerifiedPortalUserId(request);
   if (!userId) return badRequest("Session expirée. Reconnectez-vous.", 401);
 
   const { id } = await context.params;

@@ -53,7 +53,9 @@ describe("Koji Client : projets et propositions (CLI-01)", () => {
     assert.equal(brouillonUtile({ status: "en_cours", data: {} }), false);
     assert.equal(brouillonUtile({ status: "en_cours", data: { photos: ["x"] } }), false);
     assert.equal(brouillonUtile({ status: "en_cours", data: { metier: "électricien" } }), true);
-    assert.equal(brouillonUtile({ status: "termine", data: { metier: "électricien" } }), false);
+    // Lot D (audit A3) : terminé mais pas publié, il reste visible ; publié, non.
+    assert.equal(brouillonUtile({ status: "termine", data: { metier: "électricien" } }), true);
+    assert.equal(brouillonUtile({ status: "publie", data: { metier: "électricien" } }), false);
     assert.equal(titreBrouillon({ rooms: ["Séjour", "Couloir"] }), "Séjour et couloir");
     assert.equal(titreBrouillon({ intro: "remplacement tableau électrique" }), "Remplacement tableau électrique");
     assert.equal(titreBrouillon({}), "Nouveau projet");

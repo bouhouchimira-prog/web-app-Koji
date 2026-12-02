@@ -20,7 +20,7 @@ export async function GET(request) {
   // knew (or guessed) a client's email could read their quotes, including the
   // signature portal password embedded in them. Now it requires the signed
   // token issued at client-portal-login instead.
-  const userId = getVerifiedPortalUserId(request);
+  const userId = await getVerifiedPortalUserId(request);
   if (!userId) return ok({ quotes: [] });
 
   const db = await readDb();

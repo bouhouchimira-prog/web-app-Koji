@@ -1,0 +1,91 @@
+// Récapitulatif de l'assistant Koji, côté app (lot D, 2 déc. 2026) : mêmes
+// champs, dans le même ordre, que le site (CHAMPS_PROJET de
+// lib/radar-details.js), et lecture tolérante des valeurs enregistrées par
+// l'IA (une liste ou un nombre ne fait plus planter l'écran, audit A4).
+
+/// Un champ du récapitulatif : clé du brouillon, libellé, lignes du champ.
+typedef ChampProjet = ({String cle, String libelle, int lignes});
+
+const List<ChampProjet> champsProjet = [
+  (cle: 'intro', libelle: 'Description', lignes: 4),
+  (cle: 'cadragePrecisions', libelle: 'Précisions sur les travaux', lignes: 3),
+  (cle: 'travauxDetail', libelle: 'Travaux', lignes: 3),
+  (cle: 'travauxPrecisions', libelle: 'Mesures et quantités', lignes: 2),
+  (cle: 'cotes', libelle: 'Dimensions', lignes: 1),
+  (cle: 'disposition', libelle: 'Disposition', lignes: 1),
+  (cle: 'etat', libelle: 'État actuel de la pièce', lignes: 2),
+  (cle: 'etatGeneral', libelle: 'État général', lignes: 2),
+  (cle: 'equipements', libelle: 'Équipements souhaités', lignes: 2),
+  (cle: 'style', libelle: 'Style / gamme', lignes: 1),
+  (cle: 'fournitures', libelle: 'Fournitures', lignes: 1),
+  (cle: 'photoPropositions', libelle: "Travaux choisis d'après les photos", lignes: 2),
+  (cle: 'etage', libelle: 'Étage', lignes: 1),
+  (cle: 'ascenseur', libelle: 'Ascenseur', lignes: 1),
+  (cle: 'acces', libelle: 'Accès', lignes: 1),
+  (cle: 'stationnement', libelle: 'Stationnement', lignes: 1),
+  (cle: 'logementOccupe', libelle: 'Logement pendant les travaux', lignes: 1),
+  (cle: 'nettoyage', libelle: 'Nettoyage de fin de chantier', lignes: 1),
+];
+
+/// Une valeur quelconque en texte : une liste devient « a ; b ».
+String texteChamp(dynamic v) {
+  if (v == null) return '';
+  if (v is String) return v.trim();
+  if (v is num || v is bool) return '$v';
+  if (v is List) return v.map(texteChamp).where((x) => x.isNotEmpty).join(' ; ');
+  if (v is Map) return v.values.map(texteChamp).where((x) => x.isNotEmpty).join(', ');
+  return '';
+}
+
+/// Pièces du brouillon, quelle que soit leur forme (texte ou objet).
+List<Map<String, dynamic>> piecesDuBrouillon(dynamic rooms) {
+  final liste = rooms is List ? rooms : (rooms == null ? const [] : [rooms]);
+  return [
+    for (final r in liste)
+      if (r is String && r.trim().isNotEmpty)
+        {'label': r.trim(), 'summary': '', 'metiers': const <String>[]}
+      else if (r is Map)
+        {
+          'label': texteChamp(r['label'] ?? r['name'] ?? r['nom']),
+          'summary': texteChamp(r['summary'] ?? r['resume']),
+          'metiers': [
+            for (final m in (r['metiers'] is List ? r['metiers'] as List : const [])) texteChamp(m)
+          ].where((x) => x.isNotEmpty).toList(),
+        },
+  ];
+}
+
+/// Photos du brouillon (data URL), sans doublon avec [autres].
+List<String> photosFusionnees(dynamic brouillon, List<String> autres) {
+  final sortie = <String>[
+    for (final p in (brouillon is List ? brouillon : const [])) if (p is String && p.isNotEmpty) p,
+  ];
+  for (final p in autres) {
+    if (!sortie.contains(p)) sortie.add(p);
+  }
+  return sortie.take(8).toList();
+}
+
+/// Réponses envoyées à l'analyse et publiées : sans les photos (envoyées
+/// une seule fois à part, audit A6).
+Map<String, dynamic> reponsesSansPhotos(Map<String, dynamic> reponses) => {
+      for (final e in reponses.entries)
+        if (e.key != 'photos' && !e.key.startsWith('_')) e.key: e.value,
+    };
+
+/// Lignes du panneau « Votre projet se remplit » (`projet` de l'évènement
+/// done du site) : libellé et valeur, « à préciser » si vide. Jamais de prix.
+List<(String, String)> lignesProjet(Map<String, dynamic>? projet) {
+  final p = projet ?? const {};
+  final photos = (p['photos'] as num?)?.toInt() ?? 0;
+  final travaux = texteChamp(p['travaux'] is List ? (p['travaux'] as List).join(' · ') : p['travaux']);
+  String ou(String v) => v.isEmpty ? 'à préciser' : v;
+  return [
+    ('Pièce', ou(texteChamp(p['piece']))),
+    ('Travaux', ou(travaux.isNotEmpty ? travaux : texteChamp(p['metier']))),
+    ('Votre budget', ou(texteChamp(p['budget']))),
+    ('Photos', photos > 0 ? '$photos ajoutée${photos > 1 ? 's' : ''}' : 'à préciser'),
+    ('Accès', ou(texteChamp(p['acces']))),
+    ('Ville', ou(texteChamp(p['ville']))),
+  ];
+}

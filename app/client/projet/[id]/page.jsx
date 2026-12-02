@@ -4,6 +4,7 @@ import Link from "next/link";
 import { useParams } from "next/navigation";
 import { useCallback, useEffect, useState } from "react";
 import { ClientTopbar, CHARTE_CLIENT } from "../../../../components/ClientTopbar";
+import { LienConnexionRetour } from "../../../../components/LienConnexionRetour";
 
 // Koji Client · « Comparer les propositions » (maquette CLI-01).
 // Ordinateur : un tableau, une colonne par entreprise. Téléphone : une carte
@@ -85,7 +86,7 @@ export default function ComparerPropositions() {
     corps = (
       <div className="kc-body" style={{ maxWidth: 520 }}>
         <p className="kc-p">Votre session a expiré. Connectez-vous pour retrouver vos propositions.</p>
-        <Link className="kc-btn" href="/login?type=particulier">Se connecter</Link>
+        <LienConnexionRetour />
       </div>
     );
   } else if (etat === "introuvable") {

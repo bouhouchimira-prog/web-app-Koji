@@ -145,6 +145,18 @@ class AuthRepository {
     }
   }
 
+  /// « Renvoyer l'e-mail » de confirmation de l'adresse (audit du 1er déc.
+  /// 2026, n° 16, côté app) : même lien de retour que l'inscription.
+  Future<void> renvoyerConfirmation(String email, {bool isPro = false}) async {
+    await _supabase.auth.resend(
+      type: OtpType.signup,
+      email: email,
+      emailRedirectTo: isPro
+          ? '${KojiWebApiConfig.baseUrl}/login?type=entreprise'
+          : '${KojiWebApiConfig.baseUrl}/',
+    );
+  }
+
   /// Google sign-in in the browser, like the website (13 nov 2026).
   ///
   /// The native Android picker (google_sign_in) needed an Android OAuth

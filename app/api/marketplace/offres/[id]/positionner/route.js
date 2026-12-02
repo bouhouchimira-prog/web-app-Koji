@@ -51,7 +51,7 @@ export async function GET(request, context) {
   // Cote particulier (proprietaire de l'offre) : qui s'est positionne.
   // Auth obligatoire ici aussi — sans elle, n'importe qui pourrait lister
   // les entreprises positionnees (nom, adresse, telephone) sur une offre.
-  const portalUserId = getVerifiedPortalUserId(request);
+  const portalUserId = await getVerifiedPortalUserId(request);
   if (!portalUserId) return badRequest("Session expirée. Reconnectez-vous.", 401);
 
   const offre = (db.chantierOffres || []).find((entry) => entry.id === id);

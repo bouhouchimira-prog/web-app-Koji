@@ -4,6 +4,7 @@ import Link from "next/link";
 import { useCallback, useEffect, useState } from "react";
 import { ClientTopbar, CHARTE_CLIENT } from "../../components/ClientTopbar";
 import UrgenceEntree from "../../components/UrgenceEntree";
+import { LienConnexionRetour } from "../../components/LienConnexionRetour";
 
 // Koji Client · « Mes projets » (maquette CLI-01). Une seule liste : les
 // chantiers, les demandes publiées avec leurs propositions, les brouillons.
@@ -54,7 +55,7 @@ export default function MesProjets() {
         <main className="kc-m">
           <div className="kc-body" style={{ maxWidth: 520 }}>
             <p className="kc-p">Connectez-vous pour retrouver vos projets, vos propositions et vos messages.</p>
-            <Link className="kc-btn" href="/login?type=particulier">Se connecter</Link>
+            <LienConnexionRetour />
           </div>
         </main>
       </div>

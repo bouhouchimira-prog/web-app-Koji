@@ -13,6 +13,7 @@ import "../../../../components/client-fin-chantier.css";
 import "../../cli02.css";
 import "../../cli-complements.css";
 import { RetractationDevis } from "../../../../components/RetractationDevis";
+import { LienConnexionRetour } from "../../../../components/LienConnexionRetour";
 
 // Koji Client · « signer, suivre, payer » (maquette CLI-02). Un devis ou un
 // chantier du particulier en quatre onglets : Devis (lecture, versions,
@@ -646,7 +647,7 @@ function PageChantier() {
     corps = (
       <div className="kc-body" style={{ maxWidth: 520 }}>
         <p className="kc-p">Votre session a expiré. Connectez-vous pour retrouver votre chantier.</p>
-        <Link className="kc-btn" href="/login?type=particulier">Se connecter</Link>
+        <LienConnexionRetour />
       </div>
     );
   } else if (etat === "introuvable") {

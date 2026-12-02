@@ -33,7 +33,7 @@ export async function GET(request, context) {
     return ok({ paiements: list });
   }
 
-  const portalUserId = getVerifiedPortalUserId(request);
+  const portalUserId = await getVerifiedPortalUserId(request);
   if (portalUserId) {
     const offre = (db.chantierOffres || []).find((entry) => entry.id === id);
     if (!offre || offre.userId !== portalUserId) return badRequest("Offre introuvable.", 404);
