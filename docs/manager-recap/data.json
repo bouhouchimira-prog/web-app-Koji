@@ -1512,6 +1512,12 @@
       "theme": "Koji Pro (novembre 2026)",
       "title": "Apps iPhone construites avec Xcode 27 : les exigences d’Apple pour avril 2027 sont remplies",
       "detail": "Apple avait signalé deux points sur le build 68 de Koji Pro : l’app acceptait encore les iPhone sous iOS 13, et elle était construite avec le SDK iOS 26.5. À partir d’avril 2027, Apple exigera iOS 15 au minimum et le SDK iOS 27. Les deux sont réglés en avance : version minimum passée à iOS 15, et builds iPhone faits sur la machine GitHub qui a Xcode 27.2 (Xcode 26 reste disponible en secours). Les bibliothèques de l’app, que Xcode 27 refusait, sont réglées sur iOS 15. Le build 74 de Koji Pro, fait de cette façon, est disponible dans TestFlight, sans aucun avertissement d’Apple."
+    },
+    {
+      "category": "frontend",
+      "theme": "Koji Pro (décembre 2026)",
+      "title": "Nouvelles offres en TTC : Pro 39 €, Business 89 €, modules à la carte, jeton à 7 €",
+      "detail": "Les pages Tarifs du site et de l’application suivent la note d’ABL du 2 décembre. Les prix sont affichés TTC, avec le HT dessous : Pro 39 € par mois (390 € par an), Business 89 € par mois (890 € par an), soit 10 mois payés pour 12. Le tableau compare Start, Pro et Business : Start permet 1 devis envoyé et 1 facture par mois, 3 chantiers actifs, le Réseau pro en vitrine. Une nouvelle section présente les modules à la carte (Devis illimités, Facturation, Achats, Gestion pour Start ; Équipe, Stock, Compte bureau pour Pro), avec la règle du plafond qui propose la formule supérieure dès qu’elle revient moins cher. Le jeton du Radar passe à 7 € TTC, avec des packs à 65, 180 et 540 € ; un petit chantier (Bronze, dès 300 €) coûte 1 jeton. Le back-office compare les prix de la note avec ceux de Stripe. Prochaines étapes : les prix à créer dans Stripe, puis l’application des limites de Start, le programme pionniers et l’achat des modules."
     }
   ]
 }

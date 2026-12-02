@@ -189,7 +189,7 @@ h2 { font-family: var(--titre); font-weight: 700; font-size: 1.5rem; line-height
 <header class="entete">
   <p class="sur">Koji et Koji Pro · liste établie le 20 novembre 2026, mise à jour le 2 décembre</p>
   <h1>Tâches priorisées</h1>
-  <p class="chapo">Tout ce qui reste à faire après la refonte, classé de la tâche la plus urgente à la moins prioritaire. 59 tâches, quatre niveaux de priorité. Les points de décision détaillés restent dans le document des points à valider.</p>
+  <p class="chapo">Tout ce qui reste à faire après la refonte, classé de la tâche la plus urgente à la moins prioritaire. 64 tâches, quatre niveaux de priorité. Les points de décision détaillés restent dans le document des points à valider.</p>
   <p class="etat" id="etat-db" role="status" hidden></p>
 </header>
 
@@ -234,8 +234,8 @@ h2 { font-family: var(--titre); font-weight: 700; font-size: 1.5rem; line-height
     <thead><tr><th scope="col">Niveau</th><th scope="col">Nom</th><th scope="col">Ce qu'on y range</th><th scope="col">Quand</th><th scope="col" class="nb">Tâches</th></tr></thead>
     <tbody>
 <tr><td><a class="prio p0" href="#P0">P0</a></td><th scope="row">Critique</th><td>Échéance légale ou sécurité.</td><td>À traiter tout de suite.</td><td class="nb">5</td></tr>
-<tr><td><a class="prio p1" href="#P1">P1</a></td><th scope="row">Important</th><td>Nécessaire pour livrer aux utilisateurs.</td><td>Sprint en cours.</td><td class="nb">23</td></tr>
-<tr><td><a class="prio p2" href="#P2">P2</a></td><th scope="row">À planifier</th><td>Solidité et qualité du service.</td><td>Sprint suivant.</td><td class="nb">19</td></tr>
+<tr><td><a class="prio p1" href="#P1">P1</a></td><th scope="row">Important</th><td>Nécessaire pour livrer aux utilisateurs.</td><td>Sprint en cours.</td><td class="nb">25</td></tr>
+<tr><td><a class="prio p2" href="#P2">P2</a></td><th scope="row">À planifier</th><td>Solidité et qualité du service.</td><td>Sprint suivant.</td><td class="nb">22</td></tr>
 <tr><td><a class="prio p3" href="#P3">P3</a></td><th scope="row">Plus tard</th><td>Confort, contenu, évolutions.</td><td>Quand le reste est fait.</td><td class="nb">12</td></tr>
     </tbody>
   </table>
@@ -251,7 +251,7 @@ h2 { font-family: var(--titre); font-weight: 700; font-size: 1.5rem; line-height
 
 <section class="bloc" aria-labelledby="t-ordre">
   <h2 id="t-ordre">Par où commencer</h2>
-  <p><b>Sprint 1, cette semaine.</b> Les cinq tâches P0, puis les tâches P1 qui ne dépendent de rien : <a class="ref" href="#T-06" data-dep="T-06">T-06</a> <a class="ref" href="#T-09" data-dep="T-09">T-09</a> <a class="ref" href="#T-13" data-dep="T-13">T-13</a> <a class="ref" href="#T-16" data-dep="T-16">T-16</a> <a class="ref" href="#T-17" data-dep="T-17">T-17</a> <a class="ref" href="#T-41" data-dep="T-41">T-41</a> <a class="ref" href="#T-42" data-dep="T-42">T-42</a> <a class="ref" href="#T-47" data-dep="T-47">T-47</a> <a class="ref" href="#T-48" data-dep="T-48">T-48</a> <a class="ref" href="#T-49" data-dep="T-49">T-49</a> <a class="ref" href="#T-58" data-dep="T-58">T-58</a>. La direction est attendue en premier sur <a class="ref" href="#T-01" data-dep="T-01">T-01</a>, <a class="ref" href="#T-02" data-dep="T-02">T-02</a> et <a class="ref" href="#T-09" data-dep="T-09">T-09</a>.</p>
+  <p><b>Sprint 1, cette semaine.</b> Les cinq tâches P0, puis les tâches P1 qui ne dépendent de rien : <a class="ref" href="#T-06" data-dep="T-06">T-06</a> <a class="ref" href="#T-09" data-dep="T-09">T-09</a> <a class="ref" href="#T-13" data-dep="T-13">T-13</a> <a class="ref" href="#T-16" data-dep="T-16">T-16</a> <a class="ref" href="#T-17" data-dep="T-17">T-17</a> <a class="ref" href="#T-41" data-dep="T-41">T-41</a> <a class="ref" href="#T-42" data-dep="T-42">T-42</a> <a class="ref" href="#T-47" data-dep="T-47">T-47</a> <a class="ref" href="#T-48" data-dep="T-48">T-48</a> <a class="ref" href="#T-49" data-dep="T-49">T-49</a> <a class="ref" href="#T-58" data-dep="T-58">T-58</a> <a class="ref" href="#T-61" data-dep="T-61">T-61</a> <a class="ref" href="#T-62" data-dep="T-62">T-62</a>. La direction est attendue en premier sur <a class="ref" href="#T-01" data-dep="T-01">T-01</a>, <a class="ref" href="#T-02" data-dep="T-02">T-02</a> et <a class="ref" href="#T-09" data-dep="T-09">T-09</a>.</p>
   <p><b>Sprint 2.</b> Le reste des P1, dans l'ordre des enchaînements ci-dessous. Les P2 et les P3 viennent ensuite.</p>
   <h3 class="sous">Enchaînements à respecter</h3>
   <dl class="chaines">
@@ -260,6 +260,7 @@ h2 { font-family: var(--titre); font-weight: 700; font-size: 1.5rem; line-height
     <div><dt>Android</dt><dd><a class="ref" href="#T-06" data-dep="T-06">T-06</a>, puis <a class="ref" href="#T-07" data-dep="T-07">T-07</a>, puis <a class="ref" href="#T-08" data-dep="T-08">T-08</a></dd></div>
     <div><dt>Urgences</dt><dd><a class="ref" href="#T-17" data-dep="T-17">T-17</a> et <a class="ref" href="#T-07" data-dep="T-07">T-07</a>, puis <a class="ref" href="#T-18" data-dep="T-18">T-18</a></dd></div>
     <div><dt>Décisions de la réunion</dt><dd><a class="ref" href="#T-02" data-dep="T-02">T-02</a>, puis <a class="ref" href="#T-19" data-dep="T-19">T-19</a>, <a class="ref" href="#T-20" data-dep="T-20">T-20</a>, <a class="ref" href="#T-21" data-dep="T-21">T-21</a> et <a class="ref" href="#T-25" data-dep="T-25">T-25</a></dd></div>
+    <div><dt>Offres v3</dt><dd><a class="ref" href="#T-61" data-dep="T-61">T-61</a>, puis <a class="ref" href="#T-63" data-dep="T-63">T-63</a> ; <a class="ref" href="#T-61" data-dep="T-61">T-61</a> et <a class="ref" href="#T-62" data-dep="T-62">T-62</a>, puis <a class="ref" href="#T-64" data-dep="T-64">T-64</a></dd></div>
     <div><dt>Clés</dt><dd><a class="ref" href="#T-03" data-dep="T-03">T-03</a>, puis <a class="ref" href="#T-04" data-dep="T-04">T-04</a>, puis <a class="ref" href="#T-32" data-dep="T-32">T-32</a></dd></div>
   </dl>
 </section>
@@ -368,7 +369,7 @@ h2 { font-family: var(--titre); font-weight: 700; font-size: 1.5rem; line-height
       <h2 id="titre-P1">Important</h2>
       <p>Nécessaire pour livrer aux utilisateurs. Sprint en cours.</p>
     </div>
-    <p class="compte"><b>23</b> tâches<span class="avance" data-compte="P1" hidden></span></p>
+    <p class="compte"><b>25</b> tâches<span class="avance" data-compte="P1" hidden></span></p>
   </div>
   
 <article class="tache" id="T-06" data-id="T-06" data-prio="P1" data-deps="">
@@ -743,6 +744,39 @@ h2 { font-family: var(--titre); font-weight: 700; font-size: 1.5rem; line-height
     <div class="resultat"><dt>Résultat attendu</dt><dd>getkoji.io/entreprise/tarifs montre 6 € HT le jeton, les packs et les six catégories ; la recharge ouvre Stripe au bon montant.</dd></div>
   </dl>
 </article>
+<article class="tache" id="T-61" data-id="T-61" data-prio="P1" data-deps="">
+  <header class="tete">
+    <span class="num">T-61</span>
+    <h3>Stripe : créer les prix de la note v3 et le taux de TVA</h3>
+    <span class="prio p1">P1</span>
+    <label class="coche" hidden><input type="checkbox" id="fait-T-61" data-fait="T-61"><span>Fait</span></label>
+  </header>
+  <p class="desc">Décision du 2 décembre : la responsable technique crée les prix dans le tableau de bord Stripe, en mode réel, et transmet les identifiants (price_…, txr_…) au développement, qui les pose dans Vercel. Pour chaque prix : devise EUR, montant TTC, « Inclut les taxes : oui ». <b>Taux de TVA</b> (Catalogue de produits › Taux de taxe) : « TVA 20 % », France, 20 %, <b>inclus</b> dans le prix → STRIPE_TAX_RATE_TVA. <b>Formules</b> (remplacent les prix actuels) : Pro mensuel 39 € → STRIPE_PRICE_PRO_MONTHLY ; Pro annuel 390 € → STRIPE_PRICE_PRO_YEARLY ; Business mensuel 89 € → STRIPE_PRICE_BUSINESS_MONTHLY ; Business annuel 890 € → STRIPE_PRICE_BUSINESS_YEARLY. <b>Pionniers</b> (pour T-63) : Pro pionnier 29 € par mois et 290 € par an ; Business pionnier 69 € par mois et 690 € par an. <b>Modules</b> (pour T-64), mensuels : Devis illimités 15 €, Facturation 15 €, Achats 10 €, Gestion 10 €, Équipe 29 €, Stock 10 €, Compte bureau 12 €. Ne pas supprimer les anciens prix (archiver seulement). Le webhook de T-42 reste à créer pour que les abonnements s'activent.</p>
+  <dl class="fiche">
+    <div><dt>Qui</dt><dd>Responsable technique (Stripe), puis développement (Vercel).</dd></div>
+    <div><dt>Urgence</dt><dd><span class="niv niv3"><span class="points" aria-hidden="true"><i class="plein"></i><i class="plein"></i><i class="plein"></i><i class=""></i></span><b>Haute</b></span> <span class="note">Le site affiche déjà les nouveaux prix.</span></dd></div>
+    <div><dt>Importance</dt><dd><span class="niv niv4"><span class="points" aria-hidden="true"><i class="plein"></i><i class="plein"></i><i class="plein"></i><i class="plein"></i></span><b>Très haute</b></span> <span class="note">Sans eux, aucun abonnement ne peut être vendu au bon prix.</span></dd></div>
+    <div><dt>Dépend de</dt><dd><span class="rien">Rien, peut commencer tout de suite.</span></dd></div>
+    <div class="resultat"><dt>Résultat attendu</dt><dd>Les 15 prix et le taux de TVA existent dans Stripe ; leurs identifiants sont dans Vercel ; le back-office n'affiche plus d'écart.</dd></div>
+  </dl>
+</article>
+
+<article class="tache" id="T-62" data-id="T-62" data-prio="P1" data-deps="">
+  <header class="tete">
+    <span class="num">T-62</span>
+    <h3>Note v3, lot 2 : limites de Start et écran de blocage</h3>
+    <span class="prio p1">P1</span>
+    <label class="coche" hidden><input type="checkbox" id="fait-T-62" data-fait="T-62"><span>Fait</span></label>
+  </header>
+  <p class="desc">Appliquer côté serveur ce que la page Tarifs annonce depuis T-60 : Start = 1 devis envoyé par mois (plus ceux en réponse au Radar ; ceux de la KojiPage comptent), 1 facture par mois (acompte compris), pas d'avenant, 3 chantiers actifs, Réseau pro en vitrine (le bouton « Postuler » ouvre la proposition Pro) ; compteurs « devis et factures restants ce mois » ; écran de blocage au 2e devis, à la 2e facture, à l'avenant, avec Pro en premier puis le module ; menu identique, ce qui n'est pas inclus grisé. Aujourd'hui Start fonctionne encore comme l'ancien essai de 7 jours (1 seul devis au total, puis redirection vers l'abonnement) et les factures ne sont bloquées que dans le menu. Essai de Pro gratuit 30 jours à l'inscription : les CGV (article 4) disent encore 7 jours, à faire valider avant de les changer.</p>
+  <dl class="fiche">
+    <div><dt>Qui</dt><dd>Développement ; la responsable technique valide le texte des CGV.</dd></div>
+    <div><dt>Urgence</dt><dd><span class="niv niv3"><span class="points" aria-hidden="true"><i class="plein"></i><i class="plein"></i><i class="plein"></i><i class=""></i></span><b>Haute</b></span> <span class="note">La page Tarifs annonce déjà ces règles.</span></dd></div>
+    <div><dt>Importance</dt><dd><span class="niv niv4"><span class="points" aria-hidden="true"><i class="plein"></i><i class="plein"></i><i class="plein"></i><i class="plein"></i></span><b>Très haute</b></span></dd></div>
+    <div><dt>Dépend de</dt><dd><span class="rien">Rien, peut commencer tout de suite.</span></dd></div>
+    <div class="resultat"><dt>Résultat attendu</dt><dd>Un compte Start envoie 1 devis et 1 facture par mois, voit l'écran de blocage au-delà, et garde l'accès à ses données.</dd></div>
+  </dl>
+</article>
 </section>
 
 <section class="niveau" id="P2" aria-labelledby="titre-P2">
@@ -752,7 +786,7 @@ h2 { font-family: var(--titre); font-weight: 700; font-size: 1.5rem; line-height
       <h2 id="titre-P2">À planifier</h2>
       <p>Solidité et qualité du service. Sprint suivant.</p>
     </div>
-    <p class="compte"><b>19</b> tâches<span class="avance" data-compte="P2" hidden></span></p>
+    <p class="compte"><b>22</b> tâches<span class="avance" data-compte="P2" hidden></span></p>
   </div>
   
 <article class="tache" id="T-22" data-id="T-22" data-prio="P2" data-deps="">
@@ -1011,17 +1045,68 @@ h2 { font-family: var(--titre); font-weight: 700; font-size: 1.5rem; line-height
 <article class="tache" id="T-59" data-id="T-59" data-prio="P2" data-deps="T-02">
   <header class="tete">
     <span class="num">T-59</span>
-    <h3>Note jetons v2 : décider et construire le reste</h3>
+    <h3>Note v3 : trancher les points encore ouverts</h3>
     <span class="prio p2">P2</span>
     <label class="coche" hidden><input type="checkbox" id="fait-T-59" data-fait="T-59"><span>Fait</span></label>
   </header>
-  <p class="desc">Ce que la note du 10 novembre demande et qui n'est pas encore construit. <b>À décider (Direction) :</b> 5 ou 4 catégories, et le nom au-delà de 60 000 € (affiché « plus de 60 000 € » en attendant) ; places et paiement mensuel des pionniers. <b>À construire ensuite :</b> 10 jetons offerts à l'activation de Pro (valables 60 jours) ; recharge automatique sous un seuil ; validité de 12 mois réellement appliquée (aujourd'hui annoncée, pas encore décomptée) ; journal des mouvements (achat, réservation, débit, retour, expiration, offert) ; alertes nouveau chantier avec son coût ; solde unique partagé en Business ; formules (Start à 1 devis envoyé par mois, Pro 39 €, Business 89 €) et programme pionniers (29 € et 69 €, badge, 20 jetons de bienvenue), qui changent les prix des abonnements dans Stripe. L'accès prioritaire est abandonné.</p>
+  <p class="desc">La note v2 est remplacée par la note « Formules, modules, jetons et pionniers » v3 du 2 décembre, que la responsable technique a demandé de mettre en place. Points que la note laisse ouverts : prix exacts des modules et du jeton (7 € TTC appliqué le 2 décembre, « à valider ») ; 4 ou 5 catégories, et le nom au-delà de 60 000 € (affiché « plus de 60 000 € » en attendant) ; contact direct d'un compte Start par sa vitrine Réseau pro ; nombre de places Business pionnier (30, à confirmer) ; sort des chantiers de moins de 300 € (comptés Bronze en attendant). Décidé le 2 décembre par la responsable technique : compteur des places pionniers par département et métier.</p>
   <dl class="fiche">
-    <div><dt>Qui</dt><dd>Direction pour les décisions, développement pour la construction.</dd></div>
+    <div><dt>Qui</dt><dd>Direction, avec la responsable technique.</dd></div>
     <div><dt>Urgence</dt><dd><span class="niv niv2"><span class="points" aria-hidden="true"><i class="plein"></i><i class="plein"></i><i class=""></i><i class=""></i></span><b>Moyenne</b></span></dd></div>
     <div><dt>Importance</dt><dd><span class="niv niv3"><span class="points" aria-hidden="true"><i class="plein"></i><i class="plein"></i><i class="plein"></i><i class=""></i></span><b>Haute</b></span> <span class="note">Modèle de revenus de Koji Pro.</span></dd></div>
     <div><dt>Dépend de</dt><dd><a class="ref" href="#T-02" data-dep="T-02">T-02</a> <span class="note">Les points ouverts se tranchent en réunion.</span></dd></div>
-    <div class="resultat"><dt>Résultat attendu</dt><dd>Chaque point de la note est décidé, puis construit ou écarté par écrit.</dd></div>
+    <div class="resultat"><dt>Résultat attendu</dt><dd>Chaque point ouvert de la note v3 a une décision écrite, reportée dans le site.</dd></div>
+  </dl>
+</article>
+
+<article class="tache" id="T-60" data-id="T-60" data-prio="P2" data-deps="">
+  <header class="tete">
+    <span class="num">T-60</span>
+    <h3>Note v3, lot 1 : prix TTC, formules et modules affichés, jeton à 7 € TTC</h3>
+    <span class="prio p2">P2</span>
+    <label class="coche" hidden><input type="checkbox" id="fait-T-60" data-fait="T-60"><span>Fait</span></label>
+  </header>
+  <p class="desc">Fait et mis en ligne le 2 décembre (commit 29296d6). Une seule source pour les formules et les modules (lib/offres.js). Page Tarifs du site et de l'app : prix TTC en gros, HT dessous ; Pro 39 € (390 € par an), Business 89 € (890 € par an), 10 mois payés pour 12 ; tableau Start / Pro / Business de la note ; section « Modules à la carte » ; questions mises à jour ; bloc pionniers de la page d'accueil (29 € et 69 €, bloqués 24 mois). Jetons : 7 € TTC à l'unité, packs 65, 180 et 540 € TTC, Bronze à 1 jeton dès 300 €. Back-office › Prix et offres : prix de la note, écart signalé avec Stripe, modules. Les paiements appliquent un taux de TVA inclus dès que son identifiant est posé (T-61). Ce lot affiche les règles ; leur application (limites de Start, essai de 30 jours, pionniers, achat des modules) vient avec T-62 à T-64.</p>
+  <dl class="fiche">
+    <div><dt>Qui</dt><dd>Développement.</dd></div>
+    <div><dt>Urgence</dt><dd><span class="niv niv3"><span class="points" aria-hidden="true"><i class="plein"></i><i class="plein"></i><i class="plein"></i><i class=""></i></span><b>Haute</b></span></dd></div>
+    <div><dt>Importance</dt><dd><span class="niv niv3"><span class="points" aria-hidden="true"><i class="plein"></i><i class="plein"></i><i class="plein"></i><i class=""></i></span><b>Haute</b></span></dd></div>
+    <div><dt>Dépend de</dt><dd><span class="rien">Rien, peut commencer tout de suite.</span></dd></div>
+    <div class="resultat"><dt>Résultat attendu</dt><dd>getkoji.io/entreprise/tarifs affiche les prix TTC de la note, les modules et les jetons à 7 € TTC.</dd></div>
+  </dl>
+</article>
+
+<article class="tache" id="T-63" data-id="T-63" data-prio="P2" data-deps="T-61">
+  <header class="tete">
+    <span class="num">T-63</span>
+    <h3>Note v3, lot 3 : programme pionniers avec compteur par département</h3>
+    <span class="prio p2">P2</span>
+    <label class="coche" hidden><input type="checkbox" id="fait-T-63" data-fait="T-63"><span>Fait</span></label>
+  </header>
+  <p class="desc">150 places, 10 au plus par métier et département (Business : 30, à confirmer) ; compteur réel des places restantes sur la page Tarifs et à l'inscription (« Il reste 12 places pionniers en Seine-Saint-Denis ») ; prix 29 € et 69 € TTC bloqués 24 mois ; annuel avantagé (10 mois pour 12 et 20 jetons de bienvenue au lieu de 10) ; résiliation = statut perdu et place rendue ; compte actif mesuré sur le trimestre (inactif 3 mois = prix public au renouvellement) ; badge Pionnier sur la KojiPage, accès au Radar avant l'ouverture publique ; aucune priorité de classement dans le Radar. Places modifiées seulement par le serveur, avec journal.</p>
+  <dl class="fiche">
+    <div><dt>Qui</dt><dd>Développement.</dd></div>
+    <div><dt>Urgence</dt><dd><span class="niv niv2"><span class="points" aria-hidden="true"><i class="plein"></i><i class="plein"></i><i class=""></i><i class=""></i></span><b>Moyenne</b></span></dd></div>
+    <div><dt>Importance</dt><dd><span class="niv niv3"><span class="points" aria-hidden="true"><i class="plein"></i><i class="plein"></i><i class="plein"></i><i class=""></i></span><b>Haute</b></span></dd></div>
+    <div><dt>Dépend de</dt><dd><a class="ref" href="#T-61" data-dep="T-61">T-61</a> <span class="note">Il faut les prix pionniers dans Stripe.</span></dd></div>
+    <div class="resultat"><dt>Résultat attendu</dt><dd>Un artisan éligible s'abonne au prix pionnier ; le compteur de son département baisse d'une place.</dd></div>
+  </dl>
+</article>
+
+<article class="tache" id="T-64" data-id="T-64" data-prio="P2" data-deps="T-61 T-62">
+  <header class="tete">
+    <span class="num">T-64</span>
+    <h3>Note v3, lot 4 : modules à la carte et page « Mes modules »</h3>
+    <span class="prio p2">P2</span>
+    <label class="coche" hidden><input type="checkbox" id="fait-T-64" data-fait="T-64"><span>Fait</span></label>
+  </header>
+  <p class="desc">Modules mensuels ajoutés à l'abonnement Stripe (Start : Devis illimités, Facturation, Achats, Gestion ; Pro : Équipe, Stock, Compte bureau) ; droits calculés à partir de la formule et des modules ; page « Mes modules » avec le calcul du plafond (dès que formule + modules atteignent le prix de la formule supérieure, Koji la propose au même prix ou moins) ; modules proposés à l'écran de blocage, après Pro ; 4 modules pour Start, 3 pour Pro, sans remise pionnier. Ensuite : 10 jetons offerts à l'activation de Pro (60 jours), recharge automatique, validité de 12 mois réellement décomptée, journal des mouvements de jetons.</p>
+  <dl class="fiche">
+    <div><dt>Qui</dt><dd>Développement.</dd></div>
+    <div><dt>Urgence</dt><dd><span class="niv niv2"><span class="points" aria-hidden="true"><i class="plein"></i><i class="plein"></i><i class=""></i><i class=""></i></span><b>Moyenne</b></span></dd></div>
+    <div><dt>Importance</dt><dd><span class="niv niv3"><span class="points" aria-hidden="true"><i class="plein"></i><i class="plein"></i><i class="plein"></i><i class=""></i></span><b>Haute</b></span></dd></div>
+    <div><dt>Dépend de</dt><dd><a class="ref" href="#T-61" data-dep="T-61">T-61</a> <a class="ref" href="#T-62" data-dep="T-62">T-62</a></dd></div>
+    <div class="resultat"><dt>Résultat attendu</dt><dd>Un compte Start achète le module Facturation et émet des factures sans passer en Pro ; au 3e module, Koji propose Pro.</dd></div>
   </dl>
 </article>
 </section>
