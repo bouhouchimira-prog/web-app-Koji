@@ -203,6 +203,8 @@ class DepotSimule extends MarketplaceRepository {
     Map<String, dynamic>? pro,
     String? password,
     String? currentPassword,
+    bool? plusDeDeuxAns,
+    bool envoyerLogement = false,
   }) {
     profilEnvoye = {
       if (personal != null) 'personal': personal,
@@ -210,6 +212,7 @@ class DepotSimule extends MarketplaceRepository {
       if (pro != null) 'pro': pro,
       if (password != null) 'password': password,
       if (currentPassword != null) 'currentPassword': currentPassword,
+      if (envoyerLogement) 'logement': {'plusDeDeuxAns': plusDeDeuxAns},
     };
     return _envoi('profil', profil);
   }
@@ -257,6 +260,76 @@ class DepotSimule extends MarketplaceRepository {
       if (empreinte.isNotEmpty) 'empreinte': empreinte,
     };
     return _envoi('signer:$quoteId', reponseSignature);
+  }
+
+  // Onglet Chantier (audit n° 17, 19 à 22) : données fournies par le test.
+  List<Map<String, dynamic>> sousTraitance = const [];
+  Map<String, dynamic>? accordRealisation;
+  List<Map<String, dynamic>> messagesProjet = const [];
+  Map<String, List<Map<String, dynamic>>> filsOuvrages = {};
+
+  /// Derniers champs envoyés par « Signaler quelque chose ».
+  Map<String, dynamic>? signalement;
+
+  @override
+  Future<List<Map<String, dynamic>>> getSousTraitance(String quoteId) async =>
+      sousTraitance;
+
+  @override
+  Future<void> repondreSousTraitance(String quoteId, String id, bool accord) =>
+      _envoi('sous-traitance:$id:$accord', null);
+
+  @override
+  Future<Map<String, dynamic>?> getAccordRealisation(String quoteId) async =>
+      accordRealisation;
+
+  @override
+  Future<void> repondreAccordRealisation(String quoteId, bool accord) =>
+      _envoi('realisation:$quoteId:$accord', null);
+
+  @override
+  Future<List<Map<String, dynamic>>> getMessagesProjet(String projectId) async =>
+      messagesProjet;
+
+  @override
+  Future<List<Map<String, dynamic>>> getFilOuvrage(String taskId) async =>
+      filsOuvrages[taskId] ?? const [];
+
+  @override
+  Future<void> validerOuvrageClient(String taskId) =>
+      _envoi('valider:$taskId', null);
+
+  @override
+  Future<Map<String, dynamic>> envoyerNoteOuvrage({
+    required String taskId,
+    required String projectId,
+    String type = 'Note',
+    String titre = '',
+    String texte = '',
+    String nomFichier = '',
+    String url = '',
+  }) =>
+      _envoi('note:$taskId:$type:$texte', <String, dynamic>{});
+
+  @override
+  Future<Map<String, dynamic>> signalerReserveClient({
+    required String quoteId,
+    required String texte,
+    String lieu = '',
+    String type = '',
+    List<String> taskIds = const [],
+    Uint8List? photo,
+    String typePhoto = 'image/jpeg',
+  }) {
+    signalement = {
+      'texte': texte,
+      'type': type,
+      'taskIds': taskIds,
+      'photo': photo?.length,
+    };
+    return _envoi('reserve:$quoteId:$texte', {
+      'reserve': {'numero': 'R2', 'titre': texte},
+    });
   }
 
   @override

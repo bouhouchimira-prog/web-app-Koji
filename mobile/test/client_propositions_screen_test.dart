@@ -221,6 +221,11 @@ void main() {
     expect(find.textContaining("Aucune entreprise n'a encore répondu"), findsOneWidget);
     expect(find.byType(ClCarteOffre), findsNothing);
     expect(find.byType(ClBouton), findsNothing);
+
+    // Audit n° 9 : la demande s'ouvre quand même (en attente ou expirée).
+    await tester.tap(find.text('Voir ma demande'));
+    await tester.pumpAndSettle();
+    expect(find.text('→ /client/marketplace/radar-17'), findsOneWidget);
   });
 
   testWidgets('sans session du site : vers la connexion', (tester) async {

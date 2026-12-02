@@ -169,6 +169,44 @@ function Etoiles({ moyenne }) {
 }
 
 // C et D · une urgence
+// « Noter l'intervention » (maquette PRO-17, audit n° 39) : une fois la
+// facture faite, une note de 1 à 5 et quelques mots, une seule fois.
+function NoterIntervention({ id, avis, onNote }) {
+  const [note, setNote] = useState(0);
+  const [texte, setTexte] = useState("");
+  const [envoi, setEnvoi] = useState(false);
+  const [erreur, setErreur] = useState("");
+  if (!avis) return null;
+  if (avis.donne) return <p className="kc2-ok" role="status">Merci : vous avez noté cette intervention {avis.note} sur 5.</p>;
+  async function envoyer(e) {
+    e.preventDefault();
+    if (!note || envoi) return;
+    setEnvoi(true);
+    setErreur("");
+    try {
+      const r = await lire("/api/client/urgences", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ action: "noter", id, note, texte }) });
+      onNote(r.urgence);
+    } catch (err) { setErreur(err.message); }
+    setEnvoi(false);
+  }
+  return (
+    <form className="kc2-form" onSubmit={envoyer} aria-label="Noter l'intervention">
+      <b>Comment s'est passée l'intervention ?</b>
+      <div role="radiogroup" aria-label="Note sur 5" style={{ display: "flex", gap: 6 }}>
+        {[1, 2, 3, 4, 5].map((n) => (
+          <button key={n} type="button" role="radio" aria-checked={note === n} aria-label={`${n} sur 5`} onClick={() => setNote(n)} style={{ fontSize: 26, lineHeight: 1, background: "none", border: 0, cursor: "pointer", color: n <= note ? "var(--kc-marine, #101529)" : "#D9D3C7" }}>★</button>
+        ))}
+      </div>
+      <label>Quelques mots (facultatif)
+        <textarea value={texte} onChange={(e) => setTexte(e.target.value)} rows={3} maxLength={1500} placeholder="Ponctualité, travail, prix annoncé…" />
+      </label>
+      <p className="kc-n">Votre avis est publié tel quel sur la page de l'entreprise, avec votre prénom et l'initiale de votre nom.</p>
+      {erreur ? <p className="kc-alerte" role="alert">{erreur}</p> : null}
+      <button type="submit" className="kc-btn sm" disabled={!note || envoi}>{envoi ? "Envoi…" : "Publier mon avis"}</button>
+    </form>
+  );
+}
+
 function Suivi({ id }) {
   const router = useRouter();
   const [u, setU] = useState(null);
@@ -227,6 +265,7 @@ function Suivi({ id }) {
             <div className="ur-dvc"><span className="lab">Devis avant travaux signé</span>{u.devis.lignes.map((l, k) => <div key={k} className="kc-cr"><span>{l.label}</span><b>{euros2(l.montant)}</b></div>)}<div className="kc-cr"><span>Total TTC</span><b>{euros2(u.devis.total)}</b></div></div>
           ) : null}
           {u.facture ? <a className="kc-sec" href={u.facture.pdf}>Facture {u.facture.numero} · {euros2(u.facture.montant)}{u.facture.payee ? " · payée" : ""}</a> : null}
+          <NoterIntervention id={id} avis={u.avis} onNote={setU} />
           <div className="kc-cr"><span>Adresse</span><b>{u.adresse}</b></div>
           <div className="kc-cr"><span>Prix annoncé</span><b>{a.prix}</b></div>
           {erreurs}

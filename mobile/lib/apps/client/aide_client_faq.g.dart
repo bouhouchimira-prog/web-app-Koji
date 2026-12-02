@@ -55,7 +55,7 @@ const List<AideTheme> themesAide = [
       ),
       (
         question: "Comment signaler un problème ?",
-        reponse: "Écrivez d'abord à l'entreprise depuis Messages. Pendant les travaux, signalez le souci depuis la page de votre chantier ; après la réception, il arrive chez l'entreprise comme une réserve à traiter.",
+        reponse: "Sur la page de votre chantier, « Signaler quelque chose » : une photo et un message, sur tout le chantier ou sur un ouvrage. L'entreprise le reçoit comme une réserve proposée et vous répond ; vous êtes prévenu quand elle le prend en compte. Après la réception, c'est possible pendant un an.",
         lienLibelle: "Aller à Mes projets",
         lienApp: "/client-home",
       ),
@@ -101,7 +101,7 @@ const List<AideTheme> themesAide = [
       ),
       (
         question: "Supprimer mes données",
-        reponse: "Profil › Mes données : téléchargez vos données, puis demandez la suppression du compte. Elle est faite sous 30 jours ; les devis signés et les factures restent chez chaque entreprise pendant la durée légale.",
+        reponse: "Profil › Mes données : téléchargez vos devis signés et vos factures (PDF) et vos données, puis demandez la suppression du compte. Elle est faite sous 30 jours ; les devis signés et les factures restent aussi chez chaque entreprise pendant la durée légale.",
         lienLibelle: "Aller au Profil",
         lienApp: "/client/profil",
       ),

@@ -4,14 +4,19 @@ import { addHistory, readDb, writeDb } from "../../../../lib/db";
 import { getSupabaseAdmin } from "../../../../lib/supabase";
 import { chantierDuClient } from "../../../../lib/portal-acces";
 import { auteurPublic } from "../../../../lib/avis";
-import { prochainNumero } from "../../../../lib/reserves";
+import { alerteChantier, reserveDuClient, signalementPossible } from "../../../../lib/signalement-chantier";
+import { fixText } from "../../../../lib/text";
 import { jourDeParis, plusAns } from "../../../../lib/cloture-chantier";
 import { BUCKET_CHANTIER } from "../../../../lib/cloture-db";
 
-// « Signaler un problème » dans Koji Client après la réception (maquette
-// PRO-02.6) : pendant la garantie de parfait achèvement (un an), le
+// « Signaler quelque chose » dans Koji Client (maquettes CLI-02, PRO-02.3 et
+// PRO-02.6, audit du 1er déc., n° 17) : pendant les travaux et, après la
+// réception, pendant la garantie de parfait achèvement (un an), le
 // signalement arrive à l'entreprise comme une réserve « proposée par le
-// client » (PRO-02.3), avec sa photo horodatée.
+// client », avec sa photo horodatée (facultative). Pendant les travaux, il
+// part aussi comme une alerte du chantier (cloche de l'entreprise), et on
+// peut choisir un type et les ouvrages concernés (champs `type`, `taskIds`
+// séparés par des virgules).
 
 const TYPES = { "image/jpeg": "jpg", "image/png": "png", "image/webp": "webp" };
 
@@ -23,12 +28,12 @@ export async function POST(request) {
   if (r.erreur) return badRequest(r.erreur, r.code);
   const { chantier, quote, user } = r;
   const cloture = (db.clotures || []).find((c) => c.projectId === chantier.id && c.userId === chantier.user_id);
-  if (!cloture?.pv?.signeLe) return badRequest("Avant la réception, utilisez « Signaler un souci » sur le suivi du chantier.");
-  const aujourdhui = new Date().toISOString().slice(0, 10);
-  if (aujourdhui > plusAns(jourDeParis(cloture.pv.signeLe), 1)) return badRequest("La garantie de parfait achèvement est terminée : contactez directement l'entreprise.");
+  const receptionLe = cloture?.pv?.signeLe || "";
+  const possible = signalementPossible({ receptionLe, finGarantie: receptionLe ? plusAns(jourDeParis(receptionLe), 1) : "" });
+  if (possible.erreur) return badRequest(possible.erreur);
 
-  const titre = String(form.get("texte") || "").trim().slice(0, 200);
-  if (!titre) return badRequest("Décrivez le problème.");
+  const titre = fixText(String(form.get("texte") || "")).trim().slice(0, 200);
+  if (!titre) return badRequest("Décrivez ce que vous avez remarqué.");
   const file = form.get("file");
   if (file && typeof file !== "string") {
     if (!TYPES[file.type]) return badRequest("Photo en JPEG, PNG ou WebP.");
@@ -38,24 +43,22 @@ export async function POST(request) {
   const auteur = auteurPublic(user.name || quote.client || "");
   const maintenant = new Date().toISOString();
   const duChantier = (db.reserves || []).filter((x) => x.projectId === chantier.id);
-  const reserve = {
-    id: randomUUID(),
-    userId: chantier.user_id,
-    projectId: chantier.id,
-    numero: `R${prochainNumero(duChantier)}`,
+  // Ouvrages du chantier seulement (jamais un identifiant venu d'ailleurs).
+  const taskIds = String(form.get("taskIds") || "").split(",").map((x) => x.trim()).filter(Boolean);
+  const taches = (db.tasks || []).filter((t) => taskIds.includes(t.id) && t.projectId === chantier.id);
+  const ouvrages = taches.map((t) => fixText(t.label || t.title || t.name || "Ouvrage"));
+  const type = String(form.get("type") || "autre");
+  const reserve = reserveDuClient({
+    chantier,
+    reservesDuChantier: duChantier,
     titre,
-    lieu: String(form.get("lieu") || "").trim().slice(0, 120),
-    attribueeA: "",
-    attribueeNom: "",
-    pourLe: "",
-    statut: "proposee",
-    source: "client",
-    signaleePar: auteur,
-    photoId: "",
-    photoLeveeId: "",
-    note: "",
-    creeLe: maintenant
-  };
+    lieu: fixText(String(form.get("lieu") || "")),
+    type,
+    ouvrages,
+    auteur,
+    pendantTravaux: possible.pendantTravaux,
+    maintenant
+  });
 
   if (file && typeof file !== "string" && file.size > 0) {
     const id = randomUUID();
@@ -68,6 +71,25 @@ export async function POST(request) {
 
   db.reserves = [...(db.reserves || []), reserve];
   addHistory(db, { userId: chantier.user_id, type: "chantier.reserve_client", label: `Problème signalé par le client : ${titre}`, entityId: chantier.id, entityType: "project", meta: { projectId: chantier.id, reserveId: reserve.id } });
+  if (possible.pendantTravaux) {
+    // L'entreprise est prévenue tout de suite, comme l'ancienne alerte.
+    const { alert, notification, historique } = alerteChantier({
+      companyUserId: chantier.user_id,
+      senderName: fixText(user.name || String(user.email || "").split("@")[0] || "Client"),
+      type,
+      message: titre,
+      projectId: chantier.id,
+      projectTitle: fixText(chantier.reference || quote.project || quote.projectName || "Chantier"),
+      quoteId: quote.id,
+      taskIds: taches.map((t) => t.id),
+      taskLabels: ouvrages,
+      reserveId: reserve.id,
+      maintenant
+    });
+    db.urgentAlerts = [alert, ...(db.urgentAlerts || [])];
+    db.notifications = [notification, ...(db.notifications || [])];
+    addHistory(db, historique);
+  }
   await writeDb(db);
-  return ok({ reserve: { numero: reserve.numero, titre, creeLe: maintenant } }, 201);
+  return ok({ reserve: { numero: reserve.numero, titre, creeLe: maintenant, pendantTravaux: Boolean(possible.pendantTravaux) } }, 201);
 }

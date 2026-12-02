@@ -4,6 +4,8 @@ import { readDb, writeDb } from "../../../lib/db";
 import { getVerifiedUserId } from "../../../lib/server-auth";
 import { getSupabaseAdmin } from "../../../lib/supabase";
 import { phaseDeLegende, PHASES } from "../../../lib/photos-chantier";
+import { notifPhotoApres } from "../../../lib/notifications-particulier";
+import { devisDuChantier, notifierParticuliersDuDevis } from "../../../lib/notifications-particulier-serveur";
 
 // Photos avant / après d'un chantier (maquette PRO-02.2), site et app Koji Pro.
 // - POST (multipart) : une photo prise dans l'app ; le serveur pose la date,
@@ -114,6 +116,17 @@ export async function POST(request) {
   };
   const db = await readDb();
   db.chantierPhotos = [...(db.chantierPhotos || []), photo];
+  // Koji Client (CLI-04, audit n° 45) : la photo « après » du jour. Une
+  // seule non lue par chantier : la nouvelle remplace la précédente.
+  if (phase === "apres") {
+    const devis = await devisDuChantier(projectId, userId).catch(() => null);
+    if (devis) {
+      await notifierParticuliersDuDevis(db, devis, notifPhotoApres(photo, devis), {
+        remplace: (n) => n.type === "photo.apres" && n.quoteId === devis.id,
+        maintenant: photo.takenAt
+      });
+    }
+  }
   await writeDb(db);
 
   const { data: lien } = await admin.storage.from(BUCKET).createSignedUrl(path, DUREE_LIEN);

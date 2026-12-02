@@ -35,11 +35,6 @@ import { LienConnexionRetour } from "../../../components/LienConnexionRetour";
 // pour toutes vos demandes ; ses messages sont masqués, elle ne peut plus
 // vous écrire ; l'équipe Koji est prévenue. « Débloquer » dans le fil.
 
-function compteLocal() {
-  if (typeof window === "undefined") return null;
-  try { return JSON.parse(localStorage.getItem("koji-user") || "null"); } catch { return null; }
-}
-
 const Envoyer = () => <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 12l16-8-6 16-2-7z" /></svg>;
 
 const nomDe = (c) => c?.entrepriseSnapshot?.raisonSociale || "Entreprise";
@@ -113,12 +108,13 @@ function Messages() {
   const filInitial = useRef(fil);
 
   const charger = useCallback((silencieux = false) => {
-    if (!compteLocal()?.id) { setEtat("deconnecte"); return; }
+    // Audit n° 6 : le 401 du site décide, jamais la copie du navigateur.
     if (silencieux !== true) setEtat("chargement");
     // Le fil demandé à l'ouverture (un devis encore sans message) est
     // renvoyé même vide : le client peut écrire le premier.
     fetch(`/api/client/messages${filInitial.current ? `?fil=${encodeURIComponent(filInitial.current)}` : ""}`, { credentials: "same-origin" })
       .then(async (r) => {
+        if (r.status === 401) { setEtat("deconnecte"); return; }
         const data = await r.json().catch(() => ({}));
         if (!r.ok) throw new Error(data.error || "Lecture impossible.");
         setConversations(data.conversations || []);

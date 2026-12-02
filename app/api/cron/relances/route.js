@@ -4,6 +4,7 @@ import { ok } from "../../../../lib/http";
 import { readDb, writeDb } from "../../../../lib/db";
 import { passerRelancesServeur } from "../../../../lib/relances-serveur";
 import { passerAcomptesProgrammesServeur, passerRelancesDevisServeur } from "../../../../lib/devis-auto-serveur";
+import { passerExpirationsDevisServeur } from "../../../../lib/expiration-devis-serveur";
 
 // Tâche quotidienne (Vercel Cron, vercel.json) : relances automatiques des
 // factures échues (maquette PRO-06.2), acomptes programmés et relances de
@@ -29,6 +30,8 @@ export async function GET(request) {
   // devis sans réponse à J+7 (PRO-03.3), pour les comptes qui l'ont activée.
   const acomptes = await passerAcomptesProgrammesServeur(db).catch(() => ({ envoyees: [], annulees: [], erreurs: ["passe"] }));
   const devis = await passerRelancesDevisServeur(db).catch(() => ({ envoyees: [], erreurs: ["passe"] }));
-  if (fait.envoyees.length || fait.preparees.length || matin.differes || matin.documents || matin.resumes || acomptes.envoyees.length || acomptes.annulees.length || devis.envoyees.length) await writeDb(db);
-  return ok({ envoyees: fait.envoyees.length, preparees: fait.preparees.length, erreurs: fait.erreurs.length, matin, acomptes: { envoyees: acomptes.envoyees.length, annulees: acomptes.annulees.length, erreurs: acomptes.erreurs.length }, devis: { relances: devis.envoyees.length, erreurs: devis.erreurs.length } });
+  // Koji Client (audit du 1er déc., n° 45) : « Votre devis expire bientôt ».
+  const expirations = await passerExpirationsDevisServeur(db).catch(() => ({ prevenus: [], erreurs: ["passe"] }));
+  if (fait.envoyees.length || fait.preparees.length || matin.differes || matin.documents || matin.resumes || acomptes.envoyees.length || acomptes.annulees.length || devis.envoyees.length || expirations.prevenus.length) await writeDb(db);
+  return ok({ envoyees: fait.envoyees.length, preparees: fait.preparees.length, erreurs: fait.erreurs.length, matin, acomptes: { envoyees: acomptes.envoyees.length, annulees: acomptes.annulees.length, erreurs: acomptes.erreurs.length }, devis: { relances: devis.envoyees.length, erreurs: devis.erreurs.length, expirations: expirations.prevenus.length } });
 }

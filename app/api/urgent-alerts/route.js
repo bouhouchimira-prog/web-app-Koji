@@ -7,6 +7,7 @@ import { getSupabaseAdmin } from "../../../lib/supabase";
 import { mapQuote } from "../../../lib/quote-mapping";
 import { fixObjectText, fixText } from "../../../lib/text";
 import { MESSAGE_SUSPENDU, particulierSuspendu } from "../../../lib/moderation";
+import { alerteChantier } from "../../../lib/signalement-chantier";
 
 function normalizeEmail(v = "") { return String(v || "").trim().toLowerCase(); }
 function normalizePhone(v = "") { return String(v || "").replace(/\D/g, ""); }
@@ -20,7 +21,6 @@ function quoteBelongsToClient(quote, project, user, email) {
 }
 
 const VALID_TYPES = ["degat", "fuite", "urgence", "incendie", "autre"];
-const TYPE_LABELS = { degat: "Dégât", fuite: "Fuite", urgence: "Urgence", incendie: "Incendie", autre: "Alerte" };
 
 export async function GET(request) {
   const db = await readDb();
@@ -140,47 +140,15 @@ export async function POST(request) {
   if (!Array.isArray(db.urgentAlerts)) db.urgentAlerts = [];
   if (!Array.isArray(db.notifications)) db.notifications = [];
 
-  const alert = {
-    id: `ua-${Date.now()}-${Math.random().toString(16).slice(2, 6)}`,
-    userId: companyUserId,
-    source,
-    senderName,
-    type: alertType,
-    message,
-    projectId,
-    projectTitle,
-    quoteId,
-    taskIds,
-    taskLabels,
-    status: "active",
-    createdAt: now
-  };
-
+  // Même alerte que « Signaler quelque chose » de Koji Client
+  // (lib/signalement-chantier.js).
+  const { alert, notification, historique } = alerteChantier({
+    companyUserId, source, senderName, type: alertType, message, projectId, projectTitle, quoteId, taskIds, taskLabels, maintenant: now
+  });
   db.urgentAlerts.unshift(alert);
-
   // Company notification (appears in bell + notifications page)
-  db.notifications.unshift({
-    id: `notif-ua-${Date.now()}`,
-    userId: companyUserId,
-    type: "urgent.alert",
-    title: `🚨 ${TYPE_LABELS[alertType]} — ${projectTitle}`,
-    message: `${senderName} (${source === "client" ? "client" : "ouvrier"}) : ${message.slice(0, 120)}`,
-    alertId: alert.id,
-    projectId,
-    actionUrl: projectId ? `/chantiers?project=${projectId}` : "/chantiers",
-    actionLabel: "Voir le chantier",
-    read: false,
-    createdAt: now
-  });
-
-  addHistory(db, {
-    userId: companyUserId,
-    type: "urgent.alert",
-    label: `Alerte urgente: ${TYPE_LABELS[alertType]} — ${projectTitle}`,
-    entityId: alert.id,
-    entityType: "urgent-alert",
-    meta: { source, senderName, projectId, quoteId, taskIds }
-  });
+  db.notifications.unshift(notification);
+  addHistory(db, historique);
 
   await writeDb(db);
   return ok({ alert: fixObjectText(alert) }, 201);

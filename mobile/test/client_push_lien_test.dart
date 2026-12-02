@@ -46,6 +46,22 @@ void main() {
         '/client/messages?fil=devis%3Aq1');
   });
 
+  test(
+      'liste des notifications et liens du site : urgence, propositions, '
+      'pages du compte (audit n° 44 et 64)', () {
+    expect(routeAppDuLienSite('/client/urgence/u1'), '/client/urgence/u1');
+    expect(routeAppDuLienSite('/client/urgence'), '/client/urgence');
+    expect(routeAppDuLienSite('/client/urgence/nouvelle/fuite'),
+        '/client/urgence/nouvelle/fuite');
+    expect(routeAppDuLienSite('/client/projet/o1'), '/client/projet/o1');
+    expect(routeAppDuLienSite('/client/radar/o1'), '/client/projet/o1');
+    expect(routeAppDuLienSite('/client/notifications'),
+        '/client/notifications');
+    expect(routeAppDuLienSite('/client/parametres'), '/client/parametres');
+    expect(routeAppDuLienSite('/client'), '/client-home');
+    expect(routeAppDuLienSite('/urgences'), isNull);
+  });
+
   test('lien absent, inconnu ou externe : la liste des notifications', () {
     expect(routeClientDuPush(const {}), '/client/notifications');
     expect(route(''), '/client/notifications');

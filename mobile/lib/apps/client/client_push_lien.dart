@@ -15,16 +15,6 @@ String routeClientDuPush(Map<String, dynamic> data) {
   if (uri == null || uri.hasScheme || !lien.startsWith('/client')) {
     return '/client/notifications';
   }
-  final morceaux = uri.pathSegments.where((m) => m.isNotEmpty).toList();
-  if (morceaux.length == 1) return '/client-home';
-  final rubrique = morceaux[1];
-  if (rubrique == 'messages' && morceaux.length == 2) return lien;
-  if (rubrique == 'paiements' && morceaux.length == 2) {
-    return '/client/paiements';
-  }
-  if ((rubrique == 'projet' || rubrique == 'urgence') &&
-      morceaux.length == 3) {
-    return '/client/$rubrique/${Uri.encodeComponent(morceaux[2])}';
-  }
+  // Même règle que la liste des notifications (routeAppDuLienSite).
   return routeAppDuLienSite(lien) ?? '/client/notifications';
 }

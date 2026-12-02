@@ -41,6 +41,8 @@ class _Depot extends DepotSimule {
     required String quoteId,
     required String texte,
     String lieu = '',
+    String type = '',
+    List<String> taskIds = const [],
     Uint8List? photo,
     String typePhoto = 'image/jpeg',
   }) async {
@@ -99,7 +101,7 @@ Map<String, dynamic> _vue({
       'photo': null,
       'taches': [],
       'signaler': receptionLe.isEmpty
-          ? {'mode': 'alerte', 'sousTitre': "message à l'entreprise, sur un ouvrage ou tout le chantier · elle vous répond"}
+          ? {'mode': 'alerte', 'sousTitre': "photo et message · l'entreprise vous répond, cela devient une réserve si besoin"}
           : apresGarantie
               ? null
               : {'mode': 'reserve', 'sousTitre': "photo et message · l'entreprise le reçoit comme une réserve et vous répond"},

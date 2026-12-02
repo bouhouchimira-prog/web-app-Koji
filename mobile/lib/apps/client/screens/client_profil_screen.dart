@@ -82,11 +82,12 @@ final changerMotDePasseAppProvider =
           await renouvelerSessionSite(ref.read(kojiWebApiClientProvider));
         });
 
-/// « Profil » (maquette CLI-03) : Coordonnées masquées, Mon logement, Mes
-/// données, puis Aide. Les champs viennent du compte du site
-/// (/api/client/profile, lib/particulier-users.js) : prénom, nom, téléphone,
-/// adresse, code postal, ville, mot de passe. Langue et réglages des
-/// notifications n'existent pas encore : leurs lignes sont absentes.
+/// « Profil » (maquette CLI-03) : Coordonnées masquées, Mon logement (avec
+/// son ancienneté, utile pour la TVA), Langue, Notifications, Paramètres,
+/// puis Aide. Les champs viennent du compte du site (/api/client/profile,
+/// lib/particulier-users.js) : prénom, nom, téléphone, adresse, code
+/// postal, ville, ancienneté du logement, mot de passe. Langue et
+/// notifications se règlent dans Paramètres (audit du 1er déc., n° 48 à 51).
 class ClientProfilScreen extends ConsumerStatefulWidget {
   const ClientProfilScreen({super.key});
 
@@ -107,6 +108,9 @@ class _ClientProfilScreenState extends ConsumerState<ClientProfilScreen> {
 
   _Vue _vue = _Vue.liste;
   bool _rempli = false;
+  // Le logement a-t-il plus de 2 ans ? null : « Je ne sais pas ».
+  bool? _plusDeDeuxAns;
+  bool _logementModifie = false;
   bool _enregistrement = false;
   String? _erreur;
 
@@ -141,6 +145,9 @@ class _ClientProfilScreenState extends ConsumerState<ClientProfilScreen> {
     _adresse.text = _s(perso['address']);
     _codePostal.text = _s(perso['postalCode']);
     _ville.text = _s(perso['city']);
+    final logement = user['logement'];
+    final v = logement is Map ? logement['plusDeDeuxAns'] : null;
+    _plusDeDeuxAns = v is bool ? v : null;
   }
 
   void _ouvrirVue(_Vue vue) => setState(() {
@@ -184,7 +191,10 @@ class _ClientProfilScreenState extends ConsumerState<ClientProfilScreen> {
             },
             password: motDePasseSite ? nouveau : null,
             currentPassword: motDePasseSite && actuel.isNotEmpty ? actuel : null,
+            plusDeDeuxAns: _plusDeDeuxAns,
+            envoyerLogement: _logementModifie,
           );
+      _logementModifie = false;
       _motDePasse.clear();
       _nouveauMotDePasse.clear();
       ref.invalidate(clientPortalProfileProvider);
@@ -247,6 +257,11 @@ class _ClientProfilScreenState extends ConsumerState<ClientProfilScreen> {
           .where((p) => p.isNotEmpty)
           .join(' '),
     ].where((p) => p.isNotEmpty).join(', ');
+    final age = _plusDeDeuxAns == null
+        ? ''
+        : (_plusDeDeuxAns! ? 'plus de 2 ans' : 'moins de 2 ans');
+    final ligneLogement =
+        [logement, age].where((p) => p.isNotEmpty).join(' · ');
 
     final blocs = <Widget>[
       if (!connecte) ...[
@@ -280,13 +295,27 @@ class _ClientProfilScreenState extends ConsumerState<ClientProfilScreen> {
         ),
         ClRangee(
           titre: 'Mon logement',
-          detail: logement.isEmpty ? 'adresse à compléter' : logement,
+          detail: ligneLogement.isEmpty
+              ? 'adresse et ancienneté à préciser'
+              : ligneLogement,
           onTap: () => _ouvrirVue(_Vue.logement),
         ),
       ],
+      // Langue et notifications se règlent dans Paramètres (même écran que
+      // la maquette CLI-06).
       ClRangee(
-        titre: 'Mes données',
-        detail: 'télécharger, supprimer mon compte',
+        titre: 'Langue',
+        detail: 'français',
+        onTap: () => context.push('/client/parametres'),
+      ),
+      ClRangee(
+        titre: 'Notifications',
+        detail: 'téléphone et e-mail · régler',
+        onTap: () => context.push('/client/parametres'),
+      ),
+      ClRangee(
+        titre: 'Paramètres',
+        detail: 'mes données, supprimer mon compte, pages légales',
         onTap: () => context.push('/client/parametres'),
       ),
       ClRangee(
@@ -375,6 +404,24 @@ class _ClientProfilScreenState extends ConsumerState<ClientProfilScreen> {
             keyboardType: TextInputType.number,
             textInputAction: TextInputAction.next),
         ClChamp(label: 'Ville', controller: _ville),
+        Text('Le logement a-t-il plus de 2 ans ?',
+            style: ClCharte.texte(14, graisse: FontWeight.w700)),
+        for (final (valeur, libelle) in const [
+          (true, 'Oui'),
+          (false, 'Non, il est neuf'),
+          (null, 'Je ne sais pas'),
+        ])
+          ClCase(
+            cochee: _plusDeDeuxAns == valeur,
+            label: libelle,
+            onChanged: (_) => setState(() {
+              _plusDeDeuxAns = valeur;
+              _logementModifie = true;
+            }),
+          ),
+        const ClInfo('Dans un logement achevé depuis plus de 2 ans, la plupart '
+            'des travaux de rénovation sont à 10 % de TVA au lieu de 20 %. '
+            "L'entreprise confirme le taux sur son devis."),
         if (_erreur != null)
           Text(_erreur!, style: ClCharte.texte(13, graisse: FontWeight.w600)),
         ClBouton('Enregistrer',

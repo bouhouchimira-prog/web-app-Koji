@@ -214,6 +214,19 @@ class _ClientPropositionsScreenState
     final erreur = _erreur == null
         ? null
         : Text(_erreur!, style: ClCharte.texte(13, couleur: ClCharte.gris));
+    // La demande elle-même, toujours accessible (comme sur le site) : une
+    // demande en attente, sans proposition, ou expirée s'ouvre aussi.
+    final voirDemande = Align(
+      alignment: Alignment.centerLeft,
+      child: ClLien(
+        propositions.isEmpty
+            ? 'Voir ma demande'
+            : 'Voir ma demande et mes échanges avec les entreprises',
+        taille: 12,
+        onTap: () => context
+            .push('/client/marketplace/${Uri.encodeComponent(widget.offerId)}'),
+      ),
+    );
 
     final Widget corps;
     if (donnees == null && async.hasError) {
@@ -238,6 +251,7 @@ class _ClientPropositionsScreenState
         children: [
           if (infoEtat.isNotEmpty) ClInfo(infoEtat),
           ClInfo(_s(donnees['vide'])),
+          voirDemande,
           if (erreur != null) erreur,
           if (retirer != null) retirer,
         ],
@@ -280,6 +294,7 @@ class _ClientPropositionsScreenState
           if (erreur != null) erreur,
           if (note.isNotEmpty)
             Text(note, style: ClCharte.texte(12, couleur: ClCharte.gris)),
+          voirDemande,
           if (retirer != null) retirer,
         ],
       );

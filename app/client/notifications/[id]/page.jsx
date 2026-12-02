@@ -8,15 +8,11 @@ import { ClientNotifIcone } from "../../../../components/ClientNotifIcone";
 import { actionsNotification, cleFil, detailNotification, estPourClient, quandDetail, titreCourt, CE_QUE_KOJI_ENVOIE, OU_LES_RETROUVER } from "../../../../lib/notifications-client";
 import "../../cli03.css";
 import { LienConnexionRetour } from "../../../../components/LienConnexionRetour";
+import { compteClient } from "../../../../lib/compte-client-navigateur";
 
 // Koji Client · détail d'une notification (maquette CLI-04) : le fait en
 // Shippori Mincho, l'objet, UN bouton marine vers l'action réelle et, si un
 // fil existe avec l'entreprise, « Poser une question à l'entreprise ».
-
-function compteLocal() {
-  if (typeof window === "undefined") return null;
-  try { return JSON.parse(localStorage.getItem("koji-user") || "null"); } catch { return null; }
-}
 
 export default function NotificationDetail() {
   const { id } = useParams();
@@ -24,15 +20,22 @@ export default function NotificationDetail() {
   const [notif, setNotif] = useState(null);
   const [fils, setFils] = useState(new Set());
   const [projets, setProjets] = useState(new Map());
+  // « Réessayer » (maquette PRO-19, audit n° 67) relance la lecture.
+  const [essai, setEssai] = useState(0);
 
   useEffect(() => {
-    if (!compteLocal()?.id) { setEtat("deconnecte"); return; }
     const opt = { credentials: "same-origin" };
-    Promise.all([
-      fetch("/api/notifications", opt).then((r) => r.json()),
-      fetch("/api/client/messages", opt).then((r) => r.json()).catch(() => ({ conversations: [] }))
-    ])
-      .then(([data, messages]) => {
+    // Audit n° 6 : sans copie dans le navigateur, le site dit si la session vaut.
+    compteClient()
+      .then((compte) => (compte?.id
+        ? Promise.all([
+          fetch("/api/notifications", opt).then((r) => r.json()),
+          fetch("/api/client/messages", opt).then((r) => r.json()).catch(() => ({ conversations: [] }))
+        ])
+        : null))
+      .then((lus) => {
+        if (!lus) { setEtat("deconnecte"); return; }
+        const [data, messages] = lus;
         const n = (data.notifications || []).find((x) => x.id === decodeURIComponent(String(id)) && estPourClient(x));
         const conversations = messages.conversations || [];
         setFils(new Set(conversations.map((c) => cleFil(c.offerId, c.entrepriseUserId))));
@@ -45,7 +48,7 @@ export default function NotificationDetail() {
         }
       })
       .catch(() => setEtat("erreur"));
-  }, [id]);
+  }, [id, essai]);
 
   if (etat === "deconnecte") {
     return (
@@ -109,7 +112,10 @@ export default function NotificationDetail() {
       <Link className="kc-sec" href="/client/notifications">Toutes les notifications</Link>
     </>
   ) : etat === "erreur" ? (
-    <p className="kc-p">La notification n'a pas pu être chargée.</p>
+    <>
+      <p className="kc-p">La notification n'a pas pu être chargée.</p>
+      <button type="button" className="kc-sec" onClick={() => { setEtat("chargement"); setEssai((n) => n + 1); }}>Réessayer</button>
+    </>
   ) : (
     <p className="kc-s">Chargement…</p>
   );

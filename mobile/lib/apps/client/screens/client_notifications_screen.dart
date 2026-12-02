@@ -24,7 +24,28 @@ const _famille = {
   'facture.emise': 'Facture à payer',
   'paiement.recu': 'Paiement reçu',
   'reserve.levee': 'Réserve levée',
+  // Audit du 1er déc., n° 45.
+  'devis.expiration': 'Devis à signer',
+  'photo.apres': 'Photo du chantier',
+  'reserve.recue': 'Signalement',
+  'cloture.dossier_remis': 'Fin de chantier',
+  'cloture.avis_demande': 'Votre avis',
 };
+
+/// Types envoyés au particulier (TYPES_CLIENT de lib/notifications-client.js).
+const _typesClient = {
+  'company.reply', 'task.started', 'task.pending_validation', 'radar.message',
+  'radar.positionnement', 'devis.a_signer', 'devis.nouvelle_version',
+  'visite.confirmee', 'facture.emise', 'paiement.recu', 'reserve.levee',
+  'devis.expiration', 'photo.apres', 'reserve.recue', 'cloture.dossier_remis',
+  'cloture.avis_demande',
+};
+
+/// Même règle que le site (`estPourClient`) : non archivée, et d'un type
+/// du particulier ou adressée à un compte particulier (audit n° 41 et 42).
+bool notificationPourClient(Map<String, dynamic> n) =>
+    n['archived'] != true &&
+    (_typesClient.contains(n['type']) || n['accountType'] == 'particulier');
 
 String _icone(dynamic type) => switch (type) {
       'radar.message' || 'company.reply' => ClIcones.messages,
@@ -32,19 +53,23 @@ String _icone(dynamic type) => switch (type) {
       'radar.rdv_confirme' || 'visite.confirmee' => ClIcones.calendrier,
       'radar.expertise_publiee' ||
       'devis.a_signer' ||
-      'devis.nouvelle_version' =>
+      'devis.nouvelle_version' ||
+      'devis.expiration' ||
+      'cloture.dossier_remis' =>
         ClIcones.devis,
       'facture.emise' || 'paiement.recu' => ClIcones.paiement,
-      'reserve.levee' || 'task.pending_validation' => ClIcones.drapeau,
+      'reserve.levee' ||
+      'reserve.recue' ||
+      'task.pending_validation' =>
+        ClIcones.drapeau,
       _ => ClIcones.cloche,
     };
 
-/// Route de l'app pour un lien de l'espace client du site : le fil
-/// (`/client/messages?fil=…`, même adresse dans l'app) ou le devis et ses
-/// onglets (`/client/chantier/{id}?onglet=…`). Nulle sinon.
+/// Route de l'app pour un lien de l'espace client du site (même règle que
+/// les notifications du téléphone) : fil, devis et ses onglets, urgence,
+/// propositions… Nulle sinon.
 String? _routeDuLien(dynamic lien) {
   final texte = _s(lien);
-  if (texte.startsWith('/client/messages')) return texte;
   return texte.isEmpty ? null : routeAppDuLienSite(texte);
 }
 
@@ -172,8 +197,10 @@ class _ClientNotificationsScreenState
     final AsyncValue<List<Map<String, dynamic>>> async = connecte
         ? ref.watch(clientNotificationsProvider)
         : const AsyncData(<Map<String, dynamic>>[]);
-    final liste = [...(async.valueOrNull ?? const <Map<String, dynamic>>[])]
-      ..sort((a, b) => _s(b['createdAt']).compareTo(_s(a['createdAt'])));
+    final liste = [
+      ...(async.valueOrNull ?? const <Map<String, dynamic>>[])
+          .where(notificationPourClient)
+    ]..sort((a, b) => _s(b['createdAt']).compareTo(_s(a['createdAt'])));
     Map<String, dynamic>? ouverte;
     for (final n in liste) {
       if (_s(n['id']) == _ouverte) ouverte = n;
@@ -225,7 +252,7 @@ class _ClientNotificationsScreenState
     } else {
       corps = ClCorps(onRefresh: actualiser, children: [
         if (liste.isEmpty)
-          Text('Aucune notification pour le moment.',
+          Text("Aucune notification pour l'instant.",
               style: ClCharte.texte(14, couleur: ClCharte.gris))
         else
           Row(
@@ -263,10 +290,13 @@ class _ClientNotificationsScreenState
                 ),
             ],
           ),
-        const ClInfo('Un devis à signer ou sa nouvelle version, une entreprise '
-            'qui répond à votre demande, une visite confirmée, un message, '
-            "une facture à payer ou un paiement reçu, l'avancement du "
-            'chantier, une réserve levée. Jamais de publicité.'),
+        // Même texte que le site (CE_QUE_KOJI_ENVOIE, lib/notifications-client.js).
+        const ClInfo('Un devis à signer, sa nouvelle version ou sa fin de '
+            'validité, une entreprise qui répond à votre demande, une visite '
+            'confirmée, un message, une facture à payer ou un paiement reçu, '
+            "l'avancement et la photo du jour, un signalement pris en compte, "
+            "une réserve levée, la fin du chantier et la demande d'avis. "
+            'Jamais de publicité.'),
       ]);
     }
 

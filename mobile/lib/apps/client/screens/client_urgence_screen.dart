@@ -629,7 +629,21 @@ class _ClientUrgenceSuiviScreenState
       },
       onNouvelle: () => context.pushReplacement(clientUrgenceRoute),
       onRendezVous: () => context.push('/client/marketplace/new'),
+      onNoter: _noter,
     );
+  }
+
+  /// « Noter l'intervention » (audit n° 39) : la vue renvoyée remplace
+  /// l'ancienne ; une erreur est renvoyée au formulaire.
+  Future<String?> _noter(int note, String texte) async {
+    try {
+      final u = await _repo.agir(
+          {'action': 'noter', 'id': widget.id, 'note': note, 'texte': texte});
+      if (mounted) setState(() => _u = u);
+      return null;
+    } catch (e) {
+      return _erreur(e);
+    }
   }
 }
 
@@ -643,6 +657,7 @@ class UrgenceSuiviView extends StatelessWidget {
     this.onFacture,
     this.onNouvelle,
     this.onRendezVous,
+    this.onNoter,
     this.message = '',
     this.occupe = '',
   });
@@ -654,6 +669,9 @@ class UrgenceSuiviView extends StatelessWidget {
   final void Function(String chemin, String titre)? onFacture;
   final VoidCallback? onNouvelle;
   final VoidCallback? onRendezVous;
+
+  /// Note de 1 à 5 et texte ; renvoie un message d'erreur, ou nul.
+  final Future<String?> Function(int note, String texte)? onNoter;
   final String message;
   final String occupe;
 
@@ -810,6 +828,12 @@ class UrgenceSuiviView extends StatelessWidget {
               secondaire: true,
               onPressed: () => onFacture!(texteDe(facture['pdf']), 'Facture ${texteDe(facture['numero'])}'),
             ),
+          // « Noter l'intervention » une fois terminée (maquette PRO-17).
+          if (mapDe(u['avis'])['donne'] == true)
+            ClInfo('Merci : vous avez noté cette intervention '
+                '${texteDe('${mapDe(u['avis'])['note'] ?? ''}')} sur 5.')
+          else if (mapDe(u['avis'])['possible'] == true && onNoter != null)
+            NoterIntervention(onNoter: onNoter!),
           ClLigne('Adresse', texteDe(u['adresse'])),
           ClLigne('Prix annoncé', texteDe(a['prix'])),
           if (erreur != null) erreur,
@@ -859,6 +883,102 @@ class UrgenceSuiviView extends StatelessWidget {
           : (etat == 'annulee' || etat == 'terminee') && onNouvelle != null
               ? ClBouton('Commander une autre urgence', onPressed: onNouvelle)
               : null,
+    );
+  }
+}
+
+/// Note de 1 à 5 et quelques mots après une urgence terminée (PRO-17).
+class NoterIntervention extends StatefulWidget {
+  const NoterIntervention({super.key, required this.onNoter});
+
+  final Future<String?> Function(int note, String texte) onNoter;
+
+  @override
+  State<NoterIntervention> createState() => _NoterInterventionState();
+}
+
+class _NoterInterventionState extends State<NoterIntervention> {
+  int _note = 0;
+  final _texte = TextEditingController();
+  bool _envoi = false;
+  String _erreur = '';
+
+  @override
+  void dispose() {
+    _texte.dispose();
+    super.dispose();
+  }
+
+  Future<void> _envoyer() async {
+    if (_note == 0 || _envoi) return;
+    setState(() {
+      _envoi = true;
+      _erreur = '';
+    });
+    final erreur = await widget.onNoter(_note, _texte.text.trim());
+    if (!mounted) return;
+    setState(() {
+      _envoi = false;
+      _erreur = erreur ?? '';
+    });
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      padding: const EdgeInsets.all(14),
+      decoration: BoxDecoration(
+          color: ClCharte.blanc, border: Border.all(color: ClCharte.marine)),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Text("Comment s'est passée l'intervention ?",
+              style: ClCharte.texte(14, graisse: FontWeight.w700)),
+          const SizedBox(height: 8),
+          Row(children: [
+            for (var n = 1; n <= 5; n++)
+              Semantics(
+                button: true,
+                selected: _note == n,
+                label: '$n sur 5',
+                excludeSemantics: true,
+                child: GestureDetector(
+                  onTap: () => setState(() => _note = n),
+                  behavior: HitTestBehavior.opaque,
+                  child: Padding(
+                    padding: const EdgeInsets.only(right: 6),
+                    child: Text('★',
+                        style: TextStyle(
+                            fontSize: 30,
+                            height: 1,
+                            color: n <= _note
+                                ? ClCharte.marine
+                                : const Color(0xFFD9D3C7))),
+                  ),
+                ),
+              ),
+          ]),
+          const SizedBox(height: 10),
+          ClChamp(
+            label: 'Quelques mots (facultatif)',
+            controller: _texte,
+            maxLines: 3,
+            hint: 'Ponctualité, travail, prix annoncé…',
+          ),
+          const SizedBox(height: 8),
+          Text(
+              "Votre avis est publié tel quel sur la page de l'entreprise, "
+              "avec votre prénom et l'initiale de votre nom.",
+              style: ClCharte.texte(12, couleur: ClCharte.gris)),
+          if (_erreur.isNotEmpty) ...[
+            const SizedBox(height: 8),
+            Text(_erreur, style: ClCharte.texte(13, graisse: FontWeight.w600)),
+          ],
+          const SizedBox(height: 10),
+          ClBouton('Publier mon avis',
+              charge: _envoi, onPressed: _note == 0 ? null : _envoyer),
+        ],
+      ),
     );
   }
 }

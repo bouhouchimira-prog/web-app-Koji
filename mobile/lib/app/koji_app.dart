@@ -17,6 +17,7 @@ import 'package:koji/apps/entreprise/pro_push_lien.dart';
 import 'package:koji/core/notification_service.dart';
 import 'package:koji/core/supabase_config.dart';
 import 'package:koji/core/theme_provider.dart';
+import 'package:koji/design/hors_ligne.dart';
 import 'package:koji/design/koji_theme.dart';
 import 'package:koji/features/offline/offline_cache_service.dart';
 import 'package:koji/features/offline/offline_queue.dart';
@@ -170,9 +171,14 @@ class _KojiAppState extends ConsumerState<KojiApp> {
       darkTheme: KojiTheme.dark(),
       themeMode: themeMode,
       routerConfig: _router,
-      // Koji Pro : toucher hors d'un champ ferme le clavier.
+      // Koji Pro : toucher hors d'un champ ferme le clavier. Koji : le
+      // bandeau « Hors ligne » sur toutes les pages, plein écran compris
+      // (maquette PRO-19, audit du 1er déc., n° 66).
       builder: KojiAppConfig.isClient
-          ? null
+          ? (context, child) => BandeauHorsLigne(
+                texte: texteHorsLigneClient,
+                child: child ?? const SizedBox.shrink(),
+              )
           : (context, child) =>
               FermeClavierAuToucher(child: child ?? const SizedBox.shrink()),
     );

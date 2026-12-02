@@ -19,6 +19,7 @@ import 'package:koji/apps/client/screens/client_profil_screen.dart';
 import 'package:koji/apps/client/screens/client_propositions_screen.dart';
 import 'package:koji/apps/client/screens/client_retrouver_screen.dart';
 import 'package:koji/apps/client/screens/client_urgence_screen.dart';
+import 'package:koji/design/koji_client_charte.dart';
 import 'package:koji/features/auth/koji_auth_screen.dart';
 import 'package:koji/features/marketplace/marketplace_login_screen.dart';
 import 'package:koji/features/marketplace/marketplace_new_screen.dart';
@@ -68,6 +69,9 @@ GoRouter buildClientRouter({
 }) =>
     GoRouter(
       initialLocation: '/splash',
+      // Route inconnue (maquette PRO-19, audit n° 65) : une page de la
+      // charte client, en français, avec le retour à Mes projets.
+      errorBuilder: (context, state) => const ClientPageIntrouvable(),
       redirect: (context, state) {
         if (!requireSession) {
           final t = routeAppDuLienEntrant(state.uri,
@@ -210,3 +214,26 @@ GoRouter buildClientRouter({
         ),
       ],
     );
+
+/// « Cette page n'existe plus » (maquette PRO-19) : rien n'est perdu, retour
+/// à Mes projets.
+class ClientPageIntrouvable extends StatelessWidget {
+  const ClientPageIntrouvable({super.key});
+
+  @override
+  Widget build(BuildContext context) {
+    return ClEcran(
+      titre: 'Page introuvable',
+      onRetour: () => context.go('/client-home'),
+      corps: ClCorps(children: [
+        Text("Cette page n'existe plus.", style: ClCharte.titre(22)),
+        Text(
+            'Le lien est peut-être ancien. Vos projets, vos messages et vos '
+            'documents sont toujours là.',
+            style: ClCharte.texte(14, hauteur: 1.5)),
+        ClBouton('Retour à mes projets',
+            onPressed: () => context.go('/client-home')),
+      ]),
+    );
+  }
+}

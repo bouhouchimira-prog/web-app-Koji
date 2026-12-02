@@ -16,11 +16,6 @@ import { LienConnexionRetour } from "../../components/LienConnexionRetour";
 // maquette écrit « prix recommandé » sous une demande, on n'affiche que le
 // nombre de propositions.
 
-function compteLocal() {
-  if (typeof window === "undefined") return null;
-  try { return JSON.parse(localStorage.getItem("koji-user") || "null"); } catch { return null; }
-}
-
 // Lien interne (navigation du site) ou externe (page de signature).
 function Lien({ href, className, children }) {
   return /^https?:/.test(href) ? <a href={href} className={className}>{children}</a> : <Link href={href} className={className}>{children}</Link>;
@@ -31,7 +26,7 @@ export default function MesProjets() {
   const [vue, setVue] = useState({ bonjour: "", projets: [], attendus: [] });
 
   const charger = useCallback(() => {
-    if (!compteLocal()?.id) { setEtat("deconnecte"); return; }
+    // Audit n° 6 : le 401 du site décide, jamais la copie du navigateur.
     setEtat("chargement");
     fetch("/api/client/projets", { credentials: "same-origin" })
       .then(async (r) => {

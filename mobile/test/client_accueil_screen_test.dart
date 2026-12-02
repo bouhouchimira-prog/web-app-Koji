@@ -90,8 +90,10 @@ List<Override> _donnees({
   Future<Map<String, dynamic>> Function()? projets,
   List<Map<String, dynamic>> notifications = const [],
   void Function()? surNotifications,
+  Map<String, dynamic>? urgence,
 }) =>
     [
+      clientUrgenceEnCoursProvider.overrideWith((ref) async => urgence),
       kojiWebApiClientProvider
           .overrideWithValue(connecte ? ApiConnectee() : ApiDeconnectee()),
       currentAccountProvider.overrideWith((ref) async => compte),
@@ -145,12 +147,13 @@ void main() {
   testWidgets('aucun projet : bonjour avec le prénom, phrase, bouton, encadré',
       (tester) async {
     cadreTelephone(tester);
-    await tester.pumpWidget(_ecran(_donnees(connecte: false)));
+    await tester.pumpWidget(_ecran(
+        _donnees(projets: () async => {'projets': <Map<String, dynamic>>[]})));
     await tester.pumpAndSettle();
 
     expect(find.text('Bonjour Léa'), findsOneWidget);
     expect(find.text('Vos projets'), findsOneWidget);
-    expect(find.text("Vous n'avez pas encore de projet."), findsOneWidget);
+    expect(find.textContaining("Vous n'avez pas encore de projet."), findsOneWidget);
     expect(find.byType(ClCarteProjet), findsNothing);
     expect(find.widgetWithText(ClBouton, 'Nouveau projet'), findsOneWidget);
     expect(
@@ -209,7 +212,7 @@ void main() {
     // Le chantier du site (une autre source que ceux de l'app) a sa carte.
     expect(find.text('Chantier du site'), findsOneWidget);
     expect(find.text('ABL Expert Renov · chantier en cours · jour 6 sur 18'), findsOneWidget);
-    expect(find.text("Vous n'avez pas encore de projet."), findsNothing);
+    expect(find.textContaining("Vous n'avez pas encore de projet."), findsNothing);
     expect(tester.takeException(), isNull);
   });
 
@@ -245,6 +248,34 @@ void main() {
     expect(find.byType(ClCarteProjet), findsOneWidget);
     expect(find.text('Rénovation salle de bain'), findsOneWidget);
     expect(find.text('Salle de bain, Paris 10e'), findsNothing);
+    // Audit n° 6 : jamais « pas encore de projet » quand le lien a échoué.
+    expect(find.textContaining("Vous n'avez pas encore de projet."), findsNothing);
+    expect(find.text("Vos projets n'ont pas pu être chargés."), findsOneWidget);
+  });
+
+  testWidgets(
+      'espace du site non relié : « Réessayer » relie le compte, puis les '
+      'projets du site', (tester) async {
+    cadreTelephone(tester);
+    final api = ApiDeconnectee();
+    var tentatives = 0;
+    await tester.pumpWidget(_ecran([
+      ..._donnees(connecte: false),
+      kojiWebApiClientProvider.overrideWithValue(api),
+      clientRelierSiteProvider.overrideWithValue(() async {
+        tentatives++;
+        return false;
+      }),
+    ]));
+    await tester.pumpAndSettle();
+    expect(find.text("Vos projets n'ont pas pu être chargés."), findsOneWidget);
+
+    await tester.tap(find.widgetWithText(ClBouton, 'Réessayer'));
+    await tester.pumpAndSettle();
+    expect(tentatives, 1);
+    expect(find.textContaining('Toujours impossible de joindre Koji'),
+        findsOneWidget);
+    expect(find.text('Retrouver mon projet'), findsOneWidget);
   });
 
   testWidgets('erreur du site : une ligne grise et « Réessayer », qui relance',
@@ -274,6 +305,30 @@ void main() {
     expect(find.text('Salle de bain, Paris 10e'), findsOneWidget);
   });
 
+  testWidgets('urgence en cours : « Suivre » ouvre son suivi (audit n° 5)',
+      (tester) async {
+    cadreTelephone(tester);
+    final router = GoRouter(
+      initialLocation: '/client-home',
+      routes: [
+        GoRoute(path: '/client-home', builder: (_, __) => const ClientAccueilScreen()),
+        GoRoute(path: '/client/urgence/:id', builder: (_, s) => Scaffold(body: Text('→ ${s.uri}'))),
+      ],
+    );
+    await tester.pumpWidget(ProviderScope(
+      overrides: _donnees(urgence: {'id': 'urg-7', 'titre': "Fuite d'eau · sous l'évier", 'enCours': true}),
+      child: MaterialApp.router(theme: KojiTheme.light(), routerConfig: router),
+    ));
+    await tester.pumpAndSettle();
+    expect(find.text('Une urgence ?'), findsNothing);
+    await tester.ensureVisible(find.text('Urgence en cours'));
+    await tester.pumpAndSettle();
+    expect(find.text('Suivre'), findsOneWidget);
+    await tester.tap(find.text('Urgence en cours'));
+    await tester.pumpAndSettle();
+    expect(find.text('→ /client/urgence/urg-7'), findsOneWidget);
+  });
+
   testWidgets('cartes et boutons mènent aux bons écrans', (tester) async {
     cadreTelephone(tester);
     Future<void> ouvrir(Finder cible, String attendu, {bool connecte = true}) async {
@@ -282,7 +337,7 @@ void main() {
         connecte: connecte,
         taches: _taches,
         notifications: const [
-          {'id': 'n1', 'read': false},
+          {'id': 'n1', 'read': false, 'accountType': 'particulier'},
         ],
       )));
       await tester.pumpAndSettle();
@@ -306,9 +361,9 @@ void main() {
     await tester.pumpWidget(_ecran(
       _donnees(
         notifications: const [
-          {'id': 'n1', 'read': false},
-          {'id': 'n2', 'read': false},
-          {'id': 'n3', 'read': true},
+          {'id': 'n1', 'read': false, 'accountType': 'particulier'},
+          {'id': 'n2', 'read': false, 'accountType': 'particulier'},
+          {'id': 'n3', 'read': true, 'accountType': 'particulier'},
         ],
       ),
       home: const ClientShell(

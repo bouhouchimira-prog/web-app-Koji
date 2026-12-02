@@ -67,6 +67,9 @@ Widget _ecran({
         demandes?.add('suppression');
         return true;
       }),
+      clientTelechargerDocumentsProvider.overrideWithValue(() async {
+        demandes?.add('documents');
+      }),
     ],
     child: MaterialApp(
       debugShowCheckedModeBanner: false,
@@ -233,6 +236,8 @@ void main() {
     await tester.pumpAndSettle();
 
     await _voir(tester, 'Supprimer mon compte');
+    await tester.ensureVisible(find.text('Supprimer mon compte'));
+    await tester.pumpAndSettle();
     await tester.tap(find.text('Supprimer mon compte'));
     await tester.pumpAndSettle();
 
@@ -257,11 +262,17 @@ void main() {
             .where((b) => !b.secondaire && !b.contour),
         isEmpty);
 
+    // Audit n° 56 : les PDF (devis signés, factures) avant de supprimer.
+    expect(find.text('devis signés et factures en PDF'), findsOneWidget);
+    await tester.tap(find.text('Télécharger mes documents'));
+    await tester.pumpAndSettle();
+    expect(demandes, ['documents']);
+
     await tester.tap(find.byType(ClCase));
     await tester.pumpAndSettle();
     await tester.tap(supprimer);
     await tester.pumpAndSettle();
-    expect(demandes, ['suppression']);
+    expect(demandes, ['documents', 'suppression']);
     expect(find.text('Votre demande est envoyée.'), findsOneWidget);
   });
 
@@ -270,6 +281,8 @@ void main() {
     await tester.pumpWidget(_ecran());
     await tester.pumpAndSettle();
     await _voir(tester, 'Supprimer mon compte');
+    await tester.ensureVisible(find.text('Supprimer mon compte'));
+    await tester.pumpAndSettle();
     await tester.tap(find.text('Supprimer mon compte'));
     await tester.pumpAndSettle();
     await tester.tap(find.text('Garder mon compte'));

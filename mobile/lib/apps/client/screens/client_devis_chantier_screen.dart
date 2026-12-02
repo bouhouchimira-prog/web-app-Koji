@@ -5,6 +5,7 @@ import 'package:url_launcher/url_launcher.dart';
 
 import 'package:koji/app/koji_web_api_client.dart';
 import 'package:koji/app/koji_web_api_config.dart';
+import 'package:koji/apps/client/client_chantier_suivi.dart';
 import 'package:koji/apps/client/client_chantier_widgets.dart';
 import 'package:koji/apps/client/client_fin_chantier.dart';
 import 'package:koji/apps/client/client_paiement_en_ligne.dart';
@@ -87,11 +88,8 @@ class _ClientDevisChantierScreenState
   // « Photos du chantier » (Documents) ouvertes.
   bool _galerie = false;
 
-  // « Signaler quelque chose ».
+  // « Signaler quelque chose » (pendant les travaux) ouvert.
   bool _signaler = false;
-  final _message = TextEditingController();
-  bool _envoiAlerte = false;
-  String _etatAlerte = '';
 
   // Fin de chantier : « », « probleme » ou « avis » ouvert.
   String _finVue = '';
@@ -113,7 +111,6 @@ class _ClientDevisChantierScreenState
   void dispose() {
     _signature.removeListener(_rafraichir);
     _signature.dispose();
-    _message.dispose();
     super.dispose();
   }
 
@@ -162,6 +159,10 @@ class _ClientDevisChantierScreenState
   Future<void> _actualiser() async {
     setState(() => _vueSignee = null);
     ref.invalidate(clientChantierSiteProvider(widget.quoteId));
+    ref.invalidate(clientSousTraitanceProvider(widget.quoteId));
+    ref.invalidate(clientAccordRealisationProvider(widget.quoteId));
+    ref.invalidate(clientMessagesProjetProvider);
+    ref.invalidate(clientFilOuvrageProvider);
   }
 
   Future<void> _signer(Map<String, dynamic> regles) async {
@@ -248,28 +249,6 @@ class _ClientDevisChantierScreenState
           : "La rétractation n'a pas pu être enregistrée.");
     } finally {
       if (mounted) setState(() => _envoiRetractation = false);
-    }
-  }
-
-  Future<void> _envoyerAlerte(Map<String, dynamic> vue) async {
-    final texte = _message.text.trim();
-    if (texte.isEmpty || _envoiAlerte) return;
-    setState(() {
-      _envoiAlerte = true;
-      _etatAlerte = '';
-    });
-    try {
-      await ref.read(marketplaceRepositoryProvider).signalerChantier(
-            quoteId: widget.quoteId,
-            projectId: texteSite(vue['projectId']),
-            message: texte,
-          );
-      _message.clear();
-      if (mounted) setState(() => _etatAlerte = 'envoye');
-    } catch (_) {
-      if (mounted) setState(() => _etatAlerte = 'erreur');
-    } finally {
-      if (mounted) setState(() => _envoiAlerte = false);
     }
   }
 
@@ -638,7 +617,7 @@ class _ClientDevisChantierScreenState
     final signaler = mapSite(c['signaler']);
     final contact = mapSite(vue['contact']);
     final etapes = listeSite(c['etapes']);
-    return [
+    final blocs = <Widget>[
       Semantics(
         label: 'Avancement',
         value: '${(pourcent * 100).round()} %',
@@ -678,17 +657,21 @@ class _ClientDevisChantierScreenState
             onTap: () => _versProbleme(ligne),
           ),
         )
+      // Pendant les travaux : photo et message, reçus par l'entreprise
+      // comme une réserve proposée (audit n° 17, maquette PRO-02.3).
       else if (signaler['mode'] == 'alerte')
         _signaler
-            ? _formulaireAlerte(vue)
+            ? ClSignalement(
+                quoteId: widget.quoteId,
+                entreprise: texteSite(vue['entreprise']),
+                taches: listeSite(c['taches']),
+                onFermer: () => setState(() => _signaler = false),
+              )
             : ClRangee(
                 icone: _icPhoto,
                 titre: 'Signaler quelque chose',
                 detail: texteSite(signaler['sousTitre']),
-                onTap: () => setState(() {
-                  _signaler = true;
-                  _etatAlerte = '';
-                }),
+                onTap: () => setState(() => _signaler = true),
               ),
       if (contact.isNotEmpty)
         ClRangee(
@@ -698,6 +681,18 @@ class _ClientDevisChantierScreenState
           onTap: () => _contacter(contact),
         ),
       if (etapes.isNotEmpty) _Etapes(etapes),
+      // Fonctions de la page du site, gardées dans l'app (audit n° 19 à 22).
+      if (listeSite(c['taches']).isNotEmpty)
+        ClOuvrages(
+          quoteId: widget.quoteId,
+          projectId: texteSite(vue['projectId']),
+          entreprise: texteSite(vue['entreprise']),
+          taches: listeSite(c['taches']),
+          onValide: () {
+            ref.invalidate(clientChantierSiteProvider(widget.quoteId));
+            setState(() => _vueSignee = null);
+          },
+        ),
       if (ClFinChantier.aAfficher(mapSite(vue['finChantier'])))
         ClFinChantier(
           key: _finCle,
@@ -707,6 +702,23 @@ class _ClientDevisChantierScreenState
           vue: _finVue,
           onVue: (v) => setState(() => _finVue = v),
         ),
+    ];
+    // Réalisation, sous-traitant, messages de l'entreprise : seulement s'il
+    // y a quelque chose (chargés à part) ; collés au dernier bloc, pour ne
+    // pas laisser d'espace vide en bas de la page.
+    final suite = [
+      ClAccordRealisation(
+          quoteId: widget.quoteId, entreprise: texteSite(vue['entreprise'])),
+      ClSousTraitance(quoteId: widget.quoteId),
+      ClMessagesEntreprise(projectId: texteSite(vue['projectId'])),
+    ];
+    final dernier = blocs.removeLast();
+    return [
+      ...blocs,
+      Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [dernier, ...suite],
+      ),
     ];
   }
 
@@ -732,52 +744,6 @@ class _ClientDevisChantierScreenState
     });
   }
 
-  Widget _formulaireAlerte(Map<String, dynamic> vue) {
-    final fermer = ClBouton('Fermer',
-        secondaire: true, onPressed: () => setState(() => _signaler = false));
-    return Container(
-      padding: const EdgeInsets.all(14),
-      decoration: BoxDecoration(
-        color: ClCharte.blanc,
-        border: Border.all(color: ClCharte.marine),
-      ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: _etatAlerte == 'envoye'
-            ? [
-                ClInfo("C'est envoyé : ${texteSite(vue['entreprise'])} est "
-                    'prévenue et vous répond.'),
-                const SizedBox(height: 10),
-                fermer,
-              ]
-            : [
-                ClChamp(
-                  label: 'Votre message',
-                  controller: _message,
-                  maxLines: 3,
-                  hint: 'Ce que vous avez remarqué, où, depuis quand.',
-                  onChanged: (_) => setState(() {}),
-                ),
-                if (_etatAlerte == 'erreur') ...[
-                  const SizedBox(height: 8),
-                  Text("Le message n'est pas parti. Réessayez.",
-                      style: ClCharte.texte(13, graisse: FontWeight.w600)),
-                ],
-                const SizedBox(height: 10),
-                ClBouton('Envoyer',
-                    charge: _envoiAlerte,
-                    onPressed: _message.text.trim().isEmpty
-                        ? null
-                        : () => _envoyerAlerte(vue)),
-                const SizedBox(height: 10),
-                ClBouton('Annuler',
-                    secondaire: true,
-                    onPressed: () => setState(() => _signaler = false)),
-              ],
-      ),
-    );
-  }
-
   // ─── Paiements ──────────────────────────────────────────────────────
 
   List<Widget> _ongletPaiements(Map<String, dynamic> vue) {
@@ -801,8 +767,9 @@ class _ClientDevisChantierScreenState
                   texteSite(aPayer['pdf']), texteSite(aPayer['detail']))),
       ] else if (listeSite(p['lignes']).isNotEmpty)
         const ClInfo('Rien à payer pour le moment.'),
-      if (!enLigne && texteSite(p['note']).isNotEmpty)
-        ClNote(texteSite(p['note'])),
+      // Toujours, comme le site (audit n° 30) : « Koji ne détient pas les
+      // fonds » reste lisible même quand « Payer » est proposé.
+      if (texteSite(p['note']).isNotEmpty) ClNote(texteSite(p['note'])),
     ];
   }
 

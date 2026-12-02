@@ -30,6 +30,23 @@ const pagesLegalesUrl = 'https://getkoji.io/legal/confidentialite';
 /// l'app (accès par code de chantier).
 const _suppressionWebUrl = 'https://signature.getkoji.io/legal/delete-account';
 
+/// « Télécharger mes documents » (audit n° 56) : devis signés et factures
+/// en PDF, dans une archive ZIP préparée par le site
+/// (/api/client/documents), puis proposée au partage. Remplacé dans les
+/// tests.
+final clientTelechargerDocumentsProvider =
+    Provider<Future<void> Function()>((ref) => () async {
+          final octets = await ref
+              .read(marketplaceRepositoryProvider)
+              .getFichierClient('/api/client/documents');
+          final dossier = await getTemporaryDirectory();
+          final jour = DateTime.now().toIso8601String().substring(0, 10);
+          final fichier = File('${dossier.path}/koji-mes-documents-$jour.zip');
+          await fichier.writeAsBytes(octets);
+          await Share.shareXFiles(
+              [XFile(fichier.path, mimeType: 'application/zip')]);
+        });
+
 bool _sessionAppOuverte() {
   try {
     return Supabase.instance.client.auth.currentSession != null;
@@ -85,8 +102,9 @@ final clientNotificationsTelephoneProvider =
 /// lib/notifications-particulier-envoi.js).
 const clientFamillesNotifications = [
   ('devis', 'Devis et propositions',
-      'devis à signer, nouvelle version, entreprise positionnée'),
-  ('chantier', 'Chantier', 'démarrage, ouvrage à valider, réserve levée'),
+      'devis à signer, nouvelle version, devis bientôt expiré, entreprise positionnée'),
+  ('chantier', 'Chantier',
+      'démarrage, ouvrage à valider, photo du jour, signalement pris en compte, réserve levée, fin de chantier et avis'),
   ('messages', 'Messages', "message ou réponse d'une entreprise"),
   ('paiements', 'Paiements', 'facture à payer, paiement reçu'),
 ];
@@ -150,6 +168,7 @@ class _ClientParametresScreenState
   bool _envoi = false;
   bool _demandeEnvoyee = false;
   bool _export = false;
+  bool _exportDocuments = false;
 
   /// Réglages des notifications lus sur le site ; nuls tant qu'ils ne sont
   /// pas lus (interrupteurs inactifs).
@@ -267,6 +286,20 @@ class _ClientParametresScreenState
     }
   }
 
+  Future<void> _telechargerDocuments() async {
+    if (_exportDocuments) return;
+    setState(() => _exportDocuments = true);
+    try {
+      await ref.read(clientTelechargerDocumentsProvider)();
+    } catch (err) {
+      _message(err is KojiWebApiException
+          ? err.message
+          : "Impossible de préparer vos documents.");
+    } finally {
+      if (mounted) setState(() => _exportDocuments = false);
+    }
+  }
+
   Future<void> _supprimer() async {
     setState(() => _envoi = true);
     try {
@@ -315,7 +348,8 @@ class _ClientParametresScreenState
   Widget _telechargement({bool icone = false}) => ClRangee(
         icone: icone ? ClIcones.document : null,
         titre: 'Télécharger mes données',
-        detail: 'profil, demandes, messages, en un fichier',
+        // Audit n° 57 : même libellé que le site.
+        detail: 'projets, devis, messages, en un fichier',
         fin: _export
             ? const SizedBox(
                 width: 18,
@@ -325,6 +359,22 @@ class _ClientParametresScreenState
               )
             : null,
         onTap: _telecharger,
+      );
+
+  /// Devis signés et factures en PDF (archive ZIP), avant de supprimer.
+  Widget _documents({bool icone = false}) => ClRangee(
+        icone: icone ? ClIcones.document : null,
+        titre: 'Télécharger mes documents',
+        detail: 'devis signés et factures en PDF',
+        fin: _exportDocuments
+            ? const SizedBox(
+                width: 18,
+                height: 18,
+                child: CircularProgressIndicator(
+                    strokeWidth: 2, color: ClCharte.marine),
+              )
+            : null,
+        onTap: _telechargerDocuments,
       );
 
   Widget _ecranParametres(String nom, String email) {
@@ -382,6 +432,7 @@ class _ClientParametresScreenState
         theme(ThemeMode.system, 'Automatique', 'comme le téléphone'),
         const ClSection('Mes données'),
         _telechargement(),
+        _documents(),
         ClRangee(
           titre: 'Supprimer mon compte',
           detail: "sous 30 jours ; les factures restent chez l'entreprise",
@@ -424,7 +475,8 @@ class _ClientParametresScreenState
                 style: ClCharte.texte(14, hauteur: 1.5)),
             const ClInfo('Les devis signés et les factures sont conservés par '
                 'chaque entreprise pendant la durée légale. Vous pouvez '
-                'télécharger vos données avant.'),
+                'les télécharger avant, avec vos données.'),
+            _documents(icone: true),
             _telechargement(icone: true),
             ClCase(
               cochee: _compris,

@@ -124,7 +124,7 @@ Map<String, dynamic> _vue({bool aSigner = true, bool mentionTva = true}) => {
               'prochaine': {'titre': 'Prochaine étape', 'texte': 'Meuble vasque · à partir du 26 novembre'},
               'photo': null,
               'taches': [],
-              'signaler': {'mode': 'alerte', 'sousTitre': "message à l'entreprise, sur un ouvrage ou tout le chantier · elle vous répond"},
+              'signaler': {'mode': 'alerte', 'sousTitre': "photo et message · l'entreprise vous répond, cela devient une réserve si besoin"},
               'receptionLe': '',
               'note': "Seules les informations partagées par l'entreprise apparaissent ici ; ses photos de travail restent chez elle.",
             },
@@ -370,14 +370,73 @@ void main() {
     await tester.pumpAndSettle();
     await tester.tap(find.widgetWithText(ClBouton, 'Envoyer'));
     await tester.pumpAndSettle();
-    expect(depot.appels, contains('alerte:q_41:p_7:Joint de la douche abîmé'));
-    expect(find.textContaining("C'est envoyé : ABL Expert Renov est prévenue"), findsOneWidget);
+    // Audit n° 17 : une réserve proposée (avec type, photo facultative).
+    expect(depot.appels, contains('reserve:q_41:Joint de la douche abîmé'));
+    expect(depot.signalement!['type'], 'autre');
+    expect(find.textContaining("C'est envoyé (signalement R2) : ABL Expert Renov est prévenue"), findsOneWidget);
     await tester.tap(find.text('Fermer'));
     await tester.pumpAndSettle();
 
     await tester.tap(find.text("Écrire à l'entreprise"));
     await tester.pumpAndSettle();
     expect(find.text('→ /client/messages?fil=radar-17%3Au1'), findsOneWidget);
+  });
+
+  testWidgets(
+      'chantier : ouvrages (valider, note), sous-traitant, réalisation, '
+      "messages de l'entreprise (audit n° 19 à 22)", (tester) async {
+    cadreTelephone(tester);
+    final vue = _vue(aSigner: false);
+    (vue['chantier'] as Map)['taches'] = [
+      {'id': 't1', 'libelle': 'Pose faïence', 'lot': 'Salle de bain', 'etape': 1, 'etiquette': 'Terminé', 'detail': 'terminé le 19 nov.', 'aValider': true},
+      {'id': 't2', 'libelle': 'Meuble vasque', 'lot': 'Salle de bain', 'etape': 0, 'etiquette': 'À venir', 'detail': 'prévu le 26 nov.', 'aValider': false},
+    ];
+    final depot = DepotSimule(chantier: vue)
+      ..sousTraitance = [
+        {'id': 'st1', 'message': 'ABL Expert Renov vous présente Rui Carrelage pour la faïence.', 'paiement': 'payé par ABL Expert Renov'},
+      ]
+      ..accordRealisation = {'id': 'r1', 'titre': 'Salle de bain', 'lieu': 'Paris 10e', 'avant': <String>[], 'apres': <String>[]}
+      ..messagesProjet = [
+        {'id': 'm1', 'channel': 'sms', 'text': 'Livraison du receveur vendredi.', 'createdAt': '2026-11-20T08:00:00.000Z'},
+      ]
+      ..filsOuvrages = {
+        't1': [
+          {'id': 'd1', 'source': 'company', 'senderName': 'Rui C.', 'title': 'Joints faits', 'notes': 'Joints faits', 'url': ''},
+        ],
+      };
+    await tester.pumpWidget(_app(depot));
+    await tester.pumpAndSettle();
+
+    final liste = find.byType(Scrollable).last;
+    await tester.scrollUntilVisible(find.text('Ouvrages du chantier'), 200, scrollable: liste);
+    expect(find.text('À valider'), findsOneWidget);
+    // Chaque élément touché est d'abord amené en haut de l'écran.
+    Future<void> toucher(String texte) async {
+      await tester.ensureVisible(find.text(texte));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text(texte));
+      await tester.pumpAndSettle();
+    }
+
+    await toucher('Pose faïence');
+    await tester.pumpAndSettle();
+    expect(find.text('Joints faits'), findsOneWidget);
+    await toucher("Valider l'ouvrage");
+    expect(depot.appels, contains('valider:t1'));
+
+    await tester.scrollUntilVisible(find.text('Montrer votre chantier'), 200, scrollable: liste);
+    await toucher("J'accepte");
+    expect(depot.appels, contains('realisation:q_41:true'));
+    expect(find.textContaining('la réalisation est publiée'), findsOneWidget);
+
+    await tester.scrollUntilVisible(find.text('Accepter le sous-traitant'), 200, scrollable: liste);
+    await toucher('Accepter le sous-traitant');
+    expect(depot.appels, contains('sous-traitance:st1:true'));
+    expect(find.text('Merci : le sous-traitant est accepté.'), findsOneWidget);
+
+    await tester.scrollUntilVisible(find.text('Livraison du receveur vendredi.'), 200, scrollable: liste);
+    expect(find.text("Messages de l'entreprise"), findsOneWidget);
+    expect(tester.takeException(), isNull);
   });
 
   testWidgets('paiements : lignes, facture à télécharger, aucun « Payer »',

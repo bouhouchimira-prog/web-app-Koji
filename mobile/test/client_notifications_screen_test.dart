@@ -55,10 +55,27 @@ List<Map<String, dynamic>> _notifications() => [
       {
         'id': 'n4',
         'type': 'autre',
+        'accountType': 'particulier',
         'title': 'Bienvenue sur Koji',
         'message': '',
         'read': true,
         'createdAt': '2026-10-28T09:00:00',
+      },
+      // Audit n° 42 : ni archivée, ni d'un autre public (comme le site).
+      {
+        'id': 'n5',
+        'type': 'devis.a_signer',
+        'title': 'Ancienne notification archivée',
+        'archived': true,
+        'read': false,
+        'createdAt': '2026-11-18T09:00:00',
+      },
+      {
+        'id': 'n6',
+        'type': 'quote.relance.auto',
+        'title': 'Notification de Koji Pro',
+        'read': false,
+        'createdAt': '2026-11-18T09:00:00',
       },
     ];
 
@@ -103,6 +120,7 @@ Widget _avecRouteur(DepotSimule depot) {
         '/client/projet/:offerId',
         '/client/messages',
         '/client/marketplace/:offerId',
+        '/client/urgence/:id',
       ])
         GoRoute(
             path: chemin,
@@ -127,6 +145,8 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(find.text('2 non lues'), findsOneWidget);
+    expect(find.text('Ancienne notification archivée'), findsNothing);
+    expect(find.text('Notification de Koji Pro'), findsNothing);
     for (final jour in ["Aujourd'hui", 'Hier', 'Cette semaine', 'Plus tôt']) {
       expect(find.text(jour), findsOneWidget, reason: jour);
     }
@@ -235,6 +255,31 @@ void main() {
         'Voir les propositions', '/client/projet/radar-17');
     await ouvrir("Rénov Est s'est positionnée sur votre chantier",
         "Poser une question à l'entreprise", '/client/messages?fil=radar-17%3Aent-est');
+  });
+
+  testWidgets(
+      "urgence : « Voir l'urgence » ouvre le suivi dans l'app (audit n° 44)",
+      (tester) async {
+    cadreTelephone(tester);
+    await tester.pumpWidget(_avecRouteur(DepotSimule(notifications: [
+      {
+        'id': 'u1',
+        'type': 'urgence.acceptee',
+        'accountType': 'particulier',
+        'title': 'Karim arrive dans 9 min',
+        'message': 'Plombier · confirmez dans les 10 minutes',
+        'actionUrl': '/client/urgence/urg-7',
+        'actionLabel': "Voir l'urgence",
+        'read': false,
+        'createdAt': '2026-11-20T08:40:00',
+      },
+    ])));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Karim arrive dans 9 min'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.widgetWithText(ClBouton, "Voir l'urgence"));
+    await tester.pumpAndSettle();
+    expect(find.text('→ /client/urgence/urg-7'), findsOneWidget);
   });
 
   testWidgets('image de référence : Notifications, cadre téléphone',

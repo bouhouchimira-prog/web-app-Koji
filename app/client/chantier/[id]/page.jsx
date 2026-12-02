@@ -14,6 +14,7 @@ import "../../cli02.css";
 import "../../cli-complements.css";
 import { RetractationDevis } from "../../../../components/RetractationDevis";
 import { LienConnexionRetour } from "../../../../components/LienConnexionRetour";
+import { TYPES_SIGNALEMENT } from "../../../../lib/signalement-chantier";
 
 // Koji Client · « signer, suivre, payer » (maquette CLI-02). Un devis ou un
 // chantier du particulier en quatre onglets : Devis (lecture, versions,
@@ -37,17 +38,7 @@ const TRACES = {
 };
 const Icone = ({ nom }) => <svg viewBox="0 0 24 24" aria-hidden="true"><path d={TRACES[nom]} /></svg>;
 
-const TYPES_ALERTE = [
-  { value: "autre", label: "Autre chose à signaler" },
-  { value: "degat", label: "Dégât matériel" },
-  { value: "fuite", label: "Fuite ou dégât des eaux" },
-  { value: "incendie", label: "Incendie ou fumée" },
-  { value: "urgence", label: "Urgence" }
-];
-
-function compteLocal() {
-  try { return JSON.parse(localStorage.getItem("koji-user") || "null"); } catch { return null; }
-}
+const TYPES_ALERTE = TYPES_SIGNALEMENT;
 
 function fichierEnDataUrl(file) {
   return new Promise((resolve, reject) => {
@@ -60,42 +51,45 @@ function fichierEnDataUrl(file) {
 
 const jourCourt = (iso) => (iso ? new Intl.DateTimeFormat("fr-FR", { day: "numeric", month: "short", timeZone: "Europe/Paris" }).format(new Date(iso)) : "");
 
-// Signaler quelque chose (avant la réception) : arrive à l'entreprise comme
-// une alerte, sur tout le chantier ou sur un ouvrage.
+// Signaler quelque chose (avant la réception, maquettes CLI-02 et PRO-02.3,
+// audit n° 17) : photo facultative et message, sur tout le chantier ou sur
+// un ouvrage. L'entreprise le reçoit comme une réserve proposée (et une
+// alerte dans sa cloche) et vous répond.
 function AlerteForm({ vue, taches = [], tache = null, onFermer }) {
   const [type, setType] = useState("autre");
   const [message, setMessage] = useState("");
   const [choix, setChoix] = useState([]);
+  const [photo, setPhoto] = useState(null);
   const [envoi, setEnvoi] = useState(false);
   const [etat, setEtat] = useState("");
+  const [erreur, setErreur] = useState("");
+  const [numero, setNumero] = useState("");
+  const champPhoto = useRef(null);
 
   async function envoyer(e) {
     e.preventDefault();
     if (!message.trim() || envoi) return;
     setEnvoi(true);
     setEtat("");
+    setErreur("");
     const cibles = tache ? [tache] : taches.filter((t) => choix.includes(t.id));
-    const compte = compteLocal();
     try {
-      const r = await fetch("/api/urgent-alerts", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          source: "client",
-          senderName: compte?.name || compte?.email?.split("@")[0] || "Client",
-          type,
-          message: message.trim(),
-          projectId: vue.projectId || "",
-          quoteId: vue.id,
-          taskIds: cibles.map((t) => t.id),
-          taskLabels: cibles.map((t) => t.libelle)
-        })
-      });
-      if (!r.ok) throw new Error();
+      const form = new FormData();
+      form.set("quoteId", vue.id);
+      form.set("texte", message.trim());
+      form.set("type", type);
+      form.set("taskIds", cibles.map((t) => t.id).join(","));
+      if (photo) form.set("file", photo);
+      const r = await fetch("/api/client/reserves", { method: "POST", credentials: "same-origin", body: form });
+      const data = await r.json().catch(() => ({}));
+      if (!r.ok) throw new Error(data.error || "");
       setMessage("");
       setChoix([]);
+      setPhoto(null);
+      setNumero(data.reserve?.numero || "");
       setEtat("envoye");
-    } catch {
+    } catch (err) {
+      setErreur(err?.message || "");
       setEtat("erreur");
     } finally {
       setEnvoi(false);
@@ -105,7 +99,7 @@ function AlerteForm({ vue, taches = [], tache = null, onFermer }) {
   if (etat === "envoye") {
     return (
       <div className="kc2-form">
-        <p className="kc2-ok" role="status">C'est envoyé : {vue.entreprise} est prévenue et vous répond.</p>
+        <p className="kc2-ok" role="status">C'est envoyé{numero ? ` (signalement ${numero})` : ""} : {vue.entreprise} est prévenue et vous répond.</p>
         <button type="button" className="kc-sec" onClick={onFermer}>Fermer</button>
       </div>
     );
@@ -118,7 +112,7 @@ function AlerteForm({ vue, taches = [], tache = null, onFermer }) {
         </select>
       </label>
       <label>{tache ? `Votre message sur « ${tache.libelle} »` : "Votre message"}
-        <textarea value={message} onChange={(e) => setMessage(e.target.value)} rows={3} maxLength={2000} placeholder="Ce que vous avez remarqué, où, depuis quand." />
+        <textarea value={message} onChange={(e) => setMessage(e.target.value)} rows={3} maxLength={200} placeholder="Ce que vous avez remarqué, où, depuis quand." />
       </label>
       {!tache && taches.length ? (
         <fieldset className="kc2-form" style={{ border: 0, padding: 0, gap: 8 }}>
@@ -132,8 +126,11 @@ function AlerteForm({ vue, taches = [], tache = null, onFermer }) {
           ))}
         </fieldset>
       ) : null}
-      {etat === "erreur" ? <p className="kc-alerte" role="alert">Le message n'est pas parti. Réessayez.</p> : null}
+      <input ref={champPhoto} type="file" accept="image/jpeg,image/png,image/webp" hidden onChange={(e) => setPhoto(e.target.files?.[0] || null)} />
+      <p className="kc-n">L'entreprise le reçoit comme une réserve proposée, avec la photo, et vous répond.</p>
+      {etat === "erreur" ? <p className="kc-alerte" role="alert">{erreur || "Le message n'est pas parti. Réessayez."}</p> : null}
       <div className="kc2-actions">
+        <button type="button" className="kc-sec" onClick={() => champPhoto.current?.click()}>{photo ? photo.name : "Ajouter une photo"}</button>
         <button type="button" className="kc-sec" onClick={onFermer}>Annuler</button>
         <button type="submit" className="kc-btn sm" disabled={!message.trim() || envoi}>{envoi ? "Envoi…" : "Envoyer"}</button>
       </div>

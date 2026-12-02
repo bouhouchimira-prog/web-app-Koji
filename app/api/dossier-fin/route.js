@@ -9,6 +9,8 @@ import { assemblerDossier, decennaleDe } from "../../../lib/dossier-fin-serveur"
 import { buildInvoicePdf, invoiceDocumentFilename } from "../../../lib/document-generator";
 import { loadInvoiceContext } from "../../../lib/invoice-context";
 import { sendClientMessageEmail } from "../../../lib/mailer";
+import { notifDossierRemis } from "../../../lib/notifications-particulier";
+import { notifierParticuliersDuDevis } from "../../../lib/notifications-particulier-serveur";
 
 // Dossier de fin de chantier (maquette PRO-02.5), site et app Koji Pro.
 // GET ?projectId= → { dossier, decennale } · GET ?projectId=&pdf=1 → PDF.
@@ -112,6 +114,8 @@ export async function POST(request) {
   fiche.dossier.envoyeA = destinataire;
   fiche.majLe = fiche.dossier.remisLe;
   addHistory(db, { userId, type: "chantier.dossier_fin", label: `Dossier de fin de chantier envoyé à ${destinataire}`, entityId: projectId, entityType: "project", meta: { projectId, pieces: attachments.length } });
+  // Koji Client (CLI-04, audit n° 45) : le dossier est aussi dans Documents.
+  if (devis) await notifierParticuliersDuDevis(db, devis, notifDossierRemis(devis), { remplace: (n) => n.type === "cloture.dossier_remis" && n.quoteId === devis.id });
   await writeDb(db);
   return ok({ cloture: sansChemins(fiche) });
 }
