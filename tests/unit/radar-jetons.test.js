@@ -2,7 +2,27 @@ const assert = require("assert");
 const {
   palierJetons, jetonsPourMontant, etatPosition, soldeJetons, creneauxProposes, creneauCourt, creneauLong, messagePositionnement, offreExpiree, placesPrises
 } = require("../../lib/radar-jetons");
-const { achatJetons, categorieChantier, tarifJetons, ttc } = require("../../lib/jetons-tarifs");
+const { achatJetons, categorieChantier, tarifJetons, ht } = require("../../lib/jetons-tarifs");
+const { PRIX, PRIX_PIONNIER, MODULES, plafondModules, ht: htOffre, TABLEAU_FORMULES } = require("../../lib/offres");
+
+describe("formules et modules (note v3 du 2 déc.)", () => {
+  it("affiche les prix TTC de la note, HT déduit", () => {
+    assert.deepStrictEqual([PRIX.pro.mois, PRIX.pro.an, PRIX.business.mois, PRIX.business.an], [39, 390, 89, 890]);
+    assert.deepStrictEqual([PRIX_PIONNIER.pro.mois, PRIX_PIONNIER.business.an], [29, 690]);
+    assert.strictEqual(htOffre(39), 32.5);
+    assert.strictEqual(htOffre(89), 74.17);
+    assert.strictEqual(TABLEAU_FORMULES.length, 14);
+  });
+
+  it("propose la formule supérieure dès que les modules atteignent son prix", () => {
+    assert.strictEqual(plafondModules("start", ["devis", "facturation"]), null);
+    assert.deepStrictEqual(plafondModules("start", ["devis", "facturation", "achats"]), { formule: "pro", total: 40, prix: 39 });
+    assert.strictEqual(plafondModules("pro", ["equipe"]), null);
+    assert.deepStrictEqual(plafondModules("pro", ["equipe", "stock", "compte-bureau"]), { formule: "business", total: 90, prix: 89 });
+    assert.strictEqual(plafondModules("business", []), null);
+    assert.strictEqual(MODULES.start.length + MODULES.pro.length, 7);
+  });
+});
 
 // Jetons et positions du Radar (maquette PRO-04, barème de la page Tarifs).
 const OFFRE = { id: "radar-1", status: "Publiee", publishedAt: "2026-11-10T09:00:00Z" };
@@ -11,9 +31,10 @@ const proposition = { id: "m1", offerId: "radar-1", entrepriseUserId: "e1", send
 const accepte = { id: "m2", offerId: "radar-1", entrepriseUserId: "e1", senderType: "particulier", kind: "rdv_response", respondsToId: "m1", rdvStatus: "accepted", createdAt: "2026-11-13T08:00:00Z" };
 
 describe("jetons du Radar (PRO-04)", () => {
-  it("applique les catégories de chantier de la note v2", () => {
-    assert.strictEqual(jetonsPourMontant(1200), 2);
-    assert.strictEqual(jetonsPourMontant(1999), 2);
+  it("applique les catégories de chantier de la note v3", () => {
+    assert.strictEqual(jetonsPourMontant(300), 1);
+    assert.strictEqual(jetonsPourMontant(1200), 1);
+    assert.strictEqual(jetonsPourMontant(1999), 1);
     assert.strictEqual(jetonsPourMontant(2000), 3);
     assert.strictEqual(jetonsPourMontant(5000), 3);
     assert.strictEqual(jetonsPourMontant(6000), 6);
@@ -64,17 +85,19 @@ describe("jetons du Radar (PRO-04)", () => {
     assert.deepStrictEqual([avant.solde, avant.debitesMois], [4, 0]);
   });
 
-  it("vend le jeton 6 € HT à l'unité, les packs seulement en Pro et Business", () => {
-    assert.deepStrictEqual(achatJetons({ palier: "start", quantite: 3 }), { quantite: 3, prixHt: 18, pack: false });
+  it("vend le jeton 7 € TTC à l'unité, les packs seulement en Pro et Business (note v3)", () => {
+    assert.deepStrictEqual(achatJetons({ palier: "start", quantite: 3 }), { quantite: 3, prixTtc: 21, pack: false });
     assert.ok(achatJetons({ palier: "start", pack: 10 }).erreur);
-    assert.deepStrictEqual(achatJetons({ palier: "pro", pack: 100 }), { quantite: 100, prixHt: 450, pack: true });
-    assert.deepStrictEqual(achatJetons({ palier: "business", pack: "30" }), { quantite: 30, prixHt: 150, pack: true });
+    assert.deepStrictEqual(achatJetons({ palier: "pro", pack: 100 }), { quantite: 100, prixTtc: 540, pack: true });
+    assert.deepStrictEqual(achatJetons({ palier: "business", pack: "30" }), { quantite: 30, prixTtc: 180, pack: true });
+    assert.deepStrictEqual(achatJetons({ palier: "pro", pack: 10 }), { quantite: 10, prixTtc: 65, pack: true });
     assert.ok(achatJetons({ palier: "pro", pack: 25 }).erreur);
     assert.ok(achatJetons({ palier: "pro", quantite: 0 }).erreur);
     assert.ok(achatJetons({ palier: "pro", quantite: 500 }).erreur);
     assert.deepStrictEqual(tarifJetons("start").packs, []);
     assert.strictEqual(tarifJetons("pro").packs.length, 3);
-    assert.strictEqual(ttc(55), 66);
+    assert.strictEqual(tarifJetons("pro").prixTtc, 7);
+    assert.strictEqual(ht(7), 5.83);
   });
 
   it("propose des créneaux libres et un message, compte les places", () => {

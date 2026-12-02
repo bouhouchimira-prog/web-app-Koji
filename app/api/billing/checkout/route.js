@@ -1,7 +1,7 @@
 import { NextResponse } from "next/server";
 import { badRequest, ok } from "../../../../lib/http";
 import { getVerifiedAuth } from "../../../../lib/server-auth";
-import { getStripe, priceIdFor } from "../../../../lib/stripe";
+import { avecTva, getStripe, priceIdFor } from "../../../../lib/stripe";
 import { getSupabaseAdmin } from "../../../../lib/supabase";
 
 // Uses getVerifiedAuth (Supabase Auth session cookie) on purpose: only entreprise
@@ -88,7 +88,9 @@ export async function POST(request) {
       if (saveError) return badRequest(`Enregistrement du client de paiement impossible: ${saveError.message}`, 500);
     }
 
-    const lineItems = [{ price: priceId, quantity: 1 }];
+    // Prix TTC (note v3) : la TVA 20 % incluse s'affiche sur la facture
+    // quand STRIPE_TAX_RATE_TVA est posé (lib/stripe.js).
+    const lineItems = [avecTva({ price: priceId, quantity: 1 })];
 
     const metadata = { kojiUserId: auth.userId, interval, plan, cgvAcceptedAt: businessInfo._cgvAcceptedAt };
     const appUrl = process.env.NEXT_PUBLIC_APP_URL || new URL(request.url).origin;

@@ -6,7 +6,7 @@ import { useParams, useRouter } from "next/navigation";
 import { Shell } from "../../../components/Shell";
 import { RechargeJetons } from "../../../components/RechargeJetons";
 import { CategorieChantier } from "../../../components/CategorieChantier";
-import { PRIX_JETON_HT } from "../../../lib/jetons-tarifs";
+import { PRIX_JETON_TTC } from "../../../lib/jetons-tarifs";
 import { apiGet, apiSend } from "../../../lib/client-api";
 import { euro, shortDate } from "../../../lib/pricing";
 import { estNouveau, notePrix, prixCourt, prixPartiel, publication, titreCourt, villeSeule } from "../../../lib/radar-display";
@@ -28,8 +28,8 @@ const heureCreneau = (iso) => {
   return `${Number(h)} h${m !== "00" ? ` ${m}` : ""}`;
 };
 const pluriel = (n, un, plusieurs) => `${n} ${n > 1 ? plusieurs : un}`;
-// Coût au prix unitaire du jeton (6 € HT ; moins cher en pack Pro).
-const prixJetons = (n) => `${new Intl.NumberFormat("fr-FR").format(n * PRIX_JETON_HT)} €`;
+// Coût au prix unitaire du jeton (7 € TTC ; moins cher en pack Pro).
+const prixJetons = (n) => `${new Intl.NumberFormat("fr-FR").format(n * PRIX_JETON_TTC)} €`;
 const Check = () => <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 12l5 5L20 6" /></svg>;
 
 function readAsDataUrl(file) {
@@ -390,7 +390,7 @@ export default function MarketplaceOffreDetailPage() {
           ) : (
             <div className="rd-tok">
               <span className="ic"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="8" /><path d="M9 12h6M12 9v6" /></svg></span>
-              <div><strong><CategorieChantier c={offre.categorie} />{pluriel(jetons, "jeton", "jetons")} · {prixJetons(jetons)} HT à l'unité</strong><small>{offre.categorie?.tranche ? `Chantier de ${offre.categorie.tranche} (prix Koji). ` : ""}Débités seulement si le client accepte un rendez-vous avec vous ; sinon rendus après 7 jours</small></div>
+              <div><strong><CategorieChantier c={offre.categorie} />{pluriel(jetons, "jeton", "jetons")} · {prixJetons(jetons)} TTC à l'unité</strong><small>{offre.categorie?.tranche ? `Chantier de ${offre.categorie.tranche} (prix Koji). ` : ""}Débités seulement si le client accepte un rendez-vous avec vous ; sinon rendus après 7 jours</small></div>
             </div>
           )}
           <div className="kv"><span>Votre solde</span><b>{pluriel(solde, "jeton", "jetons")} · <button type="button" className="link" onClick={() => setRecharge(true)}>Recharger</button></b></div>

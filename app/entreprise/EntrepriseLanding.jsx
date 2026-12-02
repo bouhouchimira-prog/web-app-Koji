@@ -1,6 +1,7 @@
 import { DM_Sans } from '../fonts';
 import { Check, CONTACT, EndCta, PlansBlock, PlansFine, SIGNUP, SiteFooter, SiteHeader } from './SiteParts';
 import { metierHref } from './metiers/metiers-data';
+import { euros, PRIX, PRIX_PIONNIER } from '../../lib/offres';
 import './landing.css';
 
 // SITE-01 (maquette « KOJI Pro pages », v3) : page d'accueil publique pour les
@@ -504,9 +505,9 @@ export function EntrepriseLanding() {
           <span className="lp-tag">Programme pionniers</span>
           <h3>Construisez Koji avec nous</h3>
           <ul>
-            <li><Check />L'offre Pro au prix de lancement, gardé tant que vous restez</li>
-            <li><Check />Une ligne directe avec l'équipe qui construit Koji</li>
-            <li><Check />Vos demandes passent en priorité dans les nouveautés</li>
+            <li><Check />Pro à {euros(PRIX_PIONNIER.pro.mois)} TTC au lieu de {euros(PRIX.pro.mois)}, Business à {euros(PRIX_PIONNIER.business.mois)} au lieu de {euros(PRIX.business.mois)}, prix bloqué 24 mois · places limitées</li>
+            <li><Check />Badge Pionnier sur votre KojiPage et accès au Radar avant l'ouverture publique</li>
+            <li><Check />Une ligne directe avec l'équipe et un vote sur les prochaines fonctions</li>
           </ul>
           <a href={SIGNUP} className="lp-sec">Rejoindre les pionniers</a>
         </div>

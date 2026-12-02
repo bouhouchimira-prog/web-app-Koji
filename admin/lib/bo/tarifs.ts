@@ -1,27 +1,44 @@
 // Prix et offres (maquette PRO-24.10) : les règles en vigueur dans koji-web,
 // recopiées ici pour l'affichage (le back-office est une application
-// séparée). Sources : lib/jetons-tarifs.js (prix du jeton, packs, catégories
-// de chantier — note d'ABL v2 du 10 novembre), lib/plan.js (POSITION_LIMITS,
-// START_POSITION_LIMIT), app/entreprise/SiteParts.jsx (comptes, devis IA de
-// Start). Toute modification de ces règles se fait dans koji-web, puis ici.
+// séparée). Sources : lib/offres.js (formules, prix TTC, modules) et
+// lib/jetons-tarifs.js (jeton, packs, catégories) — note d'ABL v3 du
+// 2 décembre ; lib/plan.js (POSITION_LIMITS). Toute modification de ces
+// règles se fait dans koji-web, puis ici. Prix TTC, TVA 20 %.
 export const OFFRES_KOJI = [
-  { plan: 'start', label: 'Start', comptes: 1, packs: false, positions: 2, inclus: "5 devis avec l'IA par mois, chantiers, page Koji, Radar avec jetons" },
-  { plan: 'pro', label: 'Pro', comptes: 1, packs: true, positions: 5, inclus: 'Tout Start, factures, facture électronique, fournitures et bibliothèque, réseau pro' },
-  { plan: 'business', label: 'Business', comptes: 5, packs: true, positions: 15, inclus: 'Tout Pro, dépenses par chantier, équipe, planning et heures' }
+  { plan: 'start', label: 'Start', comptes: 1, packs: false, positions: 2, pionnier: null, inclus: '1 devis envoyé et 1 facture par mois, 3 chantiers actifs, KojiPage, Radar, Réseau pro en vitrine' },
+  { plan: 'pro', label: 'Pro', comptes: 1, packs: true, positions: 5, pionnier: { mois: 29, an: 290 }, inclus: 'Devis et factures illimités, avenants, fournitures, bibliothèque, Mes prix, dépenses, Réseau pro' },
+  { plan: 'business', label: 'Business', comptes: 5, packs: true, positions: 15, pionnier: { mois: 69, an: 690 }, inclus: 'Tout Pro, équipe, pointage, vue compagnon, stock, 5 comptes bureau' }
 ] as const
 
+// Prix publics TTC attendus dans Stripe (pour repérer un écart).
+export const PRIX_PUBLICS: Record<string, { mois: number; an: number }> = {
+  start: { mois: 0, an: 0 },
+  pro: { mois: 39, an: 390 },
+  business: { mois: 89, an: 890 }
+}
+
+export const MODULES_KOJI = [
+  { formule: 'Start', nom: 'Devis illimités', ttc: 15 },
+  { formule: 'Start', nom: 'Facturation', ttc: 15 },
+  { formule: 'Start', nom: 'Achats', ttc: 10 },
+  { formule: 'Start', nom: 'Gestion', ttc: 10 },
+  { formule: 'Pro', nom: 'Équipe', ttc: 29 },
+  { formule: 'Pro', nom: 'Stock', ttc: 10 },
+  { formule: 'Pro', nom: 'Compte bureau', ttc: 12 }
+]
+
 // Un seul jeton, aucun inclus dans les abonnements, valable 12 mois.
-export const PRIX_JETON_HT = 6
+export const PRIX_JETON_TTC = 7
 export const PACKS_JETONS = [
-  { quantite: 10, prixHt: 55 },
-  { quantite: 30, prixHt: 150 },
-  { quantite: 100, prixHt: 450 }
+  { quantite: 10, prixTtc: 65 },
+  { quantite: 30, prixTtc: 180 },
+  { quantite: 100, prixTtc: 540 }
 ]
 
 // Nombre de jetons d'un chantier du Radar selon sa catégorie (prix
 // recommandé Koji TTC). Le nom au-delà de 60 000 € n'est pas encore choisi.
 export const BAREME_JETONS = [
-  { tranche: 'Bronze · moins de 2 000 €', jetons: 2 },
+  { tranche: 'Bronze · 300 – 2 000 €', jetons: 1 },
   { tranche: 'Argent · 2 000 – 5 000 €', jetons: 3 },
   { tranche: 'Or · 5 000 – 10 000 €', jetons: 6 },
   { tranche: 'Platine · 10 000 – 25 000 €', jetons: 10 },

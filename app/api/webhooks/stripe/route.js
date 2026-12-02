@@ -82,8 +82,10 @@ export async function POST(request) {
               userId: session.metadata.kojiUserId,
               quantite,
               montantTtc: (Number(session.amount_total) || 0) / 100,
-              // Prix payé par jeton (note v2 : conservé sur chaque achat).
+              // Prix payé par jeton, HT et TTC (note v3 : conservés sur
+              // chaque achat).
               prixJetonHt: Number(session.metadata.prixJetonHt) || null,
+              prixJetonTtc: Number(session.metadata.prixJetonTtc) || null,
               pack: Number(session.metadata.pack) || null,
               le: new Date().toISOString()
             });
