@@ -3,6 +3,8 @@ import { readDb, writeDb } from "../../../lib/db";
 import { getAuth, getVerifiedUserId, isUuid } from "../../../lib/server-auth";
 import { getSupabaseAdmin } from "../../../lib/supabase";
 import { buildWebUser } from "../../../lib/user-profile";
+import { refus402 } from "../../../lib/droits-serveur";
+import { blocageStart } from "../../../lib/droits";
 import { computeQuoteItem } from "../../../lib/quote-calculations";
 import { mapQuote } from "../../../lib/quote-mapping";
 import { fixText } from "../../../lib/text";
@@ -184,8 +186,18 @@ export async function GET(request) {
   const me = await loadMe(auth);
   const supabase = getSupabaseAdmin();
   if (!accesReseau(me.user)) {
-    const { data } = await supabase.from("reseau_profils").select("visible,metiers,kbis_date,urssaf_until,decennale_until").eq("visible", true).limit(LIST_LIMIT);
-    return ok({ locked: true, vitrine: vitrineReseau((data || []).map((x) => ({ visible: x.visible, metiers: x.metiers, kbisDate: x.kbis_date, urssafUntil: x.urssaf_until, decennaleUntil: x.decennale_until }))) });
+    // Vitrine de Start (note v3) : les pros par métier et les offres
+    // ouvertes, en lecture seule ; « Postuler » ouvre la proposition Pro.
+    const [{ data }, { data: ouverts }] = await Promise.all([
+      supabase.from("reseau_profils").select("visible,metiers,kbis_date,urssaf_until,decennale_until").eq("visible", true).limit(LIST_LIMIT),
+      supabase.from("reseau_besoins").select("*").eq("status", "ouvert").order("created_at", { ascending: false }).limit(LIST_LIMIT)
+    ]);
+    return ok({
+      locked: true,
+      vitrine: vitrineReseau((data || []).map((x) => ({ visible: x.visible, metiers: x.metiers, kbisDate: x.kbis_date, urssafUntil: x.urssaf_until, decennaleUntil: x.decennale_until }))),
+      besoins: (ouverts || []).filter((row) => row.user_id !== auth.userId).map((row) => ({ ...besoinView(row, auth.userId, me.zone, 0, ""), message: "", responses: undefined })),
+      blocage: blocageStart("reseau")
+    });
   }
 
   const userId = auth.userId;
@@ -257,7 +269,9 @@ export async function POST(request) {
   const auth = await authenticate(request, body);
   if (!auth) return badRequest("Session expirée. Reconnectez-vous.", 401);
   const me = await loadMe(auth);
-  if (!accesReseau(me.user)) return badRequest("Le Réseau pro est inclus dans les offres Pro et Business.", 402);
+  // Note v3 : Start voit le Réseau pro en vitrine ; postuler ou contacter
+  // ouvre la proposition Pro (écran de blocage).
+  if (!accesReseau(me.user)) return refus402("reseau");
 
   const supabase = getSupabaseAdmin();
   const userId = auth.userId;

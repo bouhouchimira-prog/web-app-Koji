@@ -1,5 +1,6 @@
 import { badRequest, ok } from "../../../lib/http";
 import { ADMIN_SCOPE, addHistory, findScopedIndex, getUserScope, readDb, resolveUserId, scopedItems, writeDb } from "../../../lib/db";
+import { droitsDuCompte, refus402 } from "../../../lib/droits-serveur";
 import { fixObjectText, fixText } from "../../../lib/text";
 import { getSupabaseAdmin } from "../../../lib/supabase";
 import { mapQuote } from "../../../lib/quote-mapping";
@@ -46,6 +47,8 @@ export async function POST(request) {
   const userId = await resolveUserId(request, body, db);
   if (!userId) return badRequest("Session expirée. Reconnectez-vous.", 401);
   if (!body.quoteId) return badRequest("Devis parent manquant.");
+  // Note v3 (lot 2) : pas d'avenant en Start.
+  if (!(await droitsDuCompte(userId)).droits.avenants) return refus402("avenant");
 
   const supabase = getSupabaseAdmin();
   const { data: quoteRow } = await supabase.from("quotes").select("*").eq("id", body.quoteId).maybeSingle();

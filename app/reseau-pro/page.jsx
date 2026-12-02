@@ -196,6 +196,21 @@ export default function ReseauProPage() {
           <p className="muted">Publiez un besoin, trouvez un sous-traitant, proposez vos disponibilités. Sans jetons, sans quota.</p>
           <div><Link className="btn btn-main" href="/parametres/abonnement">Passer à Pro</Link></div>
         </section>
+        {/* Note v3 : Start voit les offres, « Postuler » ouvre la proposition Pro. */}
+        {data.besoins?.length ? (
+          <section className="card">
+            <div className="card-h"><h2>Offres ouvertes</h2><span className="tag">{plural(data.besoins.length, "offre")}</span></div>
+            {data.besoins.map((b) => (
+              <div className="row" key={b.id}>
+                <div className="t">
+                  <strong>{b.title || b.lotLabel || "Besoin"}</strong>
+                  <small>{[b.metier, b.city, b.startDate ? `à partir du ${b.startDate.split("-").reverse().join("/")}` : "", b.budgetHt ? `${new Intl.NumberFormat("fr-FR").format(b.budgetHt)} € HT` : "", b.companyName].filter(Boolean).join(" · ")}</small>
+                </div>
+                <button type="button" className="btn btn-sec" onClick={() => window.dispatchEvent(new CustomEvent("koji:blocage", { detail: data.blocage }))}>Postuler</button>
+              </div>
+            ))}
+          </section>
+        ) : null}
         <section className="card">
           <div className="card-h"><h2>Comment ça marche</h2></div>
           {[["Publiez un besoin", "Depuis un lot de chantier ou librement"], ["Recevez des réponses", "Kbis, URSSAF, décennale : dates déclarées par chaque entreprise"], ["Affectez le pro au lot", "Il entre dans vos Contacts, avec son contrat de sous-traitance"]].map(([t, s], i) => (

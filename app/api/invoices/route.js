@@ -15,6 +15,8 @@ import { notifFactureEmise, notifPaiementRecu } from "../../../lib/notifications
 import { blocageAcompte, estRetracte } from "../../../lib/signature-lieu";
 import { programmation, refusProgrammation } from "../../../lib/acompte-programme";
 import { notifierParticuliersDuDevis } from "../../../lib/notifications-particulier-serveur";
+import { facturesEmisesCeMois } from "../../../lib/droits";
+import { droitsDuCompte, refus402 } from "../../../lib/droits-serveur";
 
 // Quotes/chantiers now live in Supabase; invoices stay local for now (not yet
 // shared with the mobile app), so this fetches the two via the service_role
@@ -31,6 +33,15 @@ function mapChantierLite(row) {
 }
 
 const ACTIVE_INVOICE_STATUSES = new Set(["Brouillon", "Emise", "Payee"]);
+const EMISES = new Set(["Emise", "Payee"]);
+
+// Limite de Start (note v3, lot 2) : refus 402 si le compte a déjà émis sa
+// facture du mois ; null sinon.
+async function refusFactureStart(db, ownerId, now) {
+  const { droits: d } = await droitsDuCompte(ownerId, now);
+  if (!d.limites) return null;
+  return facturesEmisesCeMois(db.invoices || [], ownerId, now) >= d.limites.facturesMois ? refus402("facture") : null;
+}
 const CREDIT_REASONS = new Set(["erreur", "retractation", "geste", "annulation"]);
 const REMINDER_LEVELS = new Set(["aimable", "ferme", "demeure"]);
 const REMINDER_LABELS = { aimable: "Rappel", ferme: "Relance" };
@@ -189,6 +200,10 @@ export async function POST(request) {
 
     const amountTtc = toAmount(body.amountTtc);
     if (amountTtc <= 0) return badRequest("Le montant de la facture doit être supérieur à zéro.", 400);
+    if (EMISES.has(body.status)) {
+      const refus = await refusFactureStart(db, intervention.userId || userId, now);
+      if (refus) return refus;
+    }
 
     const invoice = {
       id: `fac-${Date.now()}`,
@@ -211,6 +226,7 @@ export async function POST(request) {
       status: body.status || "Brouillon",
       dueDate: body.dueDate || now.slice(0, 10),
       issuedAt: "",
+      ...(EMISES.has(body.status) ? { emiseLe: now } : {}),
       paidAt: "",
       notes: fixText(body.notes || ""),
       createdAt: now,
@@ -358,6 +374,10 @@ export async function POST(request) {
     ? toAmount((before.remaining / (1 + tauxDevis / 100)) * (1 + Number(body.tauxTva) / 100))
     : before.remaining;
   if (amountTtc > plafond + 0.01) return badRequest("Le montant dépasse le solde restant à facturer.");
+  if (EMISES.has(body.status)) {
+    const refus = await refusFactureStart(db, quote.userId || project.userId || userId, now);
+    if (refus) return refus;
+  }
 
   const invoice = {
     id: `fac-${Date.now()}`,
@@ -384,6 +404,7 @@ export async function POST(request) {
     status: body.status || "Brouillon",
     dueDate: body.dueDate || now.slice(0, 10),
     issuedAt: "",
+    ...(EMISES.has(body.status) ? { emiseLe: now } : {}),
     paidAt: "",
     notes: fixText(body.notes || ""),
     createdAt: now,
@@ -418,6 +439,15 @@ export async function PATCH(request) {
   const action = body.action || "update";
   const etaitBrouillon = invoice.status === "Brouillon";
   let paiementAjoute = null;
+
+  // Limite de Start (note v3, lot 2) : 1 facture émise par mois, acompte
+  // compris, contrôlée avant tout envoi d'e-mail. Un avoir ne compte pas.
+  const vaEmettre = etaitBrouillon && invoice.kind !== "avoir" && !invoice.archived
+    && (["send", "issue", "pay", "programmer"].includes(action) || (action === "update" && EMISES.has(body.status)));
+  if (vaEmettre) {
+    const refus = await refusFactureStart(db, invoice.userId || userId, now);
+    if (refus) return refus;
+  }
 
   // Corbeille (16 oct) : "delete" archivait deja la facture avant (statut
   // "Annulee" la plupart du temps) mais la supprimait instantanement et
@@ -588,6 +618,8 @@ export async function PATCH(request) {
   }
 
   invoice.updatedAt = now;
+  // Première émission datée : la limite de Start compte par mois d'émission.
+  if (etaitBrouillon && EMISES.has(invoice.status) && !invoice.emiseLe) invoice.emiseLe = now;
   if (action !== "purge") db.invoices[index] = invoice;
 
   const supabase = getSupabaseAdmin();

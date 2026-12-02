@@ -3,6 +3,15 @@ import { readDb, updateDb } from "../../../lib/db";
 import { getAuth, getVerifiedUserId } from "../../../lib/server-auth";
 import { clientDuChantier, rattacherClient, resumeClient } from "../../../lib/client-du-chantier";
 import { fixText } from "../../../lib/text";
+import { chantierActif } from "../../../lib/droits";
+import { chantiersActifs, droitsDuCompte, refus402 } from "../../../lib/droits-serveur";
+
+// Limite de Start (note v3, lot 2) : refus 402 au-delà de 3 chantiers actifs.
+async function refusChantierStart(userId) {
+  const { droits: d } = await droitsDuCompte(userId);
+  if (!d.limites) return null;
+  return (await chantiersActifs(userId)) >= d.limites.chantiersActifs ? refus402("chantier") : null;
+}
 
 // Projects live in the shared `chantiers` (+ `chantier_budgets`) tables used
 // by the koji-main Flutter app, so both apps see the same chantiers.
@@ -109,6 +118,13 @@ export async function POST(request) {
   const auth = getAuth(request, body);
   if (!auth) return badRequest("Session expirée. Reconnectez-vous.", 401);
 
+  // Limite de Start (note v3, lot 2) : 3 chantiers actifs. Un chantier créé
+  // avec un devis (« Devis genere ») ne compte pas tant que rien n'est signé.
+  if (chantierActif({ status: body.status || "En attente" })) {
+    const refus = await refusChantierStart(auth.userId);
+    if (refus) return refus;
+  }
+
   const { data: chantier, error } = await auth.supabase
     .from("chantiers")
     .insert({
@@ -185,6 +201,16 @@ export async function PATCH(request) {
     if (Object.prototype.hasOwnProperty.call(body, "address")) updates.street = fixText(body.address);
     if (Object.prototype.hasOwnProperty.call(body, "clientEmail")) updates.client_email = body.clientEmail || "";
     if (Object.prototype.hasOwnProperty.call(body, "status")) updates.status = fixText(body.status);
+  }
+
+  // Limite de Start (note v3, lot 2) : un chantier terminé, archivé ou
+  // simple support de devis qui redevient actif compte dans les 3.
+  if (updates.status && chantierActif({ status: updates.status })) {
+    const { data: actuel } = await auth.supabase.from("chantiers").select("status, archived_at").eq("id", body.id).maybeSingle();
+    if (actuel && !chantierActif(actuel)) {
+      const refus = await refusChantierStart(auth.userId);
+      if (refus) return refus;
+    }
   }
 
   let chantier;

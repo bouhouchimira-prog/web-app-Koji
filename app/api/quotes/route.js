@@ -35,8 +35,8 @@ import { ensureClientPortalAccess } from "../../../lib/client-portal-access";
 import { createPaiementEcheancesForQuote } from "../../../lib/chantier-paiements";
 import { recordEstimationAccuracy } from "../../../lib/estimation-accuracy";
 import { recordIaDevisOutcome } from "../../../lib/ia-devis-outcomes";
-import { checkTrialSendLimit, checkTrialEditLimit, persistTrialPatch } from "../../../lib/plan";
-import { buildWebUser } from "../../../lib/user-profile";
+import { devisCompte, devisEnvoyesCeMois, premierEnvoi } from "../../../lib/droits";
+import { devisPourCompteur, droitsDuCompte, refus402 } from "../../../lib/droits-serveur";
 import { sendClientMessageEmail, sendQuoteToClientEmail } from "../../../lib/mailer";
 import { cgvPourEnvoi } from "../../../lib/compte-serveur";
 import { compterDevis, messageRelance } from "../../../lib/devis-liste";
@@ -305,28 +305,15 @@ export async function PATCH(request) {
   const quote = mapQuote(existingRow);
   const action = body.action || "update";
 
-  // Garde-fous d'essai (30 sept) : uniquement sur les actions explicites
-  // "ready" (Confirmer) et "send" (Envoyer) — jamais sur "update", qui est
-  // aussi le chemin de la sauvegarde automatique de DevisEditor.jsx et se
-  // declencherait a chaque frappe. checkTrialGenerateLimit/checkTrialEditLimit
-  // couvrent deja Generer/Apercu, voir app/api/quotes/[id]/documents/route.js.
-  if (action === "ready" || action === "send") {
-    const { data: ownerProfile } = await auth.supabase.from("users").select("email, business_info").eq("id", auth.userId).maybeSingle();
-    const actor = buildWebUser({ id: auth.userId, email: ownerProfile?.email || "", profile: ownerProfile });
-
-    const editGate = checkTrialEditLimit(actor, quote.id);
-    if (!editGate.allowed) return badRequest(editGate.reason, 402);
-
-    let sendGate = { allowed: true, claim: false };
-    if (action === "send") {
-      sendGate = checkTrialSendLimit(actor, quote);
-      if (!sendGate.allowed) return badRequest(sendGate.reason, 402);
+  // Limite de Start (note v3, lot 2) : 1 devis envoyé par mois, compté au
+  // premier envoi ; un renvoi et une réponse au Radar ne comptent pas.
+  // Préparer, confirmer et générer restent illimités.
+  if (action === "send" && devisCompte(quote) && !premierEnvoi(quote)) {
+    const { droits: d } = await droitsDuCompte(auth.userId);
+    if (d.limites) {
+      const envoyes = devisEnvoyesCeMois((await devisPourCompteur(auth.userId)).filter((q) => q.id !== quote.id));
+      if (envoyes >= d.limites.devisEnvoyesMois) return refus402("devis");
     }
-
-    await persistTrialPatch(auth.supabase, auth.userId, {
-      ...(editGate.claim || editGate.nextCount > 0 ? { _trialQuoteId: quote.id, _trialSaveCount: editGate.nextCount } : {}),
-      ...(sendGate.claim ? { _trialQuoteId: quote.id } : {})
-    });
   }
 
   if (action === "ready") {
@@ -377,6 +364,7 @@ export async function PATCH(request) {
     };
     quote.status = "Envoye";
     quote.signatureStatus = "En attente";
+    quote.premierEnvoiLe = quote.premierEnvoiLe || quote.sentAt || now;
     quote.sentAt = now;
     quote.viewedAt = "";
     if (quote.projectId) {

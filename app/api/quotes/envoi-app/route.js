@@ -3,8 +3,8 @@ import { getAuth, getVerifiedUserId } from "../../../../lib/server-auth";
 import { fixText } from "../../../../lib/text";
 import { sendQuoteToClientEmail } from "../../../../lib/mailer";
 import { nomFichierDevis } from "../../../../lib/devis-envoi";
-import { checkTrialSendLimit, persistTrialPatch } from "../../../../lib/plan";
-import { buildWebUser } from "../../../../lib/user-profile";
+import { devisCompte, devisEnvoyesCeMois, premierEnvoi } from "../../../../lib/droits";
+import { devisPourCompteur, droitsDuCompte, refus402 } from "../../../../lib/droits-serveur";
 import { pdfDevisServeur } from "../../../../lib/devis-pdf-serveur";
 import { creerAccesSignature, origineDeRequete } from "../../../../lib/acces-signature";
 import { figerVersion } from "../../../../lib/devis-fige.js";
@@ -57,8 +57,16 @@ export async function POST(request) {
   }
 
   const { data: profil } = await auth.supabase.from("users").select("email, business_info").eq("id", userId).maybeSingle();
-  const gate = checkTrialSendLimit(buildWebUser({ id: userId, email: profil?.email || "", profile: profil }), { id });
-  if (!gate.allowed) return badRequest(gate.reason, 402);
+  // Limite de Start (note v3, lot 2) : 1 devis envoyé par mois, compté au
+  // premier envoi ; un renvoi et une réponse au Radar ne comptent pas.
+  const devisCourant = { id, sentAt: extras.sentAt, premierEnvoiLe: extras.premierEnvoiLe, chantierOffreId: extras.chantierOffreId, internalOnly: extras.internalOnly };
+  if (devisCompte(devisCourant) && !premierEnvoi(devisCourant)) {
+    const { droits: d } = await droitsDuCompte(userId);
+    if (d.limites) {
+      const envoyes = devisEnvoyesCeMois((await devisPourCompteur(userId)).filter((q) => q.id !== id));
+      if (envoyes >= d.limites.devisEnvoyesMois) return refus402("devis");
+    }
+  }
 
   // eslint-disable-next-line no-unused-vars
   const { signature_url: _lienMort, ...metadata } = row.metadata || {};
@@ -120,6 +128,7 @@ export async function POST(request) {
       web_extras: {
         ...extras,
         ...champs,
+        premierEnvoiLe: extras.premierEnvoiLe || extras.sentAt || now,
         sentAt: now,
         viewedAt: "",
         signatureStatus: "En attente",
@@ -135,7 +144,6 @@ export async function POST(request) {
     .eq("id", id)
     .eq("user_id", userId);
   if (majErreur) return badRequest("Le devis n'a pas pu être marqué envoyé.", 500);
-  if (gate.claim) await persistTrialPatch(auth.supabase, userId, { _trialQuoteId: id });
 
   let emailSent = null;
   let emailError = "";

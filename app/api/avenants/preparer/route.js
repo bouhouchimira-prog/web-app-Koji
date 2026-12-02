@@ -2,6 +2,7 @@ import Anthropic from "@anthropic-ai/sdk";
 import { badRequest, ok } from "../../../../lib/http";
 import { readDb } from "../../../../lib/db";
 import { getVerifiedUserId } from "../../../../lib/server-auth";
+import { droitsDuCompte, refus402 } from "../../../../lib/droits-serveur";
 import { getSupabaseAdmin } from "../../../../lib/supabase";
 import { mapQuote } from "../../../../lib/quote-mapping";
 import { buildWebUser } from "../../../../lib/user-profile";
@@ -54,6 +55,8 @@ export async function POST(request) {
   const body = await request.json().catch(() => ({}));
   const userId = await getVerifiedUserId(request, body);
   if (!userId) return badRequest("Session expirée. Reconnectez-vous.", 401);
+  // Note v3 (lot 2) : pas d'avenant en Start.
+  if (!(await droitsDuCompte(userId)).droits.avenants) return refus402("avenant");
   const notes = fixText(String(body.notes || "")).trim().slice(0, 2000);
   if (!notes) return badRequest("Dictez ou écrivez ce qui change sur le chantier.");
   if (!process.env.ANTHROPIC_API_KEY) return badRequest("Koji n'est pas configuré (clé API manquante).", 500);
