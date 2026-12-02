@@ -1518,6 +1518,12 @@
       "theme": "Koji Pro (décembre 2026)",
       "title": "Nouvelles offres en TTC : Pro 39 €, Business 89 €, modules à la carte, jeton à 7 €",
       "detail": "Les pages Tarifs du site et de l’application suivent la note d’ABL du 2 décembre. Les prix sont affichés TTC, avec le HT dessous : Pro 39 € par mois (390 € par an), Business 89 € par mois (890 € par an), soit 10 mois payés pour 12. Le tableau compare Start, Pro et Business : Start permet 1 devis envoyé et 1 facture par mois, 3 chantiers actifs, le Réseau pro en vitrine. Une nouvelle section présente les modules à la carte (Devis illimités, Facturation, Achats, Gestion pour Start ; Équipe, Stock, Compte bureau pour Pro), avec la règle du plafond qui propose la formule supérieure dès qu’elle revient moins cher. Le jeton du Radar passe à 7 € TTC, avec des packs à 65, 180 et 540 € ; un petit chantier (Bronze, dès 300 €) coûte 1 jeton. Le back-office compare les prix de la note avec ceux de Stripe. Prochaines étapes : les prix à créer dans Stripe, puis l’application des limites de Start, le programme pionniers et l’achat des modules."
+    },
+    {
+      "category": "backend",
+      "theme": "Koji Pro (décembre 2026)",
+      "title": "Offre Start gratuite et limitée, essai de Pro de 30 jours, écran pour passer en Pro",
+      "detail": "Les règles de la page Tarifs s’appliquent maintenant pour de vrai, sur le site comme dans les applications. Un compte Start peut préparer autant de devis qu’il veut, mais en envoie 1 par mois (les réponses au Radar ne comptent pas), émet 1 facture par mois (acompte compris), n’a pas d’avenant et garde au plus 3 chantiers actifs. À l’inscription, il a Pro gratuitement pendant 30 jours ; l’ancien essai de 7 jours, qui bloquait ensuite tout le compte, disparaît. Quand une limite est atteinte, un écran propose Pro en premier, puis le module qui suffit (par exemple Facturation à 15 € par mois). La carte du compte affiche les jours d’essai restants ou ce qu’il reste à envoyer ce mois. Le Réseau pro montre ses offres aux comptes Start, et « Postuler » propose Pro. La KojiPage reçoit les demandes dans toutes les offres."
     }
   ]
 }
