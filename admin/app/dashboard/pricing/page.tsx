@@ -1,5 +1,5 @@
 import { hasStripe, getStripe, PRO_PRICE_IDS, BUSINESS_PRICE_IDS } from '@/lib/stripe'
-import { BAREME_JETONS, OFFRES_KOJI } from '@/lib/bo/tarifs'
+import { BAREME_JETONS, OFFRES_KOJI, PACKS_JETONS, PRIX_JETON_HT } from '@/lib/bo/tarifs'
 import { euros } from '@/lib/bo/format'
 import { exigerBackOffice } from '@/lib/require-admin'
 
@@ -45,7 +45,7 @@ export default async function PrixEtOffres() {
                 <td><b>{o.label}</b><small>{o.inclus}</small></td>
                 <td>{montant(p.mois, 'mois')}</td>
                 <td>{montant(p.an, 'an')}</td>
-                <td>{o.jetonsInclus} inclus / mois<small>puis {o.prixJetonHt} € HT le jeton · {o.positions} positions simultanées</small></td>
+                <td>{PRIX_JETON_HT} € HT le jeton<small>{o.packs ? 'packs 10, 30, 100' : 'à l’unité seulement'} · aucun inclus · {o.positions} positions simultanées</small></td>
                 <td>{o.comptes} compte{o.comptes > 1 ? 's' : ''}</td>
                 <td><span className={`bo-tag ${lu ? '' : 'gris'}`}>{lu ? 'Actif' : 'Prix non lu'}</span></td>
               </tr>
@@ -56,15 +56,17 @@ export default async function PrixEtOffres() {
       <div className="bo-g2">
         <div className="bo-card">
           <h2>Barème des jetons</h2>
-          <p className="bo-note">Prix d&apos;un chantier du Radar, d&apos;après le budget estimé par Koji (TTC).</p>
-          {BAREME_JETONS.map((b) => <div key={b.tranche} className="bo-kv"><span>{b.tranche}</span><b>{b.jetons} jeton{b.jetons > 1 ? 's' : ''}</b></div>)}
+          <p className="bo-note">Prix d&apos;un chantier du Radar selon sa catégorie, d&apos;après le prix recommandé Koji (TTC).</p>
+          {BAREME_JETONS.map((b) => <div key={b.tranche} className="bo-kv"><span>{b.tranche}</span><b>{b.jetons} jeton{b.jetons > 1 ? 's' : ''} · {b.jetons * PRIX_JETON_HT} € HT</b></div>)}
+          <h2>Packs (Pro et Business)</h2>
+          {PACKS_JETONS.map((p) => <div key={p.quantite} className="bo-kv"><span>Pack {p.quantite}</span><b>{p.prixHt} € HT · {(p.prixHt / p.quantite).toFixed(2).replace('.', ',')} € le jeton</b></div>)}
         </div>
         <div className="bo-card">
           <h2>Règles</h2>
           <div className="bo-kv"><span>Changement de prix</span><b>nouveau prix Stripe · préavis aux abonnés · date d&apos;effet</b></div>
           <div className="bo-kv"><span>Codes et remises</span><b>programme pionniers · à définir</b></div>
           <div className="bo-kv"><span>Historique</span><b>dans Stripe (prix datés, jamais modifiés)</b></div>
-          <p className="bo-note">Les prix se lisent dans Stripe (mêmes identifiants que le site). Les jetons inclus, le prix du jeton et les positions viennent des règles de koji-web.</p>
+          <p className="bo-note">Les prix se lisent dans Stripe (mêmes identifiants que le site). Le prix du jeton, les packs, les catégories et les positions viennent des règles de koji-web (note d&apos;ABL v2 du 10 nov.).</p>
         </div>
       </div>
     </div>

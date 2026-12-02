@@ -10,8 +10,8 @@ import { getSupabaseAdmin } from "../../../../../lib/supabase";
 import { buildWebUser } from "../../../../../lib/user-profile";
 import { prixRecommandesPour } from "../../../../../lib/prix-recommande-server";
 import { resolveEntreprise } from "../../../../../lib/entreprise-auth";
-import { contexteRadar, decorerOffre } from "../../../../../lib/radar-server";
-import { creneauxProposes, messagePositionnement, PRIX_JETON_HT, RAISONS_PAS_INTERESSE } from "../../../../../lib/radar-jetons";
+import { contexteRadar, decorerOffre, jetonsPourPage } from "../../../../../lib/radar-server";
+import { creneauxProposes, messagePositionnement, RAISONS_PAS_INTERESSE } from "../../../../../lib/radar-jetons";
 import { listeAVerifier } from "../../../../../lib/visite-mode";
 import { villeSeule } from "../../../../../lib/radar-display";
 import { distanceKm } from "../../../../../lib/geo";
@@ -112,7 +112,7 @@ export async function GET(request, context) {
       metierCorrespond,
       publieLe: offre.publishedAt || offre.createdAt,
       ...decorerOffre(db, offre, ctx, budgets.get(offre.id), maintenant),
-      solde: { ...ctx.solde, prixHt: PRIX_JETON_HT[ctx.palier] },
+      solde: jetonsPourPage(ctx),
       creneaux: creneauxProposes((evenements || []).map((e) => ({ startAt: e.start_at, endAt: e.end_at })), maintenant, 4, reglesVisite(business)),
       messagePropose: messagePositionnement({
         prenom: String(business.firstName || business.prenom || webUser?.name || "").split(" ")[0],

@@ -32,10 +32,10 @@ export function AbonnementDetails({ plan }) {
         <div className="card-h"><h2>Jetons du Radar</h2>{jetons ? <span className="tag tag-b">{jetons.solde} disponible{jetons.solde > 1 ? "s" : ""}</span> : null}</div>
         {jetons ? (
           <>
-            <div className="kv"><span>Inclus chaque mois</span><b>{jetons.inclus}{plan === "start" ? " · offre Start" : ""}</b></div>
+            <div className="kv"><span>Prix</span><b>6 € HT le jeton{plan === "start" ? " · packs en Pro et Business" : " · packs 10, 30, 100 jusqu'à 4,50 €"}</b></div>
             <div className="kv"><span>Réservés</span><b>{jetons.reserves} · rendus si aucun rendez-vous</b></div>
             <div className="kv"><span>Utilisés ce mois</span><b>{jetons.debitesMois}</b></div>
-            <div className="kv"><span>Achetés (gardés d'un mois sur l'autre)</span><b>{jetons.achetes}</b></div>
+            <div className="kv"><span>Achetés ou offerts (valables 12 mois)</span><b>{jetons.achetes}</b></div>
           </>
         ) : <p className="muted">Chargement…</p>}
         <div className="ed-act ab-act"><Link className="btn btn-sec" href="/marketplace/positions">Historique et recharge</Link></div>

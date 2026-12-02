@@ -45,7 +45,7 @@ export async function GET(request) {
     entreprise: { nom: b.raisonSociale || "", siren: masquerSiren(sirenDe(b)), forme: b.formeJuridique || "", tva: b.tva || "" },
     etapes: etapesProfil(b, { professions: webUser.professions || [], tauxRegles: taux }),
     plan,
-    jetons: radar?.solde ? { solde: radar.solde.solde, reserves: radar.solde.reserves, debitesMois: radar.solde.debitesMois, inclus: radar.solde.inclus, achetes: radar.solde.achetes } : null,
+    jetons: radar?.solde ? { solde: radar.solde.solde, reserves: radar.solde.reserves, debitesMois: radar.solde.debitesMois, inclus: 0, achetes: radar.solde.achetes } : null,
     devis: {
       regime: regimeTva(b), regimes: REGIMES_TVA, tva: b.tva || "", conditions: conditionsDefaut(b), prochaineFacture: prochainNumero(mesFactures.at(-1) || ""),
       iban: Boolean(String(b.iban || "").trim()), mediateur: mediateurDe(b), mentions: mentionsObligatoires(b), cgv: b.cgv?.nom ? { nom: b.cgv.nom, le: b.cgv.le || "" } : null,

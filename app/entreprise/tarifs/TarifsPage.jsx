@@ -1,6 +1,7 @@
 import { DM_Sans } from '../../fonts';
 import { Check, CONTACT, EndCta, PLANS, PlansBlock, PlansFine, SiteFooter, SiteHeader } from '../SiteParts';
 import '../landing.css';
+import { CATEGORIES_CHANTIER, PACKS_JETONS, PRIX_JETON_HT } from '../../../lib/jetons-tarifs';
 
 // SITE-03 (maquette « KOJI Pro pages ») : page Tarifs, getkoji.io/entreprise/
 // tarifs. Mise en page de la maquette ; contenu de la tarification réelle.
@@ -47,8 +48,8 @@ const TABLE = [
     ['Stock, alertes stock bas, dépenses par chantier', NO, NO, YES],
   ]],
   ['Radar des chantiers', [
-    ['Jetons inclus chaque mois', '0', '3', '10'],
-    ['Prix du jeton supplémentaire', '15 € HT', '10 € HT', '8 € HT'],
+    ['Prix du jeton à l’unité', '6 € HT', '6 € HT', '6 € HT'],
+    ['Packs de 10, 30 ou 100 jetons (jusqu’à 4,50 € HT le jeton)', NO, YES, YES],
     ['Positions ouvertes en même temps', '2', '5', '15'],
     ["Zones d'intervention", '1', '1', 'Plusieurs'],
     ['Mode Urgences (dépannages)', NO, NO, YES],
@@ -63,18 +64,19 @@ const TABLE = [
   ]],
 ];
 
-// Barème réel (page Tarifs du 24 oct.) : nombre de jetons selon le budget
-// estimé du chantier à l'annonce.
-const TIERS = [
-  ['Chantier de moins de 1 500 €', '1 jeton'],
-  ['1 500 à 8 000 €', '3 jetons'],
-  ['Plus de 8 000 €', '6 jetons'],
-];
+// Jetons (note d'ABL v2 du 10 nov., lib/jetons-tarifs.js) : un seul jeton à
+// 6 € HT, nombre de jetons fixé par la catégorie du chantier, packs réservés
+// à Pro et Business, aucun jeton inclus dans les abonnements.
+const eur = (n) => `${new Intl.NumberFormat('fr-FR', { minimumFractionDigits: n % 1 ? 2 : 0, maximumFractionDigits: 2 }).format(n)} €`;
+
+const TIERS = CATEGORIES_CHANTIER.map((c) => [
+  c.nom ? `${c.nom} · ${c.tranche}` : `Plus de 60 000 €`,
+  `${c.jetons} jetons · ${eur(c.jetons * PRIX_JETON_HT)}`,
+]);
 
 const PRIX_JETON = [
-  ['Start', '0 inclus · 15 € HT le jeton'],
-  ['Pro', '3 par mois · 10 € HT le jeton'],
-  ['Business', '10 par mois · 8 € HT le jeton'],
+  ['À l’unité · toutes les offres', `${eur(PRIX_JETON_HT)} HT le jeton`],
+  ...PACKS_JETONS.map((p) => [`Pack ${p.quantite} · Pro et Business`, `${eur(p.prixHt)} HT · ${eur(p.prixHt / p.quantite)} le jeton`]),
 ];
 
 const FAQ = [
@@ -82,7 +84,7 @@ const FAQ = [
   ['Que se passe-t-il pour mes factures si je repasse en Start ?', "Elles restent consultables et téléchargeables. Vous ne pouvez plus en émettre de nouvelles jusqu'au retour à Pro."],
   ['Les prix sont-ils hors taxes ?', 'Oui, HT ; la TVA à 20 % s’ajoute. Vous recevez une facture Koji chaque mois ou chaque année.'],
   ['Y a-t-il un engagement ?', "Non. L'offre annuelle est payée d'avance avec deux mois offerts ; elle n'est pas remboursée en cours d'année."],
-  ['Combien coûte un chantier trouvé sur le Radar ?', "Le nombre de jetons est affiché avant de vous positionner. Ils ne sont débités que si le client confirme un rendez-vous avec vous."],
+  ['Combien coûte un chantier trouvé sur le Radar ?', "De 2 à 25 jetons selon la catégorie du chantier, soit 12 à 150 € HT à l'unité (moins en pack Pro). La catégorie et le nombre de jetons sont affichés avant de vous positionner. Ils ne sont débités que si le client accepte un rendez-vous avec vous ; sinon ils vous sont rendus. Aucune commission sur vos travaux."],
   ["Mes ouvriers ont besoin d'un compte payant ?", "Non. Les comptes terrain sont gratuits et illimités dans toutes les offres. Seuls les comptes qui créent des devis ou des factures sont facturés."],
 ];
 
@@ -139,22 +141,22 @@ export function TarifsPage() {
       <section className="lp-jet" id="lp-jetons">
         <div className="lp-sh">
           <h2>Les jetons du Radar</h2>
-          <p>Un jeton n'est débité que lorsqu'un particulier confirme un rendez-vous avec vous. Positionné sans suite : les jetons reviennent.</p>
+          <p>Un seul jeton, un seul solde. Il est réservé quand vous vous positionnez et débité seulement quand le particulier accepte le rendez-vous. Positionné sans suite : les jetons reviennent. Aucune commission sur vos travaux.</p>
         </div>
         <div className="lp-jg">
           <div className="lp-card lp-jt">
-            <b>Selon le budget estimé du chantier</b>
+            <b>Selon la catégorie du chantier</b>
             {TIERS.map(([label, jetons]) => (
               <div className="r" key={label}><span>{label}</span><b>{jetons}</b></div>
             ))}
-            <small className="lp-fine">Exemple : un rendez-vous sur un chantier de 4 000 € = 3 jetons. Le palier est fixé à l'annonce ; il ne change pas après la visite.</small>
+            <small className="lp-fine">Catégorie fixée par le prix recommandé Koji (TTC) à l'annonce, affichée avant de vous positionner ; elle ne change pas après la visite. Exemple : un chantier Or à 7 000 € = 6 jetons, 36 € HT à l'unité ou 27 € HT en pack 100.</small>
           </div>
           <div className="lp-card lp-jt">
-            <b>Jetons inclus et jetons achetés</b>
+            <b>Acheter des jetons</b>
             {PRIX_JETON.map(([plan, detail]) => (
               <div className="r" key={plan}><span>{plan}</span><b>{detail}</b></div>
             ))}
-            <small className="lp-fine">Packs de 5, 10 ou 25 au tarif de votre offre, valables 12 mois. Les jetons inclus s'utilisent dans le mois. Les demandes reçues par votre page Koji ne coûtent jamais de jeton.</small>
+            <small className="lp-fine">Aucun jeton inclus dans les abonnements. Jetons valables 12 mois, jamais remboursés en argent. Les demandes reçues par votre page Koji ne coûtent jamais de jeton.</small>
           </div>
         </div>
       </section>

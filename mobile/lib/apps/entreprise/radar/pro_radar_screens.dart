@@ -229,6 +229,10 @@ class ProRadarFicheView extends StatelessWidget {
     final prises = (places['prises'] as num?)?.toInt() ?? 0;
     final max = (places['max'] as num?)?.toInt() ?? 3;
     final jetons = (offre['jetons'] as num?)?.toInt() ?? 0;
+    // Catégorie du chantier (note v2) : Bronze, Argent, Or, Platine,
+    // Diamant ; au-delà de 60 000 € la tranche, le nom n'étant pas choisi.
+    final cat = offre['categorie'] is Map ? offre['categorie'] as Map : const {};
+    final categorie = _s(cat['nom']).isNotEmpty ? _s(cat['nom']) : _s(cat['tranche']);
     final solde = ((offre['solde'] as Map?)?['solde'] as num?)?.toInt() ?? 0;
     final prix = (offre['prixRecommande'] as Map?)?['ttc'] as num?;
     final pos = offre['maPosition'] is Map ? offre['maPosition'] as Map : null;
@@ -302,9 +306,9 @@ class ProRadarFicheView extends StatelessWidget {
     } else {
       bas = Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
         if (insuffisant)
-          _jetonsCarte(da, 'Il faut ${_pluriel(jetons, 'jeton', 'jetons')}, il vous en reste $solde', 'Les jetons se rechargent depuis votre compte Koji Pro sur getkoji.io.')
+          _jetonsCarte(da, '${categorie.isNotEmpty ? '$categorie · ' : ''}Il faut ${_pluriel(jetons, 'jeton', 'jetons')}, il vous en reste $solde', 'Les jetons se rechargent depuis votre compte Koji Pro sur getkoji.io.')
         else
-          _jetonsCarte(da, _pluriel(jetons, 'jeton', 'jetons'), 'débités seulement si le client confirme un rendez-vous'),
+          _jetonsCarte(da, '${categorie.isNotEmpty ? 'Chantier $categorie · ' : ''}${_pluriel(jetons, 'jeton', 'jetons')}', 'débités seulement si le client confirme un rendez-vous'),
         const SizedBox(height: 10),
         Row(children: [
           if (onPasInteresse != null)

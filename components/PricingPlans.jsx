@@ -2,6 +2,7 @@
 
 import { useState } from "react";
 import "./PricingPlans.css";
+import { CATEGORIES_CHANTIER, PACKS_JETONS, PRIX_JETON_HT } from "../lib/jetons-tarifs";
 
 // Contenu partage des offres (24 oct, maquette Amira) — toggle Mensuel/
 // Annuel + cartes Start/Pro/Business + jetons + comparatif + equipe + FAQ.
@@ -56,17 +57,21 @@ const BUSINESS_FEATURES = [
 ];
 
 const STEPS = [
-  { title: "Un particulier dépose un projet", text: "Photos, questions guidées, et Koji calcule une fourchette de budget. L'annonce arrive sur le Radar de votre zone." },
-  { title: "Vous vous positionnez, gratuitement", text: "Ça n'utilise aucun jeton, seulement une « position ouverte » de votre plan. Trois pros maximum par annonce, premier arrivé, premier servi." },
-  { title: "Le client confirme un RDV", text: "C'est à ce moment-là, et seulement là, que les jetons sont débités. Le contact se fait dans le chat Koji jusqu'au RDV." },
-  { title: "Pas de suite ? Jeton rendu", text: "RDV annulé par le client, ou client injoignable 48 h après confirmation : le jeton revient automatiquement sur votre compte." }
+  { title: "Un particulier dépose un projet", text: "Photos, questions guidées, et Koji calcule un prix recommandé. Il fixe la catégorie du chantier (Bronze à Diamant) et son nombre de jetons." },
+  { title: "Vous vous positionnez", text: "La catégorie et le coût en jetons sont affichés avant. Les jetons sont réservés, pas débités. Trois entreprises au plus par chantier." },
+  { title: "Le client accepte le RDV", text: "C'est à ce moment-là, et seulement là, que les jetons sont débités. Le contact se fait dans le chat Koji jusqu'au RDV." },
+  { title: "Pas de suite ? Jetons rendus", text: "Pas de rendez-vous sous 7 jours, demande retirée ou client absent : les jetons réservés reviennent sur votre solde." }
 ];
 
-const TIERS = [
-  { label: "Petit chantier · budget estimé < 1 500 €", jetons: 1, text: "Chauffe-eau, robinetterie, une pièce à peindre, un placard à poser. Et toutes les urgences." },
-  { label: "Chantier moyen · 1 500 à 8 000 €", jetons: 3, text: "Salle de bain, peinture d'un appartement, cuisine, tableau électrique." },
-  { label: "Gros chantier · plus de 8 000 €", jetons: 6, text: "Rénovation complète, mise aux normes, extension, tout corps d'état." }
-];
+// Catégories de chantier et nombre de jetons (note d'ABL v2 du 10 nov.,
+// lib/jetons-tarifs.js).
+const eur = (n) => `${new Intl.NumberFormat("fr-FR", { minimumFractionDigits: n % 1 ? 2 : 0, maximumFractionDigits: 2 }).format(n)} €`;
+const PACK_MAX = PACKS_JETONS[PACKS_JETONS.length - 1];
+const TIERS = CATEGORIES_CHANTIER.map((c) => ({
+  label: c.nom ? `${c.nom} · ${c.tranche}` : "Plus de 60 000 €",
+  jetons: c.jetons,
+  text: `${eur(c.jetons * PRIX_JETON_HT)} HT à l'unité · ${eur((c.jetons * PACK_MAX.prixHt) / PACK_MAX.quantite)} HT en pack ${PACK_MAX.quantite}`
+}));
 
 const COMPARISON = [
   { group: "Vendre" },
@@ -91,8 +96,8 @@ const COMPARISON = [
   { label: "KojiPage (page vitrine hébergée par Koji)", start: "lim:Essentielle", pro: "lim:Complète", biz: "lim:Complète" },
   { label: "Demandes de devis directes via la KojiPage, sans jeton", start: "no", pro: "yes", biz: "yes" },
   { label: "Carte de visite Koji", start: "no", pro: "yes", biz: "yes" },
-  { label: "Radar des chantiers : jetons inclus par mois", start: "lim:0", pro: "lim:3", biz: "lim:10" },
-  { label: "Prix du jeton supplémentaire", start: "lim:15 €", pro: "lim:10 €", biz: "lim:8 €" },
+  { label: "Radar des chantiers : prix du jeton à l'unité", start: "lim:6 €", pro: "lim:6 €", biz: "lim:6 €" },
+  { label: "Packs de 10, 30 ou 100 jetons (jusqu'à 4,50 € le jeton)", start: "no", pro: "yes", biz: "yes" },
   { label: "Positions ouvertes en même temps", start: "lim:2", pro: "lim:5", biz: "lim:15" },
   { label: "Zones d'intervention", start: "lim:1", pro: "lim:1", biz: "lim:Plusieurs" },
   { label: "Mode Urgences (dépannages)", start: "no", pro: "no", biz: "yes" },
@@ -103,12 +108,12 @@ const COMPARISON = [
 ];
 
 const FAQ = [
-  { q: "Je me positionne mais le client ne me répond jamais, je paie ?", a: "Non. Le jeton n'est débité qu'au RDV confirmé par le client. Et si le client annule ou disparaît 48 h après la confirmation, le jeton revient sur votre compte." },
-  { q: "Pourquoi le jeton est plus cher en Start ?", a: "Start est fait pour découvrir Koji. Dès que vous prenez des chantiers régulièrement, Pro revient moins cher : 3 jetons inclus chaque mois et les suivants à 10 €." },
-  { q: "Que se passe-t-il avec mes jetons non utilisés ?", a: "Les jetons inclus dans l'abonnement expirent en fin de mois. Les jetons achetés restent valables 12 mois." },
+  { q: "Je me positionne mais le client ne me répond jamais, je paie ?", a: "Non. Les jetons sont seulement réservés ; ils ne sont débités que si le client accepte le rendez-vous. Sans rendez-vous sous 7 jours, ils reviennent sur votre solde." },
+  { q: "Pourquoi passer en Pro pour les jetons ?", a: "Le jeton coûte 6 € HT à l'unité dans toutes les offres. En Pro et Business, les packs le font descendre à 5,50 €, 5 € puis 4,50 € : à partir d'environ 4 rendez-vous Or par mois, l'économie paie l'abonnement." },
+  { q: "Que se passe-t-il avec mes jetons non utilisés ?", a: "Ils restent valables 12 mois. Ils ne sont jamais remboursés en argent. Aucun jeton n'est inclus dans les abonnements." },
   { q: "Puis-je changer d'offre quand je veux ?", a: "Oui, à tout moment. Vos devis, factures, chantiers et votre KojiPage sont conservés. En repassant sur un plan inférieur, les modules en plus deviennent consultables mais non modifiables." },
   { q: "Mes ouvriers ont besoin d'un compte payant ?", a: "Non. Les comptes terrain sont gratuits et illimités sur tous les plans. Un compte supplémentaire n'est facturé que s'il peut créer des devis ou des factures." },
-  { q: "Le palier d'un chantier peut-il changer après la visite ?", a: "Non. Le nombre de jetons est fixé sur le budget estimé à l'annonce. Si le devis final est plus haut ou plus bas, rien n'est recalculé." }
+  { q: "La catégorie d'un chantier peut-elle changer après la visite ?", a: "Non. La catégorie et le nombre de jetons sont fixés sur le prix recommandé Koji à l'annonce. Si le devis final est plus haut ou plus bas, rien n'est recalculé." }
 ];
 
 function cell(value) {
@@ -178,8 +183,8 @@ export function PricingPlans({ currentPlan = "", onChoosePlan, pendingPlan = "",
               ))}
             </div>
             <div className="tarifs-radar">
-              <div><div className="tarifs-k">Jetons inclus</div><div className="tarifs-v">0</div></div>
-              <div><div className="tarifs-k">Prix du jeton</div><div className="tarifs-v">15 €</div></div>
+              <div><div className="tarifs-k">Prix du jeton</div><div className="tarifs-v">6 €</div></div>
+              <div><div className="tarifs-k">Packs</div><div className="tarifs-v">—</div></div>
               <div><div className="tarifs-k">Positions</div><div className="tarifs-v">2</div></div>
             </div>
           </article>
@@ -204,8 +209,8 @@ export function PricingPlans({ currentPlan = "", onChoosePlan, pendingPlan = "",
               ))}
             </div>
             <div className="tarifs-radar">
-              <div><div className="tarifs-k">Jetons inclus</div><div className="tarifs-v">3 / mois</div></div>
-              <div><div className="tarifs-k">Prix du jeton</div><div className="tarifs-v">10 €</div></div>
+              <div><div className="tarifs-k">Prix du jeton</div><div className="tarifs-v">6 €</div></div>
+              <div><div className="tarifs-k">En pack</div><div className="tarifs-v">dès 4,50 €</div></div>
               <div><div className="tarifs-k">Positions</div><div className="tarifs-v">5</div></div>
             </div>
           </article>
@@ -227,8 +232,8 @@ export function PricingPlans({ currentPlan = "", onChoosePlan, pendingPlan = "",
               ))}
             </div>
             <div className="tarifs-radar">
-              <div><div className="tarifs-k">Jetons inclus</div><div className="tarifs-v">10 / mois</div></div>
-              <div><div className="tarifs-k">Prix du jeton</div><div className="tarifs-v">8 €</div></div>
+              <div><div className="tarifs-k">Prix du jeton</div><div className="tarifs-v">6 €</div></div>
+              <div><div className="tarifs-k">En pack</div><div className="tarifs-v">dès 4,50 €</div></div>
               <div><div className="tarifs-k">Positions</div><div className="tarifs-v">15</div></div>
             </div>
           </article>
@@ -241,7 +246,7 @@ export function PricingPlans({ currentPlan = "", onChoosePlan, pendingPlan = "",
           <div style={{ maxWidth: 760 }}>
             <span className="tarifs-eyebrow">Le Radar des chantiers</span>
             <h2 className="tarifs-h2" style={{ marginTop: 10 }}>Comment marchent les jetons</h2>
-            <p className="tarifs-lead" style={{ fontSize: 17 }}>Une seule monnaie dans Koji. Un jeton vaut 10 € HT sur le plan Pro. Le prix d'un chantier dépend de son budget, estimé par Koji dès l'annonce : vous savez ce que ça coûte avant de vous positionner.</p>
+            <p className="tarifs-lead" style={{ fontSize: 17 }}>Un seul jeton, un seul solde : 6 € HT à l'unité dans toutes les offres. Le nombre de jetons d'un chantier dépend de sa catégorie, fixée par le prix recommandé Koji dès l'annonce : vous savez ce que ça coûte avant de vous positionner. Aucune commission sur vos travaux.</p>
           </div>
 
           <div className="tarifs-steps">
@@ -266,12 +271,12 @@ export function PricingPlans({ currentPlan = "", onChoosePlan, pendingPlan = "",
 
           <div className="tarifs-two">
             <div className="tarifs-box">
-              <h3>Jetons inclus et jetons achetés</h3>
-              <p>Les jetons inclus dans votre abonnement sont à utiliser dans le mois. Les jetons achetés sont valables 12 mois, par packs de 5, 10 ou 25 au tarif de votre plan. Le palier est figé à l'annonce : si le devis final change après visite, on ne recalcule rien.</p>
+              <h3>Acheter des jetons</h3>
+              <p>À l'unité, 6 € HT dans toutes les offres. En Pro et Business, packs de 10 (55 €), 30 (150 €) ou 100 jetons (450 €), soit 5,50 €, 5 € et 4,50 € le jeton. Aucun jeton inclus dans les abonnements ; valables 12 mois, jamais remboursés en argent.</p>
             </div>
             <div className="tarifs-box">
               <h3>Ce que ça coûte vraiment</h3>
-              <p>Un chantier moyen à 4 000 € vous revient en moyenne à 60 € de jetons en Pro, soit 1,5 %. Un gros chantier à 15 000 € : 120 € au plus, soit moins de 1 %. Et les demandes qui arrivent par votre KojiPage ne coûtent jamais de jeton.</p>
+              <p>Un chantier Argent à 4 000 € : 3 jetons, 18 € HT à l'unité, soit moins de 0,5 %. Un chantier Platine à 15 000 € : 10 jetons, 45 € HT en pack 100, soit 0,3 %. Et les demandes qui arrivent par votre KojiPage ne coûtent jamais de jeton.</p>
             </div>
           </div>
         </div>

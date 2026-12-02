@@ -6,7 +6,7 @@ import { fixText } from "../../../../lib/text";
 import { maskedCityPostal } from "../../../../lib/offer-privacy";
 import { prixRecommandesPour } from "../../../../lib/prix-recommande-server";
 import { positionApprochee, zoneDeTravail } from "../../../../lib/radar-position";
-import { contexteRadar, decorerOffre } from "../../../../lib/radar-server";
+import { contexteRadar, decorerOffre, jetonsPourPage } from "../../../../lib/radar-server";
 import { particuliersEnBlocage } from "../../../../lib/blocages";
 import { correspondZoneMetier } from "../../../../lib/radar-diffusion";
 
@@ -87,7 +87,7 @@ export async function GET(request) {
     // Pour centrer et légender la carte : la zone de travail de l'entreprise.
     zone: zoneDeTravail(business),
     metiers: professions,
-    jetons: { ...ctx.solde, prixHt: { start: 15, pro: 10, business: 8 }[ctx.palier] },
+    jetons: jetonsPourPage(ctx),
     premierUsage: !(db.chantierPositionnements || []).some((p) => p.entrepriseUserId === entreprise.userId)
   });
 }

@@ -2139,6 +2139,11 @@ body:has(.env-panel) .koji-assistant-bubble{display:none!important}
 .pro .rx-steps span{font-weight:600;font-size:14px}
 .pro .rx-steps small{font-size:12px;color:var(--grey)}
 .pro .rx-qt{display:grid;grid-template-columns:repeat(4,1fr);gap:8px}
+.pro .rd-sl:disabled{opacity:.45;cursor:not-allowed}
+.pro .rx-un{display:flex;align-items:center;gap:10px;margin-top:10px;font-size:13px;color:var(--grey)}
+.pro .rx-un input{width:84px;border:1px solid var(--line);border-radius:2px;padding:6px 8px;font:inherit;color:var(--ink);background:var(--card)}
+.pro .rd-cat{display:inline-block;font-size:11px;font-weight:700;letter-spacing:.02em;padding:1px 6px;border-radius:2px;border:1px solid currentColor;margin-right:6px;vertical-align:1px}
+.pro .rd-cat.bronze{color:#8A5A2B}.pro .rd-cat.argent{color:#6B7280}.pro .rd-cat.or{color:#A07C00}.pro .rd-cat.platine{color:#3F6B78}.pro .rd-cat.diamant{color:#2D4FA0}.pro .rd-cat.plus-60k{color:var(--ink)}
 .pro .rd-map{margin-bottom:16px}
 .pro .rd-sum{display:grid;grid-template-columns:repeat(4,1fr);border:1px solid var(--line);background:var(--card);margin-bottom:16px}
 .pro .rd-sum>div{padding:12px 16px;border-left:1px solid var(--line);display:flex;flex-direction:column;gap:2px}

@@ -1,8 +1,8 @@
 import { badRequest, ok } from "../../../../lib/http";
 import { readDb } from "../../../../lib/db";
 import { resolveEntreprise } from "../../../../lib/entreprise-auth";
-import { contexteRadar } from "../../../../lib/radar-server";
-import { creneauLong, indicateurs, PRIX_JETON_HT } from "../../../../lib/radar-jetons";
+import { contexteRadar, jetonsPourPage } from "../../../../lib/radar-server";
+import { creneauLong, indicateurs } from "../../../../lib/radar-jetons";
 import { titreCourt, villeSeule } from "../../../../lib/radar-display";
 import { maskedCityPostal } from "../../../../lib/offer-privacy";
 
@@ -33,7 +33,7 @@ export async function GET(request) {
     .sort((a, b) => a.rdvDate.localeCompare(b.rdvDate))[0] || null;
   return ok({
     positions,
-    jetons: { ...ctx.solde, prixHt: PRIX_JETON_HT[ctx.palier] },
+    jetons: jetonsPourPage(ctx),
     indicateurs: indicateurs(ctx.positions, ctx.solde),
     visiteConfirmee: prochaine ? { ...prochaine, quand: creneauLong(prochaine.rdvDate) } : null
   });

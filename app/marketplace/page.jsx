@@ -6,6 +6,7 @@ import { useEffect, useMemo, useState } from "react";
 import { Shell } from "../../components/Shell";
 import { RadarMap } from "../../components/RadarMap";
 import { RechargeJetons } from "../../components/RechargeJetons";
+import { CategorieChantier as Categorie } from "../../components/CategorieChantier";
 import { apiGet } from "../../lib/client-api";
 import { estNouveau, prixCourt, prixPartiel, publication, titreCourt, villeSeule } from "../../lib/radar-display";
 
@@ -184,7 +185,7 @@ export default function MarketplacePage() {
                     </td>
                     <td className="r"><b>{prixCourt(o.prixRecommande)}</b>{prixPartiel(o.prixRecommande) ? <div className="sm">partiel</div> : null}</td>
                     <td>{[villeSeule(o.address), km(o.distanceKm)].filter(Boolean).join(" · ") || "—"}</td>
-                    <td className="r">{o.maPosition && !o.maPosition.termine ? o.maPosition.jetons?.texte?.split(" · ")[0] : o.jetons}</td>
+                    <td className="r"><Categorie c={o.categorie} />{o.maPosition && !o.maPosition.termine ? o.maPosition.jetons?.texte?.split(" · ")[0] : o.jetons}</td>
                     <td>{o.places ? `${o.places.prises} / ${o.places.max}` : "—"}</td>
                     <td><Statut offre={o} /></td>
                     <td className="r"><Link href={`/marketplace/${o.id}`} className="btn btn-sec">Voir</Link></td>
@@ -203,7 +204,7 @@ export default function MarketplacePage() {
                   </div>
                   <Statut offre={o} />
                 </div>
-                <div className="line">{[`Votre prix ${prixCourt(o.prixRecommande)}`, pluriel(o.jetons || 0, "jeton"), o.places ? `${o.places.prises} position${o.places.prises > 1 ? "s" : ""} sur ${o.places.max}` : ""].filter(Boolean).join(" · ")}</div>
+                <div className="line"><Categorie c={o.categorie} />{[`Votre prix ${prixCourt(o.prixRecommande)}`, pluriel(o.jetons || 0, "jeton"), o.places ? `${o.places.prises} position${o.places.prises > 1 ? "s" : ""} sur ${o.places.max}` : ""].filter(Boolean).join(" · ")}</div>
                 {o.budget ? <div className="line">Budget du client : {o.budget}</div> : null}
               </Link>
             ))}
@@ -211,7 +212,7 @@ export default function MarketplacePage() {
         </>
       )}
 
-      <p className="foot-note">Jetons réservés au positionnement, débités seulement si le client confirme un rendez-vous, rendus sinon. Trois entreprises au plus par chantier. L'adresse exacte et les coordonnées du client restent masquées jusqu'au rendez-vous confirmé.</p>
+      <p className="foot-note">Le nombre de jetons dépend de la catégorie du chantier : Bronze 2, Argent 3, Or 6, Platine 10, Diamant 15, plus de 60 000 € 25 (6 € HT le jeton, moins en pack Pro). Jetons réservés au positionnement, débités seulement si le client confirme un rendez-vous, rendus sinon. Trois entreprises au plus par chantier. L'adresse exacte et les coordonnées du client restent masquées jusqu'au rendez-vous confirmé.</p>
 
       {recharge ? <RechargeJetons jetons={data?.jetons} onClose={() => setRecharge(false)} /> : null}
     </Shell>
