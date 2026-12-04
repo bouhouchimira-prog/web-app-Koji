@@ -135,7 +135,10 @@ void main() {
       "sous 30 jours ; les factures restent chez l'entreprise",
       'Compte',
       'Se déconnecter',
-      'pages légales',
+      // Trois liens comme le site (audit outils n° 54).
+      'Conditions particuliers',
+      'confidentialité',
+      'cookies',
     ]) {
       // La page dépasse l'écran : on fait défiler jusqu'à chaque ligne.
       await _voir(tester, texte);
@@ -144,6 +147,9 @@ void main() {
     // Plus de phrase disant que rien ne part sur le téléphone.
     expect(find.textContaining('ne partent pas encore'), findsNothing);
     expect(pagesLegalesUrl, 'https://getkoji.io/legal/confidentialite');
+    expect(pagesLegalesConditionsUrl,
+        'https://getkoji.io/legal/conditions-particuliers');
+    expect(pagesLegalesCookiesUrl, 'https://getkoji.io/legal/cookies');
     expect(tester.takeException(), isNull);
   });
 

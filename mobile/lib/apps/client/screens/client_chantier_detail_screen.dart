@@ -1,28 +1,20 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:go_router/go_router.dart';
 
 import 'package:koji/apps/client/client_widgets.dart';
-import 'package:koji/design/koji_icons.dart';
-import 'package:koji/design/koji_page.dart';
-import 'package:koji/design/koji_tokens.dart';
-import 'package:koji/design/koji_widgets.dart';
+import 'package:koji/design/koji_client_charte.dart';
 
-/// Détail d'un chantier (pas de maquette) — gabarit web :
-/// app/client/chantier/[id]/page.jsx, lu en entier. Volontairement plus
-/// sobre que le site sur deux points, documentés dans le rapport de la
-/// mission plutôt que devinés ici :
-///  - pas d'en-tête "montant/numéro de devis/date de signature" : sur le
-///    site cet écran EST un devis (son id est un id de devis) ; côté
-///    Flutter, `ClientChantier` vient d'une vraie table `chantiers`
-///    distincte des devis (voir UserRepository.getClientTasks) — les deux
-///    notions ne sont pas interchangeables ici sans un vrai lien à
-///    confirmer.
-///  - pas de bouton "Valider cette tâche" ni de fil de réponses/notes : sur
-///    le site, ça passe par /api/client/tasks, /api/task-replies et
-///    /api/client/task-notes, qui opèrent sur les tâches DANS un devis
-///    (quotes.items) — pas sur `chantier_tasks`, la table que lit cet
-///    écran. Écrire à l'aveugle sur l'une ou l'autre risquerait de ne rien
-///    changer là où l'entreprise/le site regardent.
+/// Chantier suivi seulement dans l'app (table `chantiers` de Koji Pro, sans
+/// devis sur le site). Audit outils n° 1 et 33 : même charte que le reste de
+/// Koji Client (ClEcran, lignes, étiquettes), plus l'écran Koji Pro.
+///
+/// Volontairement plus sobre que la page CLI-02 du site : ces tâches vivent
+/// dans `chantier_tasks`, pas dans un devis (quotes.items) ; « Valider
+/// l'ouvrage », les notes et les réponses du site opèrent sur le devis et ne
+/// s'appliquent pas ici. Un chantier qui a un devis sur le site s'ouvre sur
+/// /client/devis/:quoteId (4 onglets) et n'apparaît pas deux fois à
+/// l'accueil.
 class ClientChantierDetailScreen extends ConsumerWidget {
   const ClientChantierDetailScreen({super.key, required this.chantier});
 
@@ -30,126 +22,63 @@ class ClientChantierDetailScreen extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final p = context.koji;
     final c = chantier;
-    final (label, tone) = c.status;
+    final (etat, _) = c.status;
+    final pourcent = (c.progress * 100).round();
 
-    return KojiPage(
-      title: c.reference,
-      appBarOnPhone: true,
-      top: [
-        KojiCard(
-          child: Row(
-            children: [
-              KojiProgressRing(percent: (c.progress * 100).round(), size: 64),
-              const SizedBox(width: 16),
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Row(
-                      children: [
-                        Text(
-                          '${c.done} / ${c.total} tâches',
-                          style: TextStyle(
-                            fontSize: 14.5,
-                            fontWeight: FontWeight.w700,
-                            color: p.ink,
-                          ),
-                        ),
-                        const SizedBox(width: 10),
-                        KojiPill(label, tone: tone),
-                      ],
-                    ),
-                    const SizedBox(height: 8),
-                    KojiProgressBar(
-                      value: c.progress,
-                      track: p.isDark ? null : const Color(0xFFF1EEE8),
-                    ),
-                  ],
-                ),
-              ),
-            ],
+    void retour() {
+      if (context.canPop()) {
+        context.pop();
+      } else {
+        context.go('/client-home');
+      }
+    }
+
+    return ClEcran(
+      titre: c.reference,
+      sousTitre: etat,
+      onRetour: retour,
+      corps: ClCorps(children: [
+        Text('${c.done} / ${c.total} tâches',
+            style: ClCharte.texte(15, graisse: FontWeight.w700)),
+        Semantics(
+          label: 'Avancement $pourcent %',
+          child: ClipRRect(
+            borderRadius: BorderRadius.circular(2),
+            child: LinearProgressIndicator(
+              value: c.progress,
+              minHeight: 6,
+              color: ClCharte.marine,
+              backgroundColor: ClCharte.ligne,
+            ),
           ),
         ),
-      ],
-      main: [
-        if (c.id != null)
-          KojiButton(
-            label: 'Signaler une urgence',
-            variant: KojiButtonVariant.secondary,
-            leadingIcon: KojiIcons.alert,
-            expand: true,
-            onPressed: () => showClientUrgentAlert(context, ref, c.id!),
-          ),
-        const SizedBox(height: 12),
-        KojiCard(
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              const KojiSectionTitle('Travaux'),
-              const SizedBox(height: 10),
-              if (c.tasks.isEmpty)
-                Text(
-                  'Aucun ouvrage pour le moment.',
-                  style: TextStyle(fontSize: 13, color: p.muted),
-                )
-              else
-                for (final (i, t) in c.tasks.indexed) ...[
-                  if (i > 0) const Divider(height: 18),
-                  _TaskRow(task: t),
-                ],
-            ],
-          ),
-        ),
-      ],
+        const ClSection('Travaux'),
+        if (c.tasks.isEmpty)
+          Text('Aucun ouvrage pour le moment.',
+              style: ClCharte.texte(13, couleur: ClCharte.gris))
+        else
+          for (final t in c.tasks) _ligneTache(t),
+        if (c.id != null) ...[
+          const SizedBox(height: 6),
+          ClBouton('Signaler quelque chose',
+              secondaire: true,
+              onPressed: () => showClientUrgentAlert(context, ref, c.id!)),
+        ],
+      ]),
     );
   }
-}
 
-class _TaskRow extends StatelessWidget {
-  const _TaskRow({required this.task});
-
-  final Map<String, dynamic> task;
-
-  @override
-  Widget build(BuildContext context) {
-    final p = context.koji;
-    final done = task['is_done'] == true;
-    final label =
-        (task['label'] as String?) ?? (task['name'] as String?) ?? 'Tâche';
-    final room = task['room'] as String?;
-
-    return Row(
-      children: [
-        KojiIcon(
-          done ? KojiIcons.check : KojiIcons.clock,
-          size: 16,
-          color: done ? p.toneFg(KojiTone.green) : p.muted,
-        ),
-        const SizedBox(width: 10),
-        Expanded(
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Text(
-                label,
-                style: TextStyle(
-                  fontSize: 14,
-                  fontWeight: FontWeight.w700,
-                  color: p.ink,
-                ),
-              ),
-              if (room?.isNotEmpty == true)
-                Text(room!, style: TextStyle(fontSize: 12, color: p.muted)),
-            ],
-          ),
-        ),
-        KojiPill(
-          done ? 'Terminé' : 'À faire',
-          tone: done ? KojiTone.green : KojiTone.amber,
-        ),
-      ],
+  Widget _ligneTache(Map<String, dynamic> t) {
+    final fait = t['is_done'] == true;
+    final nom = t['label'] is String
+        ? t['label'] as String
+        : (t['name'] is String ? t['name'] as String : 'Tâche');
+    final piece = t['room'] is String ? (t['room'] as String).trim() : '';
+    return ClRangee(
+      titre: nom,
+      detail: piece,
+      fin: ClEtiquette(fait ? 'Terminé' : 'À faire', pleine: fait),
     );
   }
 }

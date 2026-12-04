@@ -40,7 +40,7 @@ import { refusDocument } from "../../../lib/droits-serveur";
 import { sendClientMessageEmail, sendQuoteToClientEmail } from "../../../lib/mailer";
 import { cgvPourEnvoi } from "../../../lib/compte-serveur";
 import { compterDevis, messageRelance } from "../../../lib/devis-liste";
-import { acompteAPartirDu, finRetractation } from "../../../lib/signature-lieu";
+import { acompteAPartirDu, consentementsSurPlace, finRetractation } from "../../../lib/signature-lieu";
 import { estTauxReduit } from "../../../lib/tva";
 import { buildQuotePdf } from "../../../lib/document-generator";
 import { nomFichierDevis as nomPdfDevis } from "../../../lib/devis-envoi";
@@ -408,7 +408,9 @@ export async function PATCH(request) {
         password: signatureAccess.password,
         includePdf: body.includePdf !== false && Boolean(pdfBuffer),
         includeSignatureLink: body.includeSignatureLink !== false,
-        includeCredentials: body.includeCredentials !== false
+        includeCredentials: body.includeCredentials !== false,
+        entreprise: fixText(quote.company?.name || ""),
+        jusquau: signatureAccess.expiresAt
       }).catch((err) => ({ ok: false, error: err.message }));
       emailSendResult = mailResult;
 
@@ -427,7 +429,12 @@ export async function PATCH(request) {
             password: signatureAccess.password,
             includePdf: body.includePdf !== false && Boolean(pdfBuffer),
             includeSignatureLink: body.includeSignatureLink !== false,
-            includeCredentials: body.includeCredentials !== false
+            includeCredentials: body.includeCredentials !== false,
+            entreprise: fixText(quote.company?.name || ""),
+            jusquau: signatureAccess.expiresAt,
+            // Copie de l'entreprise : jamais le lien direct du client, qui ne
+            // sert qu'une fois (lib/acces-signature.js).
+            lienDirect: false
           }).catch(() => {});
         }
       }
@@ -449,7 +456,6 @@ export async function PATCH(request) {
     const c = body.consentements && typeof body.consentements === "object" ? body.consentements : {};
     const reduit = !quote.autoliquidation && (estTauxReduit(quote.vatRate) || (quote.items || []).some((item) => estTauxReduit(item.tauxTva)));
     if (reduit && !c.mentionTva) return badRequest("Pour la TVA à taux réduit, le client doit certifier la mention avant de signer.");
-    const horodate = (coche, le) => (coche ? (Number.isFinite(new Date(le).getTime()) && Math.abs(Date.now() - new Date(le).getTime()) < 3 * 3600000 ? new Date(le).toISOString() : now) : "");
     const jour = new Intl.DateTimeFormat("en-CA", { timeZone: "Europe/Paris" }).format(new Date(now));
     quote.status = "Signe";
     quote.signatureStatus = "Signe";
@@ -458,11 +464,8 @@ export async function PATCH(request) {
     quote.signerName = fixText(body.signerName || quote.client || "Client");
     quote.signedAt = now;
     quote.signatureImage = image;
-    quote.consentements = {
-      demandeExpresse: horodate(c.demandeExpresse, c.demandeExpresseLe),
-      mentionTva: horodate(c.mentionTva, c.mentionTvaLe),
-      exemplaireEmail: horodate(c.exemplaireEmail, c.exemplaireEmailLe)
-    };
+    // Heure du serveur à la réception (audit n° 35), celle de l'appareil à côté.
+    quote.consentements = consentementsSurPlace(c, now);
     if (reduit) {
       quote.mentionTva = true;
       quote.mentionTvaLe = quote.consentements.mentionTva;

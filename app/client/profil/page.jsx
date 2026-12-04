@@ -12,6 +12,7 @@ import { ClientReglagesNotifications, useReglagesNotifications } from "../../../
 import { compteGarde } from "../../../lib/compte-client-navigateur";
 import "../cli03.css";
 import { LienConnexionRetour } from "../../../components/LienConnexionRetour";
+import { PrevenirSupport } from "../../../components/PrevenirSupport";
 
 // Koji Client · Profil (maquette CLI-03). Ordinateur : la liste à gauche,
 // la rubrique choisie à droite. Téléphone : la liste, puis chaque rubrique
@@ -242,7 +243,7 @@ function Profil() {
         <div className="kc-d">
           <h1 className="kc-h">Profil</h1>
           {etat === "erreur" ? (
-            <div className="kc-err"><span>Votre profil n'a pas pu être chargé.</span><button type="button" className="kc-sec" onClick={charger}>Réessayer</button></div>
+            <div className="kc-err"><span>Votre profil n'a pas pu être chargé.</span><button type="button" className="kc-sec" onClick={charger}>Réessayer</button><PrevenirSupport /></div>
           ) : etat === "chargement" ? (
             <p className="kc-vide">Chargement de votre profil…</p>
           ) : (
@@ -261,7 +262,7 @@ function Profil() {
           {etat === "erreur" ? (
             <>
               <p className="kc-s">Votre profil n'a pas pu être chargé.</p>
-              <button type="button" className="kc-sec" onClick={charger}>Réessayer</button>
+              <button type="button" className="kc-sec" onClick={charger}>Réessayer</button><PrevenirSupport />
             </>
           ) : etat === "chargement" ? (
             <p className="kc-s">Chargement de votre profil…</p>

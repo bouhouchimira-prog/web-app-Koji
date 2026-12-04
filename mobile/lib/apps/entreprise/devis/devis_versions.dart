@@ -1,4 +1,7 @@
-import 'package:koji/apps/entreprise/devis/devis_guide.dart' show montant;
+import 'package:intl/intl.dart';
+
+import 'package:koji/apps/entreprise/devis/devis_guide.dart' show euros, montant;
+import 'package:koji/apps/entreprise/devis/devis_suivi.dart' show quandParis;
 
 // Versions du devis (maquette PRO-03.6) : port de lib/devis-versions.js,
 // mêmes exemples dans test/devis_versions_test.dart.
@@ -100,4 +103,75 @@ String signe(num? n) {
   final v = _arrondi(n);
   if (v == 0) return '0,00';
   return '${v > 0 ? '+' : '−'} ${montant(v.abs())}';
+}
+
+String _court(String jour) {
+  final d = DateTime.tryParse(jour.length >= 10 ? jour.substring(0, 10) : jour);
+  return d == null ? '' : DateFormat('d MMM', 'fr_FR').format(d);
+}
+
+/// Numéro d'une version (« 002 » → 2), 1 par défaut.
+int numeroVersion(Map? v) => int.tryParse(_s(v?['number'])) ?? 1;
+
+/// Message proposé au client avec la nouvelle version.
+String messageVersion({String client = '', int numero = 2, EcartsVersions? ecarts, num totalTtc = 0}) {
+  final changes = (ecarts?.lignes ?? const <EcartLigne>[])
+      .map((l) => '« ${l.label} » ${l.kind == 'del' ? 'retiré' : l.kind == 'add' ? 'ajouté' : 'modifié'}')
+      .toList();
+  final reste = changes.length - 3;
+  final liste = changes.length > 3
+      ? '${changes.take(3).join(', ')} et $reste autre${reste > 1 ? 's' : ''} changement${reste > 1 ? 's' : ''}'
+      : changes.length > 1
+          ? '${changes.sublist(0, changes.length - 1).join(', ')} et ${changes.last}'
+          : changes.isNotEmpty
+              ? changes.first
+              : '';
+  return [
+    'Bonjour${client.isNotEmpty ? ' $client' : ''}, voici la version $numero du devis${liste.isNotEmpty ? ' : $liste' : ''}.',
+    'Le total passe à ${euros(totalTtc)} TTC.',
+    if (numero > 1) 'La version ${numero - 1} reste consultable mais ne peut plus être signée.',
+  ].join(' ');
+}
+
+/// Ce qui se met à jour seul avec la nouvelle version.
+String noteMiseAJour({int numero = 2, String numeroDevis = '', num acompteTtc = 0, String finValidite = ''}) {
+  final parts = [
+    if (acompteTtc > 0) 'acompte prévu (${euros(acompteTtc)} TTC)',
+    'liste des fournitures',
+    finValidite.isNotEmpty ? 'validité (${_court(finValidite)})' : 'validité',
+  ];
+  return 'Mis à jour avec la version $numero : ${parts.join(', ')}.${numeroDevis.isNotEmpty ? ' Numéro $numeroDevis conservé.' : ''}';
+}
+
+class EvenementDevis {
+  const EvenementDevis(this.le, this.label, this.quand);
+  final String le;
+  final String label;
+
+  /// « 26 oct., 18 h 10 » (heure de Paris).
+  final String quand;
+}
+
+/// Historique : versions envoyées, vue, relances, messages du client,
+/// signature, dans l'ordre.
+List<EvenementDevis> historiqueDevis(Map q, {List<Map> messages = const []}) {
+  final ev = <(String, String)>[];
+  final versions = ((q['versions'] as List?) ?? const []).whereType<Map>().toList();
+  for (final v in versions) {
+    ev.add((_s(v['sentAt']), 'Version ${numeroVersion(v)} envoyée'));
+  }
+  if (versions.isEmpty && _s(q['sentAt']).isNotEmpty) {
+    ev.add((_s(q['sentAt']), 'Version ${int.tryParse(_s(q['versionNumber'])) ?? 1} envoyée'));
+  }
+  if (_s(q['viewedAt']).isNotEmpty) ev.add((_s(q['viewedAt']), 'Vue par le client'));
+  for (final r in ((q['relances'] as List?) ?? const []).whereType<Map>()) {
+    ev.add((_s(r['le']), 'Relancé'));
+  }
+  for (final m in messages.where((m) => m['entreprise'] != true)) {
+    final auteur = _s(m['auteur']).isNotEmpty ? _s(m['auteur']) : _s(q['client']).isNotEmpty ? _s(q['client']) : 'la cliente';
+    ev.add((_s(m['le']), 'Message de $auteur'));
+  }
+  if (_s(q['signedAt']).isNotEmpty) ev.add((_s(q['signedAt']), 'Signé'));
+  final tries = ev.where((e) => e.$1.isNotEmpty).toList()..sort((a, b) => a.$1.compareTo(b.$1));
+  return [for (final e in tries) EvenementDevis(e.$1, e.$2, quandParis(e.$1))];
 }

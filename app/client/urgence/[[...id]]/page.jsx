@@ -265,6 +265,7 @@ function Suivi({ id }) {
             <div className="ur-dvc"><span className="lab">Devis avant travaux signé</span>{u.devis.lignes.map((l, k) => <div key={k} className="kc-cr"><span>{l.label}</span><b>{euros2(l.montant)}</b></div>)}<div className="kc-cr"><span>Total TTC</span><b>{euros2(u.devis.total)}</b></div></div>
           ) : null}
           {u.facture ? <a className="kc-sec" href={u.facture.pdf}>Facture {u.facture.numero} · {euros2(u.facture.montant)}{u.facture.payee ? " · payée" : ""}</a> : null}
+          {u.devisSepare ? <Link className="kc-ppj" href={u.devisSepare.lien}><div><b>{u.devisSepare.titre}</b><small>{u.devisSepare.texte}</small></div><span className="kc-st">Voir</span></Link> : null}
           <NoterIntervention id={id} avis={u.avis} onNote={setU} />
           <div className="kc-cr"><span>Adresse</span><b>{u.adresse}</b></div>
           <div className="kc-cr"><span>Prix annoncé</span><b>{a.prix}</b></div>

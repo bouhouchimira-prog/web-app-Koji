@@ -71,7 +71,7 @@ export async function POST(request) {
     return new Response(
       sseFrame("draft", { conversationId, draftId: draft.id }) +
       sseFrame("delta", { text: "Cette demande est déjà complète — direction le récapitulatif." }) +
-      sseFrame("done", { conversationId, draftId: draft.id, finished: true, projet: resumeProjet(draft.data) }),
+      sseFrame("done", { conversationId, draftId: draft.id, finished: true, projet: resumeProjet(draft.data, "termine") }),
       { headers: SSE_HEADERS }
     );
   }

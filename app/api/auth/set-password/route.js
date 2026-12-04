@@ -55,6 +55,17 @@ async function setSupabasePassword(accessToken, password) {
 export async function GET(request) {
   const url = new URL(request.url);
   const token = String(url.searchParams.get("token") || "").trim();
+  // Particulier (audit du 1er déc., n° 36 et 37) : même écran dans la
+  // charte Koji Client, jeton de lib/particulier-users.js.
+  if (token && url.searchParams.get("type") === "particulier") {
+    const users = await readUsers();
+    const user = users.find((candidate) => candidate.resetToken === token);
+    if (!user) return badRequest("Lien de réinitialisation invalide", 404);
+    if (user.resetExpiresAt && new Date(user.resetExpiresAt).getTime() < Date.now()) {
+      return badRequest("Lien de réinitialisation expiré", 410);
+    }
+    return ok({ email: user.email || "", expiresAt: user.resetExpiresAt || null });
+  }
   if (!token || url.searchParams.get("type") !== "entreprise") return badRequest("Lien invalide", 404);
   const admin = getSupabaseAdmin();
   const { data: row } = await admin.from("users").select("email, password_reset_expires_at").eq("password_reset_token", token).maybeSingle();

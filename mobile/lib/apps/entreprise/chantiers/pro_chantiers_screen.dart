@@ -183,7 +183,7 @@ class _ProChantiersScreenState extends ConsumerState<ProChantiersScreen> {
                 context.push('/quote/detail', extra: const QuoteDetailArgs(data: <String, dynamic>{}));
               },
               alternative: 'Voir le Radar des chantiers',
-              onAlternative: () => openEntrepriseNav(context, ref, 'accueil'),
+              onAlternative: () => openEntrepriseNav(context, ref, 'radar'),
             )
           else if (visibles.isEmpty)
             _message(

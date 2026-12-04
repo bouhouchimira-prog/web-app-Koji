@@ -5,7 +5,7 @@ import { hashPassword, verifyHashedPassword } from "../../../../lib/password-has
 import { checkRateLimit, clearRateLimit, rateLimitMessage, recordFailedAttempt } from "../../../../lib/rate-limit";
 import { DEFAULT_TTL_MS, issueSignatureToken, signatureAccessExpired } from "../../../../lib/signature-session";
 import { setSessionCookie } from "../../../../lib/session-cookies";
-import { ancienAccesAppValide, extrasApresMigrationApp, origineDeRequete } from "../../../../lib/acces-signature";
+import { MESSAGES_LIEN_DIRECT, ancienAccesAppValide, extrasApresMigrationApp, origineDeRequete, verifierLienDirect } from "../../../../lib/acces-signature";
 import { finNouvelAcces } from "../../../../lib/nouveau-lien-signature";
 
 const SCOPE = "signature-login";
@@ -34,10 +34,67 @@ async function migrerAncienAccesApp(supabase, row, password, request) {
   return { row: relu || null, migre: false };
 }
 
+// Session de signature : 2 h au plus (audit n° 63), jamais au-delà de l'accès.
+function reponseSession(quote) {
+  const expiresAt = Date.parse(quote.signatureClientAccess?.expiresAt || "");
+  const reste = Number.isFinite(expiresAt) ? expiresAt - Date.now() : DEFAULT_TTL_MS;
+  const ttlMs = reste > 0 ? Math.min(DEFAULT_TTL_MS, reste) : DEFAULT_TTL_MS;
+  const sessionToken = issueSignatureToken(quote.signatureToken, ttlMs);
+  if (!sessionToken) return badRequest("Session de signature indisponible.", 500);
+  const response = ok({ signatureToken: quote.signatureToken, quoteNumber: quote.quoteNumber });
+  setSessionCookie(response, "signature", sessionToken);
+  return response;
+}
+
+// Lien direct à usage unique de l'e-mail (audit 1, n° 11 et 40 ;
+// lib/acces-signature.js) : { signatureToken, cle } ouvre la session sans
+// identifiant ni mot de passe, une seule fois. Écriture conditionnelle : deux
+// ouvertures simultanées n'en laissent passer qu'une.
+async function connexionParLienDirect(signatureToken, cle) {
+  const limit = await checkRateLimit(SCOPE, signatureToken);
+  if (!limit.allowed) return ok({ error: rateLimitMessage(limit.retryAfterSeconds) }, 429);
+
+  const supabase = getSupabaseAdmin();
+  const { data: row, error } = await supabase
+    .from("quotes")
+    .select("*")
+    .eq("web_extras->>signatureToken", signatureToken)
+    .maybeSingle();
+  if (error) return badRequest(`Lecture impossible: ${error.message}`, 500);
+  const access = row?.web_extras?.signatureClientAccess || null;
+  const verdict = row ? verifierLienDirect(access, cle) : { ok: false, motif: "invalide" };
+  if (!verdict.ok) {
+    if (verdict.motif === "invalide") await recordFailedAttempt(SCOPE, signatureToken);
+    return ok({ error: MESSAGES_LIEN_DIRECT[verdict.motif], motif: verdict.motif }, verdict.motif === "inactif" ? 410 : 401);
+  }
+
+  const quote = mapQuote(row);
+  if (signatureAccessExpired(quote)) {
+    return badRequest("Ce lien a expiré. Demandez un nouveau lien à votre artisan.", 410);
+  }
+
+  const utiliseLe = new Date().toISOString();
+  const { data: consomme, error: ecritureErreur } = await supabase
+    .from("quotes")
+    .update({ web_extras: { ...row.web_extras, signatureClientAccess: { ...access, lienDirectUtiliseLe: utiliseLe } } })
+    .eq("id", row.id)
+    .is("web_extras->signatureClientAccess->>lienDirectUtiliseLe", null)
+    .eq("web_extras->signatureClientAccess->>lienDirectEmpreinte", access.lienDirectEmpreinte)
+    .select("id");
+  if (ecritureErreur) return badRequest(`Écriture impossible: ${ecritureErreur.message}`, 500);
+  if (!consomme?.length) return ok({ error: MESSAGES_LIEN_DIRECT.utilise, motif: "utilise" }, 401);
+  await clearRateLimit(SCOPE, signatureToken);
+  return reponseSession(quote);
+}
+
 // Same as the other public signature routes: the client isn't a Koji session,
 // so this looks the quote up across all users via the service_role key.
 export async function POST(request) {
   const body = await request.json();
+  const cle = String(body.cle || "").trim();
+  const jetonLien = String(body.signatureToken || "").trim();
+  if (cle && jetonLien) return connexionParLienDirect(jetonLien, cle);
+
   const identifier = String(body.identifier || "").trim();
   const password = String(body.password || "").trim();
 
@@ -117,14 +174,5 @@ export async function POST(request) {
     return badRequest("Ce lien a expiré. Demandez un nouveau lien à votre artisan.", 410);
   }
 
-  // Session de 2 h au plus (audit n° 63), jamais au-delà de l'accès.
-  const expiresAt = Date.parse(quote.signatureClientAccess?.expiresAt || "");
-  const reste = Number.isFinite(expiresAt) ? expiresAt - Date.now() : DEFAULT_TTL_MS;
-  const ttlMs = reste > 0 ? Math.min(DEFAULT_TTL_MS, reste) : DEFAULT_TTL_MS;
-  const sessionToken = issueSignatureToken(quote.signatureToken, ttlMs);
-  if (!sessionToken) return badRequest("Session de signature indisponible.", 500);
-
-  const response = ok({ signatureToken: quote.signatureToken, quoteNumber: quote.quoteNumber });
-  setSessionCookie(response, "signature", sessionToken);
-  return response;
+  return reponseSession(quote);
 }

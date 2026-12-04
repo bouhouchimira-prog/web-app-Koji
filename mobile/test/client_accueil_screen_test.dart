@@ -166,6 +166,26 @@ void main() {
     expect(tester.takeException(), isNull);
   });
 
+  testWidgets(
+      'tablette : « Ce qui vous attend » et largeur de lecture ; téléphone : sans',
+      (tester) async {
+    // Audit outils n° 3 et 69.
+    tester.view.physicalSize = const Size(1024, 1366);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    await tester.pumpWidget(_ecran(_donnees()));
+    await tester.pumpAndSettle();
+    expect(find.text('Ce qui vous attend'), findsOneWidget);
+    expect(find.text('Visite confirmée vendredi 9 h pour la peinture.'),
+        findsOneWidget);
+    expect(tester.getSize(find.byType(ClCorps)).width, 720);
+
+    cadreTelephone(tester);
+    await tester.pumpWidget(_ecran(_donnees()));
+    await tester.pumpAndSettle();
+    expect(find.text('Ce qui vous attend'), findsNothing);
+  });
+
   testWidgets('sans compte ni nom : « Bonjour » seul', (tester) async {
     cadreTelephone(tester);
     await tester.pumpWidget(_ecran(_donnees(connecte: false, compte: null)));

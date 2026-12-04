@@ -18,6 +18,7 @@ import { distanceKm } from "../../../../../lib/geo";
 import { prefsCompte } from "../../../../../lib/compte-serveur";
 import { paireBloquee } from "../../../../../lib/blocages";
 import { detailsAffiches } from "../../../../../lib/radar-details";
+import { alertePlaceDemandee } from "../../../../../lib/radar-suivi";
 
 // Detail cote entreprise (Koji Pro) d'une offre Radar des Chantiers.
 // Regle unique (decisions du 4 septembre) : aucune coordonnee visible
@@ -122,6 +123,8 @@ export async function GET(request, context) {
       }),
       aVerifier: listeAVerifier([offre.description, offre.details?.resume || "", ...(offre.ouvrages || []).flatMap((o) => [o.room, ...(o.postes || [])])].join(" ")).map((p) => p.libelle),
       raisonsPasInteresse: RAISONS_PAS_INTERESSE,
+      // « M'alerter si une place se libère » déjà demandé (PRO-04).
+      alertePlace: alertePlaceDemandee(db, id, userId),
       // Langue de l'artisan (PRO-15.1) : ses messages au client partent
       // traduits en français, avec l'original (« voir l'original »).
       langue: prefsCompte(db, userId).langue

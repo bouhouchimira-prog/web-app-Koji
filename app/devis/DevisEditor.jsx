@@ -2738,7 +2738,7 @@ export default function DevisEditor() {
       `Lien : ${access.loginUrl}`,
       `Identifiant provisoire : ${access.identifier}`,
       `Mot de passe provisoire : ${access.password}`,
-      "Après signature, vos accès Koji Particulier seront préparés pour suivre l'avancement du chantier."
+      "Après signature, vos accès Koji Client seront préparés pour suivre l'avancement du chantier."
     ].join("\n");
   }
 

@@ -647,11 +647,23 @@ class ClChamp extends StatelessWidget {
     this.onSubmitted,
     this.masque = false,
     this.lectureSeule = false,
+    this.autofillHints,
+    this.suffixe,
+    this.aide,
   });
 
   final String label;
   final TextEditingController controller;
   final String? hint;
+
+  /// Remplissage automatique (e-mail, mot de passe) : connexion de l'app Koji.
+  final Iterable<String>? autofillHints;
+
+  /// Bouton à droite dans le cadre (afficher le mot de passe).
+  final Widget? suffixe;
+
+  /// Phrase grise sous le champ (règles du mot de passe).
+  final String? aide;
   final int maxLines;
   final TextInputType? keyboardType;
   final TextInputAction? textInputAction;
@@ -687,6 +699,7 @@ class ClChamp extends StatelessWidget {
           textInputAction: textInputAction,
           onChanged: onChanged,
           onSubmitted: onSubmitted,
+          autofillHints: autofillHints,
           cursorColor: ClCharte.marine,
           style: ClCharte.texte(15,
               couleur: lectureSeule ? ClCharte.gris : ClCharte.marine),
@@ -696,6 +709,9 @@ class ClChamp extends StatelessWidget {
             fillColor: ClCharte.blanc,
             hintText: hint,
             hintStyle: ClCharte.texte(15, couleur: ClCharte.gris),
+            suffixIcon: suffixe,
+            // Le bouton ne grandit pas le cadre (même hauteur que les autres champs).
+            suffixIconConstraints: const BoxConstraints(minWidth: 40, minHeight: 20),
             contentPadding:
                 const EdgeInsets.symmetric(horizontal: 12, vertical: 11),
             border: cadre(1),
@@ -703,6 +719,10 @@ class ClChamp extends StatelessWidget {
             focusedBorder: cadre(lectureSeule ? 1 : 2),
           ),
         ),
+        if (aide != null && aide!.isNotEmpty) ...[
+          const SizedBox(height: 4),
+          Text(aide!, style: ClCharte.texte(12, couleur: ClCharte.gris)),
+        ],
       ],
     );
   }

@@ -5,6 +5,11 @@ import 'package:koji/apps/entreprise/devis/devis_guide.dart' show euros;
 // Envoyer le devis (maquette PRO-03.2) : port de lib/devis-envoi.js, mêmes
 // exemples dans test/devis_envoi_test.dart et tests/unit/devis-envoi.test.js.
 
+/// Aperçu du devis sans le PDF du serveur (audit signature n° 7) : l'app ne
+/// fabrique plus son propre PDF, qui différait de celui envoyé au client.
+const messageApercuIndisponible =
+    "Aperçu indisponible hors ligne : le PDF envoyé au client est fabriqué par Koji. Vérifiez la connexion et réessayez.";
+
 const validites = [15, 30, 45, 60, 90];
 const acomptes = [0, 10, 20, 30, 40, 50];
 
@@ -91,6 +96,12 @@ String erreurEnvoi({
   if (sms && telephone.replaceAll(RegExp(r'[^\d]'), '').isEmpty) return 'Ajoute le téléphone du client pour le SMS.';
   if (kojiClient && !email && !sms) return "Le lien de signature part par e-mail ou par SMS : coche l'un des deux.";
   return '';
+}
+
+/// Client sans e-mail (audit 1, n° 8) : même règle que lib/devis-envoi.js.
+String avertissementSansEmail({required bool kojiClient, String adresse = ''}) {
+  if (!kojiClient || adresse.trim().isNotEmpty) return '';
+  return "Sans e-mail, votre client ne pourra ni recevoir son exemplaire signé, ni retrouver son projet dans Koji Client avec un code. Ajoutez son e-mail si vous l'avez.";
 }
 
 String texteSms({String message = '', String lien = '', String identifiant = '', String motDePasse = '', bool kojiClient = true}) => [

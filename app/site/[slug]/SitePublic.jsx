@@ -138,12 +138,43 @@ function MessageSimple({ site, prestation, source }) {
   );
 }
 
+// « Signaler » (audit du 1er déc., ligne 44) : connecté (Koji ou Koji Pro),
+// le signalement part à la modération de Koji avec la page visée ; sans
+// session, l'e-mail de contact prend le relais.
 export function PiedDePage({ site }) {
+  const [signale, setSignale] = useState("");
+  const mailto = `mailto:contact@getkoji.io?subject=${encodeURIComponent(`Signalement de la page ${site.slug}`)}`;
+  async function signaler(event) {
+    event.preventDefault();
+    if (signale === "envoi") return;
+    setSignale("envoi");
+    try {
+      const r = await fetch("/api/support/report", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        credentials: "same-origin",
+        body: JSON.stringify({
+          message: `[Signalement contenu] Page publique ${site.slug}\nType : page_kojipage · id : ${site.slug}`,
+          page: `site/${site.slug}`,
+          nature: "contenu",
+          cible: { type: "page_kojipage", id: site.slug }
+        })
+      });
+      if (r.status === 401) { setSignale(""); window.location.href = mailto; return; }
+      setSignale(r.ok ? "fait" : "");
+      if (!r.ok) window.location.href = mailto;
+    } catch {
+      setSignale("");
+      window.location.href = mailto;
+    }
+  }
   return (
     <footer className="kps-f">
       <span>Page hébergée par Koji · {site.url.replace(/^https?:\/\//, "")}</span>
       <a href="/legal/mentions-legales">Mentions légales</a>
-      <a href={`mailto:contact@getkoji.io?subject=${encodeURIComponent(`Signalement de la page ${site.slug}`)}`}>Signaler</a>
+      {signale === "fait"
+        ? <span role="status">Merci, l'équipe Koji va regarder cette page.</span>
+        : <a href={mailto} onClick={signaler}>Signaler</a>}
     </footer>
   );
 }

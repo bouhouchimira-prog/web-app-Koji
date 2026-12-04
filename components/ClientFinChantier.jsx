@@ -23,6 +23,14 @@ function Notes({ valeur, onChange, label, grand = false }) {
   );
 }
 
+// « Vos garanties » : les trois, datées depuis la réception (audit outils
+// n° 24, comme PRO-02.4). Une réponse d'un ancien serveur n'a que la
+// première date : les autres gardent leur durée.
+function texteGaranties(fin) {
+  const jusqua = (jour, duree) => (jour ? `jusqu'au ${dateLongue(jour)}` : duree);
+  return `parfait achèvement ${jusqua(fin.parfaitJusqua, "1 an")} · bon fonctionnement ${jusqua(fin.fonctionnementJusqua, "2 ans")} · décennale ${jusqua(fin.decennaleJusqua, "10 ans")}`;
+}
+
 export function ClientFinChantier({ quote, entreprise }) {
   const fin = quote.finChantier || {};
   const [vue, setVue] = useState("");
@@ -86,7 +94,7 @@ export function ClientFinChantier({ quote, entreprise }) {
         ) : null}
         {fin.receptionLe ? (
           <div className="cfc-row">
-            <span><b>Vos garanties</b><small>parfait achèvement jusqu'au {dateLongue(fin.parfaitJusqua)} · décennale 10 ans</small></span>
+            <span><b>Vos garanties</b><small>{texteGaranties(fin)}</small></span>
           </div>
         ) : null}
         {garantieEnCours ? (

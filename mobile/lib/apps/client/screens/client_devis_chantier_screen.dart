@@ -17,6 +17,7 @@ import 'package:koji/design/koji_client_charte.dart';
 import 'package:koji/design/koji_icons.dart';
 import 'package:koji/features/marketplace/providers/marketplace_providers.dart';
 import 'package:koji/features/marketplace/repository/marketplace_repository.dart';
+import 'package:koji/apps/client/client_prevenir_support.dart';
 
 const _onglets = [
   ('devis', 'Devis'),
@@ -373,6 +374,7 @@ class _ClientDevisChantierScreenState
           secondaire: true,
           onPressed: () =>
               ref.invalidate(clientChantierSiteProvider(widget.quoteId))),
+      ClPrevenirSupport(page: 'app/client/devis/${widget.quoteId}'),
     ];
   }
 
@@ -710,6 +712,7 @@ class _ClientDevisChantierScreenState
       ClAccordRealisation(
           quoteId: widget.quoteId, entreprise: texteSite(vue['entreprise'])),
       ClSousTraitance(quoteId: widget.quoteId),
+      ClSignalements(quoteId: widget.quoteId),
       ClMessagesEntreprise(projectId: texteSite(vue['projectId'])),
     ];
     final dernier = blocs.removeLast();

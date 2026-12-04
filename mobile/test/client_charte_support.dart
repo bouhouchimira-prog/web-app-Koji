@@ -275,6 +275,14 @@ class DepotSimule extends MarketplaceRepository {
   Future<List<Map<String, dynamic>>> getSousTraitance(String quoteId) async =>
       sousTraitance;
 
+  /// Réponse de GET /api/client/reserves (« Vos signalements »).
+  List<Map<String, dynamic>> signalements = const [];
+
+  @override
+  Future<List<Map<String, dynamic>>> getSignalementsClient(
+          String quoteId) async =>
+      signalements;
+
   @override
   Future<void> repondreSousTraitance(String quoteId, String id, bool accord) =>
       _envoi('sous-traitance:$id:$accord', null);

@@ -13,6 +13,8 @@ import { MESSAGE_ADRESSE_VISITE } from "../../../../lib/adresse-demande";
 import { ecrireKojiPage, lireFil, messageDevis, messagesKojiPage, repondreVisiteKojiPage } from "../../../../lib/fils-client";
 import { entreprisesParId, filsDevisDuClient, filsKojiPageDuClient } from "../../../../lib/fils-client-serveur";
 import { notifierEntreprise, notifKojiPage, notifMessageDevis } from "../../../../lib/notifications-entreprise";
+import { piecesPubliques } from "../../../../lib/pieces-radar";
+import { liensDesPieces } from "../../../../lib/pieces-radar-serveur";
 
 // Boite de reception unifiee cote particulier (16 oct, maquette Artifact) —
 // les conversations existent deja en vrai par offre (db.chantierOffreMessages,
@@ -27,7 +29,7 @@ import { notifierEntreprise, notifKojiPage, notifMessageDevis } from "../../../.
 // ce que l'entreprise écrit depuis Messages, PRO-12) et des demandes
 // KojiPage (« kojipage:<id> ») ; on y écrit par le POST ci-dessous.
 // GET ?fil=devis:<id> renvoie aussi ce fil s'il est encore vide.
-function publicMessage(message) {
+function publicMessage(message, liens = new Map()) {
   return {
     id: message.id,
     offerId: message.offerId,
@@ -43,11 +45,13 @@ function publicMessage(message) {
     // Nom de la personne qui écrit, seulement s'il est enregistré avec le
     // message (aucun n'est inventé).
     auteur: String(message.auteur || "").trim(),
+    // Photo ou PDF joint (fils Radar), lien signé d'une heure.
+    ...(Array.isArray(message.pieces) && message.pieces.length ? { pieces: piecesPubliques(message.pieces, liens) } : {}),
     createdAt: message.createdAt
   };
 }
 
-function filsRadar(db, userId) {
+function filsRadar(db, userId, liens = new Map()) {
   const myOfferIds = new Set((db.chantierOffres || []).filter((o) => o.userId === userId).map((o) => o.id));
   const offresById = new Map((db.chantierOffres || []).map((o) => [o.id, o]));
 
@@ -74,13 +78,15 @@ function filsRadar(db, userId) {
           titre: titreOffre(offresById.get(m.offerId) || {})
         }),
         aDesPhotos: (offresById.get(m.offerId)?.photos || []).length > 0,
+        // « Vu » : l'entreprise a ouvert le fil (Messages Koji Pro) à cette date.
+        vuParEntrepriseLe: db.messagesLus?.[m.entrepriseUserId]?.[`radar:${m.offerId}`] || "",
         bloque: bloquees.has(m.entrepriseUserId),
         messages: []
       });
     }
     const conv = byKey.get(key);
     if (conv.bloque && m.senderType === "entreprise") continue;
-    conv.messages.push(publicMessage(m));
+    conv.messages.push(publicMessage(m, liens));
     if (m.entrepriseSnapshot) conv.entrepriseSnapshot = m.entrepriseSnapshot;
   }
 
@@ -109,7 +115,9 @@ export async function GET(request) {
     filsDevisDuClient(db, user, { filDemande: demande?.type === "devis" ? demande.id : "" }).catch(() => []),
     filsKojiPageDuClient(db, user).catch(() => [])
   ]);
-  const conversations = [...filsRadar(db, userId), ...devis, ...kojipage]
+  const mesOffres = new Set((db.chantierOffres || []).filter((o) => o.userId === userId).map((o) => o.id));
+  const liens = await liensDesPieces((db.chantierOffreMessages || []).filter((m) => mesOffres.has(m.offerId) && m.pieces?.length));
+  const conversations = [...filsRadar(db, userId, liens), ...devis, ...kojipage]
     .sort((a, b) => {
       const aLast = a.messages[a.messages.length - 1]?.createdAt || "";
       const bLast = b.messages[b.messages.length - 1]?.createdAt || "";
@@ -130,6 +138,19 @@ export async function POST(request) {
   const db = await readDb();
   const user = (db.users || []).find((u) => u.id === userId);
   if (!user) return badRequest("Profil client introuvable.", 404);
+
+  // { action: "lu", fil: "<demande>:<entreprise>" } : le client a ouvert le
+  // fil Radar ; l'entreprise voit « vu » sous son dernier message.
+  if (body.action === "lu") {
+    const cle = String(body.fil || "");
+    const [offerId, entrepriseUserId] = cle.split(":");
+    const offre = (db.chantierOffres || []).find((o) => o.id === offerId && o.userId === userId);
+    if (!offre || !entrepriseUserId) return badRequest("Conversation introuvable.", 404);
+    db.filsLusClient = db.filsLusClient || {};
+    db.filsLusClient[userId] = { ...(db.filsLusClient[userId] || {}), [`${offerId}:${entrepriseUserId}`]: new Date().toISOString() };
+    await writeDb(db);
+    return ok({ lu: true });
+  }
   if (compteSuspendu(user)) return badRequest(MESSAGE_SUSPENDU, 403);
 
   const fil = lireFil(body.fil);

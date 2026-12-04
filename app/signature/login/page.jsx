@@ -29,12 +29,43 @@ function SignatureLoginScreen() {
   const [nouveauLien, setNouveauLien] = useState(false);
 
   const signatureToken = params.get("signatureToken") || "";
+  // Lien direct à usage unique de l'e-mail (audit 1, n° 11 et 40) : un clic
+  // ouvre le devis. Jamais d'ouverture automatique au chargement : les
+  // antivirus de messagerie qui visitent les liens consommeraient la clé.
+  const cle = params.get("cle") || "";
+  const [lienDirect, setLienDirect] = useState(Boolean(cle && signatureToken));
 
   useEffect(() => {
     if (signatureToken && !params.get("identifier")) {
       setIdentifier("");
     }
   }, [signatureToken]);
+
+  async function ouvrirParLien() {
+    setLoading(true);
+    setError("");
+    try {
+      const response = await fetch("/api/auth/signature-login", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ signatureToken, cle })
+      });
+      const data = await response.json().catch(() => ({}));
+      if (!response.ok) {
+        // Lien déjà utilisé ou remplacé : la saisie de l'identifiant et du
+        // mot de passe prend le relais.
+        setLienDirect(false);
+        setError(data.error || L.signaturePub.errWrong);
+        if (response.status === 410) setNouveauLien(true);
+        return;
+      }
+      router.push(`/signature/${data.signatureToken}`);
+    } catch {
+      setError(L.signaturePub.errGeneric);
+    } finally {
+      setLoading(false);
+    }
+  }
 
   async function handleSubmit(event) {
     event.preventDefault();
@@ -77,6 +108,20 @@ function SignatureLoginScreen() {
         <div className="kc2-in">
           <div className="kc3-sp">
             <div className="kc3-spc">
+            {lienDirect ? (
+            <div className="kc3-spc ksg-form">
+              <div className="kc-d">
+                <span className="kc-ey">{L.signaturePub.clientSig}</span>
+                <h1 className="kc-h">Votre devis vous attend</h1>
+              </div>
+              <p className="kc-p">Ce lien ouvre le devis une fois, sans rien saisir. Ensuite, l'identifiant et le mot de passe du même e-mail restent valables.</p>
+              {error ? <p className="kc3-err" role="alert">{error}</p> : null}
+              <button type="button" className="kc-btn" disabled={loading} onClick={ouvrirParLien}>
+                {loading ? L.signaturePub.verifying : "Ouvrir le devis"}
+              </button>
+              <p className="kc-s"><button type="button" className="kc3-lien" onClick={() => setLienDirect(false)}>Saisir l'identifiant et le mot de passe</button></p>
+            </div>
+            ) : (
             <form className="kc3-spc ksg-form" onSubmit={handleSubmit}>
               <div className="kc-d">
                 <span className="kc-ey">{L.signaturePub.clientSig}</span>
@@ -124,6 +169,7 @@ function SignatureLoginScreen() {
                 <p className="kc-s"><button type="button" className="kc3-lien" onClick={() => setNouveauLien(true)}>Lien expiré ou perdu ? Recevoir un nouveau lien</button></p>
               ) : null}
             </form>
+            )}
             {nouveauLien ? <div className="ksg-form"><NouveauLienSignature /></div> : null}
             </div>
 

@@ -1,6 +1,10 @@
+import 'dart:convert';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
+import 'package:image_picker/image_picker.dart';
+import 'package:url_launcher/url_launcher.dart';
 
 import 'package:koji/app/koji_pro_api.dart';
 import 'package:koji/design/koji_icons.dart';
@@ -46,9 +50,24 @@ class MessagesRepository {
   /// confirme (jetons débités, calendrier, client prévenu), Refuser la
   /// décline.
   Future<Json> repondreVisite(String offreId, String propositionId, bool accepte) => _api.post('/api/marketplace/offres/$offreId/messages', {'kind': 'rdv_response', 'respondsToId': propositionId, 'rdvStatus': accepte ? 'accepted' : 'declined'});
+  /// « Relancer » le client depuis Mes positions (une fois, 48 h après le
+  /// dernier message, tant qu'il n'a pas répondu ; vérifié par le serveur).
+  Future<Json> relancer(String offreId, String texte) => _api.post('/api/marketplace/offres/$offreId/messages', {'message': texte, 'relance': true});
+  /// « Proposer un autre créneau » dans un fil du Radar (maquette PRO-04).
+  Future<Json> proposerCreneau(String offreId, DateTime quand) => _api.post('/api/marketplace/offres/$offreId/messages', {'kind': 'rdv_proposal', 'rdvDate': quand.toUtc().toIso8601String()});
+  /// Photo jointe dans un fil du Radar (data URL, 4 Mo au plus), lue par le
+  /// client dans Koji (audit du 1er déc., ligne 20).
+  Future<Json> joindre(String offreId, {required String nom, required String dataUrl, String texte = ''}) =>
+      _api.post('/api/marketplace/offres/$offreId/messages', {'message': texte, 'piece': {'nom': nom, 'dataUrl': dataUrl}});
   Future<Json> traduire(List<String> textes, String vers, {String depuis = ''}) => _api.post('/api/traduire', {'textes': textes, 'vers': vers, if (depuis.isNotEmpty) 'depuis': depuis, 'genre': 'message'});
   Future<Json> suggestion(String cle, String decision) => _api.patch('/api/messages', {'action': 'suggestion', 'fil': cle, 'decision': decision});
 }
+
+/// Pièces jointes d'un message du Radar : { nom, type, url }.
+List<Json> piecesDuMessage(Json m) => _liste(m['pieces']).where((p) => _s(p['nom']).isNotEmpty).toList();
+
+/// Heure du message, et « vu » sous le dernier message lu par le client.
+String heureEtVu(Json m, Json fil) => '${_s(m['heure'])}${_s(fil['vuId']).isNotEmpty && _s(m['id']) == _s(fil['vuId']) ? ' · vu' : ''}';
 
 List<Json> _liste(Object? v) => (v as List? ?? const []).whereType<Map>().map((x) => Map<String, dynamic>.from(x)).toList();
 String _s(Object? v) => v == null ? '' : '$v';
@@ -250,6 +269,39 @@ class _FilScreenState extends ConsumerState<FilScreen> {
     }
   }
 
+  /// Choisit un jour puis une heure à venir.
+  Future<DateTime?> _choisirCreneau() async {
+    final maintenant = DateTime.now();
+    final jour = await showDatePicker(context: context, firstDate: maintenant, lastDate: maintenant.add(const Duration(days: 60)), initialDate: maintenant.add(const Duration(days: 1)), helpText: 'Jour de la visite');
+    if (jour == null || !mounted) return null;
+    final heure = await showTimePicker(context: context, initialTime: const TimeOfDay(hour: 9, minute: 0), helpText: 'Heure de la visite');
+    if (heure == null) return null;
+    final quand = DateTime(jour.year, jour.month, jour.day, heure.hour, heure.minute);
+    if (!quand.isAfter(DateTime.now())) {
+      if (mounted) showFacturesMessage(context, 'Choisissez une date et une heure à venir.');
+      return null;
+    }
+    return quand;
+  }
+
+  /// Photo de la galerie, réduite avant l'envoi (limite de 4 Mo du serveur).
+  Future<void> _joindrePhoto(String offreId) async {
+    final XFile? photo;
+    try {
+      photo = await ImagePicker().pickImage(source: ImageSource.gallery, maxWidth: 2000, maxHeight: 2000, imageQuality: 80);
+    } catch (_) {
+      if (mounted) showFacturesMessage(context, "La galerie n'a pas pu s'ouvrir.");
+      return;
+    }
+    if (photo == null) return;
+    final octets = await photo.readAsBytes();
+    final nom = photo.name.isEmpty ? 'photo.jpg' : photo.name;
+    final type = nom.toLowerCase().endsWith('.png') ? 'image/png' : 'image/jpeg';
+    final texte = _texte.text.trim();
+    await _faire(() => ref.read(messagesRepositoryProvider).joindre(offreId, nom: nom, dataUrl: 'data:$type;base64,${base64Encode(octets)}', texte: texte), ok: 'Photo envoyée.');
+    if (texte.isNotEmpty) _texte.clear();
+  }
+
   Future<void> _faire(Future<Json> Function() appel, {String? ok}) async {
     setState(() => _busy = true);
     try {
@@ -330,7 +382,13 @@ class _FilScreenState extends ConsumerState<FilScreen> {
                       child: Text('${_s(m['heure'])} · traduit du français · ${_originaux.contains(_s(m['id'])) ? 'masquer' : 'voir'} l\'original', style: TextStyle(fontSize: 11, color: p.faint, decoration: TextDecoration.underline)),
                     )
                   else
-                    Text(_s(m['heure']), style: TextStyle(fontSize: 11, color: p.faint)),
+                    Text(heureEtVu(m, fil), style: TextStyle(fontSize: 11, color: p.faint)),
+                  for (final piece in piecesDuMessage(m))
+                    TextButton.icon(
+                      onPressed: _s(piece['url']).isEmpty ? null : () => launchUrl(Uri.parse(_s(piece['url'])), mode: LaunchMode.externalApplication),
+                      icon: Icon(_s(piece['type']).startsWith('image/') ? Icons.image_outlined : Icons.description_outlined, size: 16),
+                      label: Text(_s(piece['nom']), overflow: TextOverflow.ellipsis),
+                    ),
                 ]),
               ),
             ),
@@ -358,6 +416,21 @@ class _FilScreenState extends ConsumerState<FilScreen> {
             TextButton(onPressed: () => setState(() { _texte.text = _apercu!; _apercu = null; _apercuOriginal = ''; }), child: const Text('Corriger la traduction')),
           ]),
         ],
+        // Fil du Radar : autre créneau de visite et photo jointe.
+        if (!bloque && _s(fil['offreId']).isNotEmpty)
+          Wrap(spacing: 4, children: [
+            TextButton.icon(
+              onPressed: _busy
+                  ? null
+                  : () async {
+                      final quand = await _choisirCreneau();
+                      if (quand != null) await _faire(() => repo.proposerCreneau(_s(fil['offreId']), quand), ok: 'Créneau proposé au client.');
+                    },
+              icon: const Icon(Icons.event_outlined, size: 18),
+              label: const Text('Proposer un autre créneau'),
+            ),
+            TextButton.icon(onPressed: _busy ? null : () => _joindrePhoto(_s(fil['offreId'])), icon: const Icon(Icons.attach_file, size: 18), label: const Text('Joindre une photo')),
+          ]),
         if (!bloque) KojiField(label: 'Écrire à ${fil['titre']}', controller: _texte, maxLines: 3),
         if (!bloque) KojiButton(
           label: 'Envoyer',

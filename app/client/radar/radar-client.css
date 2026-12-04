@@ -147,3 +147,8 @@
 .kcr-projet h3{font-size:15px;margin:0 0 4px}
 .kcr-projet .kc-cr b{white-space:normal;text-align:right}
 .kcr-projet .kcr-vide{color:#6B6A66;font-weight:400}
+/* Lot G2 (2 déc.) : « Koji met à jour votre projet » et bouton de dictée. */
+.kcr-maj{display:inline-flex;align-items:center;gap:8px}
+.kcr-maj small{font-size:12px;color:#6B6A66}
+.kcr .kc3-in .kcr-micro{flex:none}
+.kcr .kc3-in .kcr-micro.on svg{stroke:#B3261E}

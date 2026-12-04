@@ -43,6 +43,9 @@ class _ClientSignatureLienScreenState
   final _identifiant = TextEditingController();
   final _motDePasse = TextEditingController();
   final _nom = TextEditingController();
+  // E-mail facultatif pour l'exemplaire signé (audit signature n° 48), comme
+  // la page du site : vide = l'adresse donnée à l'entreprise.
+  final _emailExemplaire = TextEditingController();
   // « Recevoir un nouveau lien » (CLI-07).
   final _emailNouveauLien = TextEditingController();
   bool _nouveauLienOuvert = false;
@@ -93,6 +96,7 @@ class _ClientSignatureLienScreenState
     _identifiant.dispose();
     _motDePasse.dispose();
     _nom.dispose();
+    _emailExemplaire.dispose();
     _emailNouveauLien.dispose();
     super.dispose();
   }
@@ -270,6 +274,7 @@ class _ClientSignatureLienScreenState
       }
       final reponse = await _api.signer(_jeton, {
         'signerName': _nom.text.trim(),
+        if (_emailExemplaire.text.trim().isNotEmpty) 'signerEmail': _emailExemplaire.text.trim(),
         'mentionTva': regles['mentionTva'] != null && _mentionTva,
         'demandeExpresse': regles['demarrage'] != null && _demarrage,
         'consent': _accord,
@@ -512,6 +517,14 @@ class _ClientSignatureLienScreenState
         label: 'Votre nom',
         controller: _nom,
         onChanged: (_) => setState(() {}),
+      ),
+      ClChamp(
+        label: 'E-mail pour recevoir votre exemplaire (facultatif)',
+        controller: _emailExemplaire,
+        hint: texteSite(_vue['emailMasque']).isNotEmpty
+            ? 'Vide : ${texteSite(_vue['emailMasque'])}'
+            : 'vous@exemple.fr',
+        keyboardType: TextInputType.emailAddress,
       ),
       if (texteSite(regles['retractation']).isNotEmpty)
         ClInfo(texteSite(regles['retractation'])),

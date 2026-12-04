@@ -4,6 +4,7 @@ import Link from "next/link";
 import { useEffect, useRef, useState } from "react";
 import { useParams, useRouter } from "next/navigation";
 import { Shell } from "../../../components/Shell";
+import { BoutonPiece, PiecesMessage } from "../../../components/PieceJointe";
 import { RechargeJetons } from "../../../components/RechargeJetons";
 import { CategorieChantier } from "../../../components/CategorieChantier";
 import { PRIX_JETON_TTC } from "../../../lib/jetons-tarifs";
@@ -78,6 +79,8 @@ export default function MarketplaceOffreDetailPage() {
   // Bloquer / Signaler ce contact (lib/blocages.js, comme l'app Koji Pro).
   const [bloque, setBloque] = useState(false);
   const [info, setInfo] = useState("");
+  // « Vu » : le client a ouvert le fil après votre dernier message.
+  const [vuId, setVuId] = useState("");
   const messagesEndRef = useRef(null);
   const ouvertureDemandee = useRef(false);
 
@@ -100,7 +103,7 @@ export default function MarketplaceOffreDetailPage() {
       .catch((err) => setError(err.message))
       .finally(() => setLoading(false));
     apiGet(`/api/marketplace/offres/${params.id}/messages`)
-      .then((data) => setMessages(data.messages || []))
+      .then((data) => { setMessages(data.messages || []); setVuId(data.vuId || ""); })
       .catch(() => {})
       .finally(() => setMessagesLoading(false));
     apiGet(`/api/marketplace/offres/${params.id}/paiement`)
@@ -191,6 +194,28 @@ export default function MarketplaceOffreDetailPage() {
     reload();
   }
 
+  // « M'alerter si une place se libère » (PRO-04, chantier complet).
+  async function alerterPlace() {
+    setEnvoi(true); setErreurPos("");
+    try {
+      await apiSend(`/api/marketplace/offres/${params.id}/positionner`, { alerte: true });
+      setOffre((o) => (o ? { ...o, alertePlace: true } : o));
+    } catch (err) { setErreurPos(err.message); }
+    setEnvoi(false);
+  }
+
+  // « Réécrire avec Koji » : le message reformulé, que l'artisan relit.
+  const [reecriture, setReecriture] = useState(false);
+  async function reecrire() {
+    if (!message.trim()) return;
+    setReecriture(true); setErreurPos("");
+    try {
+      const r = await apiSend("/api/marketplace/reecrire", { texte: message, metier: offre?.metier || "", ville });
+      if (r.texte) setMessage(r.texte);
+    } catch (err) { setErreurPos(err.message); }
+    setReecriture(false);
+  }
+
   async function masquer() {
     await apiSend(`/api/marketplace/offres/${params.id}/masquer`, { raison }).catch(() => {});
     router.push("/marketplace");
@@ -242,6 +267,13 @@ export default function MarketplaceOffreDetailPage() {
     } finally {
       setSending(false);
     }
+  }
+
+  // Photo ou PDF joint au fil (ligne 20).
+  async function joindre(piece) {
+    const data = await apiSend(`/api/marketplace/offres/${params.id}/messages`, { message: draft.trim(), piece });
+    setMessages((prev) => [...prev, data.message]);
+    setDraft("");
   }
 
   async function requestPhotos() {
@@ -353,6 +385,10 @@ export default function MarketplaceOffreDetailPage() {
           <div className="rx-fh"><div><span className="eyebrow">{eyebrow}</span><h2>{title}</h2></div></div>
           <Places places={offre.places} />
           <p className="rx-p">Trois entreprises sont positionnées. Si l'une se retire, la place se rouvre.</p>
+          {offre.alertePlace
+            ? <p className="rx-p" role="status">Alerte enregistrée : Koji vous prévient si une place se libère.</p>
+            : <button type="button" className="btn btn-sec rd-go" onClick={alerterPlace} disabled={envoi}>M'alerter si une place se libère</button>}
+          {erreurPos ? <p className="err" role="alert">{erreurPos}</p> : null}
           <div className="rx-mf"><button type="button" className="link" onClick={() => setPasInteresse(true)}>Masquer</button><Link className="btn btn-sec" href="/marketplace">Retour au Radar</Link></div>
         </section>
       );
@@ -497,6 +533,7 @@ export default function MarketplaceOffreDetailPage() {
                   {messages.map((m) => (
                     <div key={m.id} className={`msg ${m.senderType === "particulier" ? "k" : "u"}`}>
                       {m.message}
+                      <PiecesMessage pieces={m.pieces} />
                       {/* Visite proposée par le client : l'entreprise l'accepte
                           (mêmes effets qu'une visite acceptée par le client) ou
                           la refuse ; sa propre proposition attend le client. */}
@@ -509,7 +546,7 @@ export default function MarketplaceOffreDetailPage() {
                       {m.kind === "rdv_proposal" && m.senderType === "entreprise" && !hasResponse(m.id) ? <small>En attente de la réponse du client</small> : null}
                       {m.kind === "rdv_proposal" && hasResponse(m.id) ? <small>{messages.find((r) => r.respondsToId === m.id)?.rdvStatus === "accepted" ? "Visite confirmée" : "Créneau refusé"}</small> : null}
                       {m.traduction ? <small>traduit du {m.traduction.langue} · votre original : {m.traduction.original}</small> : null}
-                      <small>{shortDate(m.createdAt)}</small>
+                      <small>{shortDate(m.createdAt)}{m.id === vuId ? " · vu" : ""}</small>
                     </div>
                   ))}
                   <div ref={messagesEndRef} />
@@ -531,6 +568,7 @@ export default function MarketplaceOffreDetailPage() {
                   </form>
                 ) : null}
                 <div className="rx-mf">
+                  {pos && !bloque && !["retire", "retiree", "non-retenu"].includes(pos.etat) ? <BoutonPiece onPiece={joindre} disabled={sending} /> : null}
                   <button type="button" className="link" onClick={() => signalerContact().catch((e) => setError(e.message))} disabled={sending}>Signaler</button>
                   {bloque ? null : <button type="button" className="link" onClick={bloquerContact} disabled={sending}>Bloquer ce contact</button>}
                 </div>
@@ -569,7 +607,8 @@ export default function MarketplaceOffreDetailPage() {
             <div className="env-h"><h2>Me positionner</h2><button type="button" className="link" onClick={() => setPanneau(false)}>Fermer</button></div>
             <div className="env-ch">
               <span className="lab">Votre message au client</span>
-              <textarea className="rd-ta" value={message} onChange={(e) => setMessage(e.target.value)} maxLength={2000} />
+              <textarea className="rd-ta" value={message} onChange={(e) => setMessage(e.target.value)} maxLength={2000} aria-label="Votre message au client" />
+              <button type="button" className="link" onClick={reecrire} disabled={reecriture || envoi || !message.trim()}>{reecriture ? "Koji réécrit…" : "Réécrire avec Koji"}</button>
             </div>
             <div className="env-ch">
               <span className="lab">Créneaux de visite proposés · tirés de votre calendrier</span>

@@ -237,6 +237,18 @@ class MarketplaceRepository {
         .toList();
   }
 
+  /// « Vos signalements » d'un chantier (audit outils n° 25) : numéro,
+  /// titre, détail, état (proposee, a_faire, faite, levee) et libellé.
+  Future<List<Map<String, dynamic>>> getSignalementsClient(
+      String quoteId) async {
+    final data = await _api.get(
+            '/api/client/reserves?quoteId=${Uri.encodeQueryComponent(quoteId)}')
+        as Map<String, dynamic>;
+    return ((data['signalements'] as List?) ?? const [])
+        .whereType<Map<String, dynamic>>()
+        .toList();
+  }
+
   Future<void> repondreSousTraitance(String quoteId, String id, bool accord) =>
       _api.postJson('/api/client/sous-traitance',
           {'quoteId': quoteId, 'id': id, 'accord': accord});
@@ -327,13 +339,17 @@ class MarketplaceRepository {
   /// ouvrages (never shown to the particulier) + conseils + an estimated
   /// delay. Returns the full body: expertiseId, metier, description,
   /// breakdown, delaiEstimeJours, conseils, missingPriceItems.
+  /// [remplace] : l'analyse précédente, que le serveur supprime si elle
+  /// n'a jamais été publiée (relance, audit D5).
   Future<Map<String, dynamic>> launchExpertise({
     required Map<String, dynamic> answers,
     List<String> photos = const [],
+    String? remplace,
   }) async {
     final data = await _api.postJson('/api/expertise-koji', {
       'answers': answers,
       'photos': photos,
+      if (remplace != null && remplace.isNotEmpty) 'remplaceExpertiseId': remplace,
     }) as Map<String, dynamic>;
     return data;
   }

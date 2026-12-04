@@ -9,6 +9,8 @@ import { actionsNotification, cleFil, detailNotification, estPourClient, quandDe
 import "../../cli03.css";
 import { LienConnexionRetour } from "../../../../components/LienConnexionRetour";
 import { compteClient } from "../../../../lib/compte-client-navigateur";
+import { nomFichierIcs, telechargerIcs, visiteIcs } from "../../../../lib/agenda-ics";
+import { PrevenirSupport } from "../../../../components/PrevenirSupport";
 
 // Koji Client · détail d'une notification (maquette CLI-04) : le fait en
 // Shippori Mincho, l'objet, UN bouton marine vers l'action réelle et, si un
@@ -104,6 +106,10 @@ export default function NotificationDetail() {
       ) : null}
       <Link className="kc-btn" href={actions.principale.lien}>{actions.principale.libelle}</Link>
       {actions.question ? <Link className="kc-sec" href={actions.question.lien}>{actions.question.libelle}</Link> : null}
+      {/* Visite confirmée : « Ajouter à mon agenda » (fichier .ics). */}
+      {notif.type === "visite.confirmee" && notif.rdvDate && new Date(notif.rdvDate).getTime() > Date.now() ? (
+        <button type="button" className="kc-sec" onClick={() => telechargerIcs(visiteIcs({ uid: `${notif.offerId}-${notif.entrepriseUserId}-${notif.rdvDate}`, debut: notif.rdvDate, titre: `Visite · ${notif.entrepriseName || "entreprise"}`, lieu: notif.lieu || "", description: projet || "" }), nomFichierIcs(notif.rdvDate))}>Ajouter à mon agenda</button>
+      ) : null}
       {plus.rappel ? <p className="kc-n">{plus.rappel}</p> : null}
     </div>
   ) : etat === "introuvable" ? (
@@ -114,7 +120,7 @@ export default function NotificationDetail() {
   ) : etat === "erreur" ? (
     <>
       <p className="kc-p">La notification n'a pas pu être chargée.</p>
-      <button type="button" className="kc-sec" onClick={() => { setEtat("chargement"); setEssai((n) => n + 1); }}>Réessayer</button>
+      <button type="button" className="kc-sec" onClick={() => { setEtat("chargement"); setEssai((n) => n + 1); }}>Réessayer</button><PrevenirSupport />
     </>
   ) : (
     <p className="kc-s">Chargement…</p>

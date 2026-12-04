@@ -5,11 +5,15 @@ import { Suspense, useCallback, useEffect, useMemo, useRef, useState } from "rea
 import { useSearchParams } from "next/navigation";
 import { ClientTopbar, CHARTE_CLIENT } from "../../../components/ClientTopbar";
 import { cleFil, heureBulle, heureFil } from "../../../lib/notifications-client";
+import { dernierVu } from "../../../lib/messages-pro";
+import { BoutonPiece } from "../../../components/PieceJointe";
 import { MESSAGE_ADRESSE_VISITE } from "../../../lib/adresse-demande";
 import { AdresseVisiteChamp } from "../../../components/AdresseVisiteChamp";
 import "../cli03.css";
 import "../cli-complements.css";
 import { LienConnexionRetour } from "../../../components/LienConnexionRetour";
+import { nomFichierIcs, telechargerIcs, visiteIcs, visitesConfirmees } from "../../../lib/agenda-ics";
+import { PrevenirSupport } from "../../../components/PrevenirSupport";
 
 // Koji Client · Messages (maquette CLI-03). Un fil par entreprise et par
 // demande : liste à gauche et fil à droite sur ordinateur, fil plein écran
@@ -52,7 +56,7 @@ function useOrdinateur() {
   return ordinateur;
 }
 
-function Bulle({ m, reponduA, onRdv, envoi, adresse }) {
+function Bulle({ m, reponduA, onRdv, envoi, adresse, vu }) {
   const sortant = m.senderType === "particulier";
   const proposition = m.kind === "rdv_proposal" && !sortant;
   const [original, setOriginal] = useState(false);
@@ -83,6 +87,7 @@ function Bulle({ m, reponduA, onRdv, envoi, adresse }) {
       ) : null}
       <small>
         {heureBulle(m.createdAt)}
+        {vu ? " · vu" : ""}
         {tr ? <> · traduit du {tr.langue} · <button type="button" className="kc3-lien" onClick={() => setOriginal((v) => !v)} aria-expanded={original}>{original ? "masquer l'original" : "voir l'original"}</button></> : null}
       </small>
     </div>
@@ -139,6 +144,12 @@ function Messages() {
   }, [cleActive]);
   // Demande publiée avec la ville seule : pas encore d'adresse exacte.
   const demanderAdresse = Boolean(active) && (adresseForcee || (active.type === "devis" ? false : active.type === "kojipage" ? Boolean(active.demanderAdresse) : !String(active.offre?.address || "").trim()));
+
+  // Fil Radar ouvert : l'entreprise verra « vu » sous son dernier message.
+  useEffect(() => {
+    if (!active || !radar(active) || active.bloque) return;
+    fetch("/api/client/messages", { method: "POST", headers: { "Content-Type": "application/json" }, credentials: "same-origin", body: JSON.stringify({ action: "lu", fil: cleFil(active.offerId, active.entrepriseUserId) }) }).catch(() => {});
+  }, [cleActive]); // eslint-disable-line react-hooks/exhaustive-deps
 
   // Fil ouvert : ses notifications « message » passent en lues.
   useEffect(() => {
@@ -366,6 +377,14 @@ function Messages() {
     )
   ) : null;
 
+  // Visite confirmée à venir : « Ajouter à mon agenda » (.ics, ligne 28).
+  const agenda = active && radar(active) && !bloque ? visitesConfirmees(active.messages || []).map((v) => (
+    <p className="kc3-n" key={`ics-${v.id}`}>
+      Visite confirmée · {new Intl.DateTimeFormat("fr-FR", { timeZone: "Europe/Paris", weekday: "long", day: "numeric", month: "long", hour: "2-digit", minute: "2-digit" }).format(new Date(v.rdvDate))}{" · "}
+      <button type="button" className="kc3-lien" onClick={() => telechargerIcs(visiteIcs({ uid: `${active.offerId}-${active.entrepriseUserId}-${v.id}`, debut: v.rdvDate, titre: `Visite · ${nomDe(active)}`, lieu: active.offre?.address || "", description: active.offre?.titre || "" }), nomFichierIcs(v.rdvDate))}>Ajouter à mon agenda</button>
+    </p>
+  )) : null;
+
   const outils = active && (bloque || !radar(active)) ? (
     erreur ? <p className="kc3-err" role="alert">{erreur}</p> : null
   ) : active ? (
@@ -382,6 +401,7 @@ function Messages() {
       ) : (
         <div className="kc3-outils">
           <button type="button" className="kc3-lien" onClick={() => setRdvOuvert(true)}>Proposer un rendez-vous</button>
+          <BoutonPiece className="kc3-lien" onPiece={async (piece) => { if (await poster({ message: texte.trim(), piece })) setTexte(""); }} disabled={envoi} />
           {photosDemandees ? <button type="button" className="kc3-lien" onClick={() => poster({ kind: "photo_grant" })} disabled={envoi}>Débloquer mes photos pour {nomDe(active)}</button> : null}
         </div>
       )}
@@ -402,7 +422,9 @@ function Messages() {
     onChange: (v) => { setAdresseExacte(v); setAdresseErreur(""); },
     erreur: adresseErreur
   };
-  const fils = (active?.messages || []).map((m) => <Bulle key={m.id} m={m} reponduA={reponduA} onRdv={repondreRdv} envoi={envoi} adresse={adresse} />);
+  // « Vu » : l'entreprise a ouvert le fil après votre dernier message.
+  const vuId = active && radar(active) ? dernierVu(active.messages || [], active.vuParEntrepriseLe || "", (m) => m.senderType === "particulier") : "";
+  const fils = (active?.messages || []).map((m) => <Bulle key={m.id} m={m} reponduA={reponduA} onRdv={repondreRdv} envoi={envoi} adresse={adresse} vu={m.id === vuId} />);
   const vide = "Aucun message pour l'instant. Les entreprises qui répondent à vos demandes vous écrivent ici.";
 
   return (
@@ -417,7 +439,7 @@ function Messages() {
         <div className="kc-d">
           <h1 className="kc-h">Messages</h1>
           {etat === "erreur" ? (
-            <div className="kc-err"><span>Vos messages n'ont pas pu être chargés.</span><button type="button" className="kc-sec" onClick={charger}>Réessayer</button></div>
+            <div className="kc-err"><span>Vos messages n'ont pas pu être chargés.</span><button type="button" className="kc-sec" onClick={charger}>Réessayer</button><PrevenirSupport /></div>
           ) : etat === "chargement" ? (
             <p className="kc-vide">Chargement de vos messages…</p>
           ) : conversations.length === 0 ? (
@@ -430,6 +452,7 @@ function Messages() {
                   <div className="kc3-mh"><b>{nomDe(active)}</b><small>{active.offre?.titre || ""}</small></div>
                   <div className="kc3-chat" ref={chatOrdi}>{fils}</div>
                   {bloque ? null : saisie(false)}
+                  {agenda}
                   {outils}
                   {blocage}
                   <p className="kc3-n">Vos messages sont traduits pour les compagnons qui le souhaitent ; en cas de doute, le texte original fait foi.</p>
@@ -443,6 +466,7 @@ function Messages() {
         {choisie ? (
           <div className="kc-t kc-body">
             <div className="kc3-chat tel">{fils}</div>
+            {agenda}
             {outils}
             {blocage}
             {bloque ? null : saisie(true)}
@@ -453,7 +477,7 @@ function Messages() {
             {etat === "erreur" ? (
               <>
                 <p className="kc-s">Vos messages n'ont pas pu être chargés.</p>
-                <button type="button" className="kc-sec" onClick={charger}>Réessayer</button>
+                <button type="button" className="kc-sec" onClick={charger}>Réessayer</button><PrevenirSupport />
               </>
             ) : etat === "chargement" ? (
               <p className="kc-s">Chargement de vos messages…</p>

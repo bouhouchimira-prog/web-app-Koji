@@ -5,6 +5,7 @@ import Link from "next/link";
 import { Shell } from "../../components/Shell";
 import { apiGet, apiSend } from "../../lib/client-api";
 import { filtrerFils } from "../../lib/messages-pro";
+import { BoutonPiece, PiecesMessage } from "../../components/PieceJointe";
 import "./messages.css";
 
 // Messages (maquette PRO-12) : une seule messagerie. Liste avec filtres
@@ -66,6 +67,13 @@ function Fil({ cle, onLu, onRetour }) {
     } catch (e) { setErreur(e.message); }
     setBusy(false);
   }
+  // Photo ou PDF joint dans un fil Radar (ligne 20).
+  async function joindre(piece) {
+    setErreur("");
+    await apiSend(`/api/marketplace/offres/${d.fil.offreId}/messages`, { message: texte.trim(), piece });
+    setTexte("");
+    await charger();
+  }
   async function repondreVisite(respondsToId, rdvStatus) {
     setBusy(true); setErreur("");
     try { await apiSend(`/api/marketplace/offres/${d.fil.offreId}/messages`, { kind: "rdv_response", respondsToId, rdvStatus }); await charger(); } catch (e) { setErreur(e.message); }
@@ -123,7 +131,7 @@ function Fil({ cle, onLu, onRetour }) {
                   return (
                     <div key={m.id} className="m2-m me">
                       <div className="m2-b" dir="auto">{m.texte}{originaux[m.id] ? <span className="m2-orig" dir={m.traduction.sens === "rtl" ? "rtl" : "auto"}>Votre original : {m.traduction.original}</span> : null}</div>
-                      <small>{m.heure} · traduit du {m.traduction.langue} · <button type="button" className="m2-lien" onClick={() => setOriginaux((o) => ({ ...o, [m.id]: !o[m.id] }))}>{originaux[m.id] ? "masquer l'original" : "voir l'original"}</button></small>
+                      <small>{m.heure}{m.id === d.fil.vuId ? " · vu" : ""} · traduit du {m.traduction.langue} · <button type="button" className="m2-lien" onClick={() => setOriginaux((o) => ({ ...o, [m.id]: !o[m.id] }))}>{originaux[m.id] ? "masquer l'original" : "voir l'original"}</button></small>
                     </div>
                   );
                 }
@@ -132,7 +140,7 @@ function Fil({ cle, onLu, onRetour }) {
                 const visiteClient = d.fil.offreId && m.kind === "rdv_proposal" && !m.entreprise && !m.repondu && !d.fil.bloque;
                 return (
                   <div key={m.id} className={`m2-m ${m.entreprise ? "me" : "th"}`}>
-                    <div className="m2-b" dir="auto">{traduit && traduit !== m.texte ? traduit : m.texte}{traduit && traduit !== m.texte && voir ? <span className="m2-orig">Original en français : {m.texte}</span> : null}</div>
+                    <div className="m2-b" dir="auto">{traduit && traduit !== m.texte ? traduit : m.texte}{traduit && traduit !== m.texte && voir ? <span className="m2-orig">Original en français : {m.texte}</span> : null}<PiecesMessage pieces={m.pieces} /></div>
                     {visiteClient ? (
                       <div className="m2-koji">
                         <button type="button" className="link" disabled={busy} onClick={() => repondreVisite(m.id, "accepted")}>Accepter la visite</button>
@@ -141,7 +149,7 @@ function Fil({ cle, onLu, onRetour }) {
                     ) : null}
                     {m.kind === "rdv_proposal" && m.repondu ? <small>{m.reponse === "accepted" ? "Visite confirmée" : "Créneau refusé"}</small> : null}
                     {m.kind === "rdv_proposal" && m.entreprise && !m.repondu ? <small>En attente de la réponse du client</small> : null}
-                    <small>{m.heure}{traduit && traduit !== m.texte ? <> · traduit du français · <button type="button" className="m2-lien" onClick={() => setOriginaux((o) => ({ ...o, [m.id]: !o[m.id] }))}>{voir ? "masquer l'original" : "voir l'original"}</button></> : null}</small>
+                    <small>{m.heure}{m.id === d.fil.vuId ? " · vu" : ""}{traduit && traduit !== m.texte ? <> · traduit du français · <button type="button" className="m2-lien" onClick={() => setOriginaux((o) => ({ ...o, [m.id]: !o[m.id] }))}>{voir ? "masquer l'original" : "voir l'original"}</button></> : null}</small>
                   </div>
                 );
               })}
@@ -174,6 +182,7 @@ function Fil({ cle, onLu, onRetour }) {
           <div className="m2-cmp">
             <textarea value={texte} onChange={(e) => setTexte(e.target.value)} placeholder={`Écrire à ${d.fil.titre}`} aria-label={`Écrire à ${d.fil.titre}`} onKeyDown={(e) => { if (e.key === "Enter" && (e.ctrlKey || e.metaKey)) envoyer(); }} dir="auto" />
             {texte.trim() ? <button type="button" className="m2-dis" title="Garder comme réponse enregistrée" onClick={enregistrerReponse}>Garder</button> : null}
+            {d.fil.offreId && !d.fil.bloque ? <BoutonPiece className="m2-dis" libelle="Joindre" onPiece={joindre} disabled={busy} /> : null}
             <button type="button" className="m2-ib send" title="Envoyer" disabled={busy || !texte.trim()} onClick={() => envoyer()}><Envoyer /></button>
           </div>
         </div>

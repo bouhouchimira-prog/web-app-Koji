@@ -13,14 +13,13 @@ import 'package:koji/apps/client/client_chantier_widgets.dart' show ClNote;
 import 'package:koji/design/koji_client_charte.dart';
 import 'package:koji/design/koji_icons.dart';
 import 'package:koji/design/koji_tokens.dart';
-import 'package:koji/design/koji_widgets.dart';
 import 'package:koji/features/marketplace/marketplace_address.dart';
 import 'package:koji/features/marketplace/marketplace_choice_list.dart';
 import 'package:koji/features/marketplace/marketplace_recap.dart';
 import 'package:koji/features/marketplace/providers/marketplace_providers.dart';
 import 'package:koji/features/marketplace/repository/marketplace_repository.dart';
 
-enum _Phase { hero, chat, recap, result }
+enum _Phase { hero, chat, recap, result, publie }
 
 enum _Mode { ia, manuel }
 
@@ -97,6 +96,8 @@ class _MarketplaceNewScreenState extends ConsumerState<MarketplaceNewScreen> {
   final List<(TextEditingController, TextEditingController)> _pieces = [];
   // Photos du brouillon (reprise comprise, audit A7).
   List<String> _draftPhotos = [];
+  // Photos retirées au récapitulatif (audit C6) : ni analysées ni publiées.
+  final Set<String> _photosRetirees = {};
   String _metier = '';
   // « Ville du chantier » (maquette PRO-13.5) : ville et code postal
   // seulement, l'adresse exacte vient à la confirmation d'une visite.
@@ -126,18 +127,32 @@ class _MarketplaceNewScreenState extends ConsumerState<MarketplaceNewScreen> {
       // Reprise d'un brouillon : pas d'écran d'accueil, le chat directement.
       _phase = _Phase.chat;
       _draftId = brouillon;
-      WidgetsBinding.instance.addPostFrameCallback((_) {
-        // Même message que le site : l'assistant reprend le brouillon.
-        if (mounted) {
-          _sendToEngine([
-            _Turn(
-                role: 'user',
-                text: "Bonjour, je reprends ma demande là où je l'avais "
-                    'laissée.'),
-          ], const []);
-        }
-      });
+      WidgetsBinding.instance.addPostFrameCallback((_) => _reprendre(brouillon));
     }
+  }
+
+  /// Reprise d'un brouillon (audit E2) : la conversation déjà tenue est
+  /// réaffichée et renvoyée à l'assistant, puis le même message que le site.
+  Future<void> _reprendre(String brouillon) async {
+    var historique = <_Turn>[];
+    try {
+      final draft = await ref
+          .read(marketplaceRepositoryProvider)
+          .getChatDraft(brouillon);
+      historique = toursHistorique(draft['historique'])
+          .map((t) => _Turn(role: t.$1, text: t.$2))
+          .toList();
+    } catch (_) {/* reprise sans l'historique */}
+    if (!mounted) return;
+    setState(() => _turns
+      ..clear()
+      ..addAll(historique));
+    _sendToEngine([
+      ...historique,
+      _Turn(
+          role: 'user',
+          text: "Bonjour, je reprends ma demande là où je l'avais laissée."),
+    ], const []);
   }
 
   @override
@@ -207,8 +222,11 @@ class _MarketplaceNewScreenState extends ConsumerState<MarketplaceNewScreen> {
   }
 
   /// Toutes les photos du projet : celles du brouillon et celles du chat.
-  List<String> get _photosProjet =>
-      photosFusionnees(_draftPhotos, _turns.expand((t) => t.photos).toList());
+  List<String> get _photosProjet => [
+        for (final p in photosFusionnees(
+            _draftPhotos, _turns.expand((t) => t.photos).toList()))
+          if (!_photosRetirees.contains(p)) p,
+      ];
 
   void _scrollToBottom() {
     WidgetsBinding.instance.addPostFrameCallback((_) {
@@ -258,8 +276,10 @@ class _MarketplaceNewScreenState extends ConsumerState<MarketplaceNewScreen> {
       _metier = "Tout corps d'état";
       _addressController.text = ville;
       _budgetController.text = budgetDonne(_manualBudgetController.text);
-      _phase = _Phase.recap;
     });
+    // Comme le site (audit D8) : le formulaire part directement à l'analyse,
+    // sans repasser par un récapitulatif qui redirait la même chose.
+    _confirmRecap();
   }
 
   Future<void> _sendToEngine(
@@ -515,9 +535,11 @@ class _MarketplaceNewScreenState extends ConsumerState<MarketplaceNewScreen> {
     try {
       // Les photos partent une seule fois, à part (audit A6), y compris
       // celles d'un brouillon repris (A7).
-      final result = await ref
-          .read(marketplaceRepositoryProvider)
-          .launchExpertise(answers: _reponsesRecap(), photos: _photosProjet);
+      // Une relance remplace l'analyse précédente (audit D5).
+      final result = await ref.read(marketplaceRepositoryProvider).launchExpertise(
+          answers: _reponsesRecap(),
+          photos: _photosProjet,
+          remplace: _expertise?['expertiseId'] as String?);
       if (!mounted) return;
       setState(() {
         _expertise = result;
@@ -565,10 +587,13 @@ class _MarketplaceNewScreenState extends ConsumerState<MarketplaceNewScreen> {
             draftId: _draftId,
           );
       if (!mounted) return;
-      // Retour à « Vos projets », où la demande publiée apparaît.
+      // « Vos projets » sera relu ; d'abord la confirmation (audit D7).
       ref.invalidate(marketplaceOffersProvider);
       ref.invalidate(clientProjetsProvider);
-      context.go('/client-home');
+      setState(() {
+        _publishing = false;
+        _phase = _Phase.publie;
+      });
     } catch (err) {
       if (!mounted) return;
       setState(() {
@@ -577,9 +602,7 @@ class _MarketplaceNewScreenState extends ConsumerState<MarketplaceNewScreen> {
             : 'Erreur lors de la publication.';
         _publishing = false;
       });
-      return;
     }
-    if (mounted) setState(() => _publishing = false);
   }
 
   Future<void> _ouvrirPage(String chemin) async {
@@ -604,7 +627,29 @@ class _MarketplaceNewScreenState extends ConsumerState<MarketplaceNewScreen> {
       _Phase.chat => _buildChat(context),
       _Phase.recap => _buildRecap(context),
       _Phase.result => _buildResult(context),
+      _Phase.publie => _buildPublie(context),
     };
+  }
+
+  /// Confirmation de la publication (audit D7), puis « Vos projets ».
+  Widget _buildPublie(BuildContext context) {
+    return ClEcran(
+      titre: 'Demande publiée',
+      sousTitre: 'Publier un chantier',
+      onRetour: () => context.go('/client-home'),
+      corps: ClCorps(
+        children: [
+          const ClTitre('Votre demande est publiée'),
+          Text(
+            'Les entreprises de votre secteur la reçoivent maintenant. Vous '
+            'êtes prévenu dans Koji dès la première proposition.',
+            style: ClCharte.texte(14, hauteur: 1.45),
+          ),
+          ClBouton('Voir mes projets',
+              onPressed: () => context.go('/client-home')),
+        ],
+      ),
+    );
   }
 
   /// Accueil de « Publier un chantier », comme la page du site
@@ -728,7 +773,8 @@ class _MarketplaceNewScreenState extends ConsumerState<MarketplaceNewScreen> {
                   ..._champsLieuBudget(_manualVilleController,
                       _manualBudgetController),
                   const SizedBox(height: 14),
-                  ClBouton('Continuer', onPressed: _startManual),
+                  ClBouton('Continuer',
+                      charge: _geocoding, onPressed: _startManual),
                 ],
               ),
             ),
@@ -760,10 +806,18 @@ class _MarketplaceNewScreenState extends ConsumerState<MarketplaceNewScreen> {
                 child: Row(
                   children: [
                     Expanded(
-                      child: Text(
-                          'Votre projet se remplit au fil de vos réponses',
-                          style: ClCharte.texte(13,
-                              graisse: FontWeight.w700)),
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text('Votre projet se remplit au fil de vos réponses',
+                              style: ClCharte.texte(13,
+                                  graisse: FontWeight.w700)),
+                          // Toujours visible, panneau fermé compris (audit E1).
+                          Text('Votre projet est gardé si vous quittez.',
+                              style:
+                                  ClCharte.texte(11, couleur: ClCharte.gris)),
+                        ],
+                      ),
                     ),
                     Icon(_projetOuvert ? Icons.expand_more : Icons.expand_less,
                         color: ClCharte.marine, size: 20),
@@ -780,9 +834,6 @@ class _MarketplaceNewScreenState extends ConsumerState<MarketplaceNewScreen> {
                 children: [
                   for (final (libelle, valeur) in lignes)
                     ClLigne(libelle, valeur),
-                  const SizedBox(height: 4),
-                  Text('Votre projet est gardé si vous quittez.',
-                      style: ClCharte.texte(12, couleur: ClCharte.gris)),
                 ],
               ),
             ),
@@ -791,8 +842,32 @@ class _MarketplaceNewScreenState extends ConsumerState<MarketplaceNewScreen> {
     );
   }
 
+  /// « Étape N sur 6 » (maquette PRO-13.5, audit F3), calculée par le
+  /// serveur (`projet.etape`).
+  Widget _progression() {
+    final e = etapeProjet(_projet);
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(16, 10, 16, 0),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Text('Étape ${e.numero} sur ${e.total} · ${e.libelle}',
+              style: ClCharte.texte(12, couleur: ClCharte.gris)),
+          const SizedBox(height: 6),
+          ExcludeSemantics(
+            child: LinearProgressIndicator(
+              value: e.numero / e.total,
+              minHeight: 3,
+              backgroundColor: ClCharte.ligne,
+              color: ClCharte.marine,
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
   Widget _buildChat(BuildContext context) {
-    final p = context.koji;
     final demandePhoto = _pendingPhotoRequest != null && _pendingPhotos.isEmpty;
     return Scaffold(
       backgroundColor: ClCharte.riz,
@@ -806,6 +881,7 @@ class _MarketplaceNewScreenState extends ConsumerState<MarketplaceNewScreen> {
                 'Assistant IA · peut se tromper, vous relisez tout avant de publier',
             onRetour: _quitter,
           ),
+          _progression(),
           Expanded(
             child: ListView(
               controller: _scrollController,
@@ -816,16 +892,22 @@ class _MarketplaceNewScreenState extends ConsumerState<MarketplaceNewScreen> {
                   _ChatBubble(
                     turn: _Turn(role: 'assistant', text: _streamingText),
                   ),
+                // « Koji met à jour votre projet » (maquette PRO-13.5, F4).
                 if (_sending && _streamingText.isEmpty)
-                  const Padding(
-                    padding: EdgeInsets.symmetric(vertical: 8),
-                    child: Align(
-                      alignment: Alignment.centerLeft,
-                      child: SizedBox(
-                        width: 18,
-                        height: 18,
-                        child: CircularProgressIndicator(strokeWidth: 2),
-                      ),
+                  Padding(
+                    padding: const EdgeInsets.symmetric(vertical: 8),
+                    child: Row(
+                      children: [
+                        const SizedBox(
+                          width: 16,
+                          height: 16,
+                          child: CircularProgressIndicator(
+                              strokeWidth: 2, color: ClCharte.marine),
+                        ),
+                        const SizedBox(width: 8),
+                        Text('Koji met à jour votre projet',
+                            style: ClCharte.texte(12, couleur: ClCharte.gris)),
+                      ],
                     ),
                   ),
                 if (_pendingChoice != null)
@@ -923,24 +1005,52 @@ class _MarketplaceNewScreenState extends ConsumerState<MarketplaceNewScreen> {
                     tooltip: 'Ajouter une photo',
                     icon: const Icon(Icons.attach_file, color: ClCharte.marine),
                   ),
+                  // Champ à la charte Client (audit F5). La dictée passe par
+                  // le micro du clavier du téléphone (F7).
                   Expanded(
-                    child: KojiField(
-                      label: '',
-                      controller: _draftController,
-                      hint: _pendingChoice != null
-                          ? 'Écrivez votre réponse, ou choisissez ci-dessus'
-                          : 'Écrivez votre réponse…',
-                      textInputAction: TextInputAction.send,
-                      onSubmitted: _sending ? null : _answerText,
+                    child: Container(
+                      decoration: BoxDecoration(
+                        color: ClCharte.blanc,
+                        border: Border.all(color: ClCharte.marine),
+                      ),
+                      child: Row(
+                        children: [
+                          Expanded(
+                            child: TextField(
+                              controller: _draftController,
+                              minLines: 1,
+                              maxLines: 4,
+                              textInputAction: TextInputAction.send,
+                              onSubmitted: _sending ? null : _answerText,
+                              cursorColor: ClCharte.marine,
+                              style: ClCharte.texte(14),
+                              decoration: InputDecoration(
+                                isDense: true,
+                                filled: false,
+                                hintText: _pendingChoice != null
+                                    ? 'Écrivez votre réponse, ou choisissez ci-dessus'
+                                    : 'Écrivez ou dictez votre réponse…',
+                                hintStyle: ClCharte.texte(14,
+                                    couleur: ClCharte.gris),
+                                contentPadding:
+                                    const EdgeInsets.fromLTRB(12, 11, 4, 11),
+                                border: InputBorder.none,
+                                enabledBorder: InputBorder.none,
+                                focusedBorder: InputBorder.none,
+                              ),
+                            ),
+                          ),
+                          IconButton(
+                            onPressed: _sending
+                                ? null
+                                : () => _answerText(_draftController.text),
+                            tooltip: 'Envoyer',
+                            icon: const KojiIcon(KojiIcons.send,
+                                size: 18, color: ClCharte.marine),
+                          ),
+                        ],
+                      ),
                     ),
-                  ),
-                  const SizedBox(width: 4),
-                  IconButton(
-                    onPressed: _sending
-                        ? null
-                        : () => _answerText(_draftController.text),
-                    tooltip: 'Envoyer',
-                    icon: KojiIcon(KojiIcons.arrowRight, color: p.primary),
                   ),
                 ],
               ),
@@ -1052,6 +1162,21 @@ class _MarketplaceNewScreenState extends ConsumerState<MarketplaceNewScreen> {
                           ? 'Aucune'
                           : '${photos.length} photo${photos.length > 1 ? 's' : ''} '
                               'ajoutée${photos.length > 1 ? 's' : ''}'),
+                  // Vignettes retirables, comme le site (audit C6).
+                  if (photos.isNotEmpty)
+                    Wrap(
+                      spacing: 8,
+                      runSpacing: 8,
+                      children: [
+                        for (final (i, photo) in photos.indexed)
+                          _Vignette(
+                            photo: photo,
+                            libelle: 'Retirer la photo ${i + 1} du projet',
+                            onRetirer: () =>
+                                setState(() => _photosRetirees.add(photo)),
+                          ),
+                      ],
+                    ),
                   Column(
                     crossAxisAlignment: CrossAxisAlignment.stretch,
                     children: _champsLieuBudget(
@@ -1096,7 +1221,7 @@ class _MarketplaceNewScreenState extends ConsumerState<MarketplaceNewScreen> {
             titre: 'Votre projet est prêt',
             sousTitre: texteChamp(expertise['metier']),
             onRetour: () => setState(() {
-              _phase = _Phase.recap;
+              _phase = _mode == _Mode.manuel ? _Phase.hero : _Phase.recap;
               _error = null;
             }),
           ),
@@ -1114,6 +1239,8 @@ class _MarketplaceNewScreenState extends ConsumerState<MarketplaceNewScreen> {
                   if (lots.isNotEmpty) ClLigne('Travaux prévus', lots.join(', ')),
                   if (_address != null)
                     ClLigne('Ville du chantier', _address!.villeAffichee),
+                  if (budgetDonne(_budgetController.text).isNotEmpty)
+                    ClLigne('Budget indiqué', budgetDonne(_budgetController.text)),
                   if (conseils.isNotEmpty)
                     Container(
                       padding: const EdgeInsets.fromLTRB(12, 12, 12, 6),
@@ -1194,11 +1321,23 @@ class _MarketplaceNewScreenState extends ConsumerState<MarketplaceNewScreen> {
                   // « Modifier ma demande » : retour au récapitulatif, rien
                   // n'est effacé (audit A8).
                   Center(
-                    child: ClLien('Modifier ma demande',
-                        onTap: () => setState(() {
-                              _phase = _Phase.recap;
-                              _error = null;
-                            })),
+                    child: Wrap(
+                      spacing: 18,
+                      children: [
+                        ClLien('Modifier ma demande',
+                            onTap: () => setState(() {
+                                  // La saisie libre revient à son formulaire.
+                                  _phase = _mode == _Mode.manuel
+                                      ? _Phase.hero
+                                      : _Phase.recap;
+                                  _error = null;
+                                })),
+                        // Comme le site (audit F6) ; l'analyse précédente
+                        // est remplacée (D5).
+                        ClLien("Relancer l'analyse",
+                            onTap: _publishing ? () {} : _launchExpertise),
+                      ],
+                    ),
                   ),
                 ],
               ),
@@ -1231,6 +1370,47 @@ bool redondantAvecQuestion(String ack, String question) {
   return communs / (a.length < q.length ? a.length : q.length) >= 0.6;
 }
 
+/// Vignette retirable du récapitulatif (audit C6).
+class _Vignette extends StatelessWidget {
+  const _Vignette(
+      {required this.photo, required this.libelle, required this.onRetirer});
+  final String photo;
+  final String libelle;
+  final VoidCallback onRetirer;
+
+  @override
+  Widget build(BuildContext context) {
+    return SizedBox(
+      width: 72,
+      height: 72,
+      child: Stack(
+        fit: StackFit.expand,
+        children: [
+          _ImageDonnee(photo),
+          Positioned(
+            top: 0,
+            right: 0,
+            child: Semantics(
+              button: true,
+              label: libelle,
+              excludeSemantics: true,
+              child: GestureDetector(
+                onTap: onRetirer,
+                child: Container(
+                  color: ClCharte.blanc,
+                  padding: const EdgeInsets.all(2),
+                  child: const Icon(Icons.close,
+                      size: 16, color: ClCharte.marine),
+                ),
+              ),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
 /// Photo jointe (data URL) en vignette.
 class _ImageDonnee extends StatelessWidget {
   const _ImageDonnee(this.dataUrl);
@@ -1254,17 +1434,18 @@ class _ChatBubble extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final p = context.koji;
     final isUser = turn.role == 'user';
+    // Bulles à la charte Client (`.cl-bub`, audit F5) : marine envoyée,
+    // blanche reçue.
     final bubble = Semantics(
       label: isUser ? 'Vous' : 'Koji',
       child: Container(
         margin: const EdgeInsets.only(bottom: 10),
-        constraints: const BoxConstraints(maxWidth: 260),
-        padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
+        constraints: const BoxConstraints(maxWidth: 280),
+        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
         decoration: BoxDecoration(
-          color: isUser ? p.primary : p.surfaceMuted,
-          borderRadius: BorderRadius.circular(14),
+          color: isUser ? ClCharte.marine : ClCharte.blanc,
+          border: isUser ? null : Border.all(color: ClCharte.ligne),
         ),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
@@ -1285,10 +1466,9 @@ class _ChatBubble extends StatelessWidget {
             if (turn.text.isNotEmpty)
               Text(
                 turn.text,
-                style: TextStyle(
-                  color: isUser ? p.onPrimary : p.ink,
-                  height: 1.4,
-                ),
+                style: ClCharte.texte(14,
+                    couleur: isUser ? ClCharte.blanc : ClCharte.marine,
+                    hauteur: 1.45),
               ),
           ],
         ),
@@ -1306,7 +1486,7 @@ class _ChatBubble extends StatelessWidget {
             height: 28,
             margin: const EdgeInsets.only(top: 2),
             decoration: const BoxDecoration(
-              color: KojiColors.navy,
+              color: ClCharte.marine,
               shape: BoxShape.circle,
             ),
             alignment: Alignment.center,

@@ -8,7 +8,8 @@ import 'package:koji/apps/entreprise/devis/devis_suivi.dart' show heureDeParis;
 import 'package:koji/apps/entreprise/pro_home/pro_da.dart';
 import 'package:koji/apps/entreprise/pro_home/pro_home_data.dart' show proKojiWebProvider, proRadarProvider, ProKojiWebException;
 import 'package:koji/apps/entreprise/visite/pro_visite_screen.dart' show ouvrirVisite, visiteStoreProvider;
-import 'package:koji/features/messages_pro/messages_pro.dart' show FilScreen;
+import 'package:koji/features/factures/factures_widgets.dart' show errorText;
+import 'package:koji/features/messages_pro/messages_pro.dart' show FilScreen, messagesRepositoryProvider;
 
 // Radar côté téléphone (maquette PRO-04) : fiche du chantier, « Me
 // positionner » en plein écran, « Mes positions ». Les jetons sont réservés
@@ -584,10 +585,13 @@ class _ProMePositionnerScreenState extends State<ProMePositionnerScreen> {
 // ── Mes positions ─────────────────────────────────────────────────────────
 
 class ProMesPositionsView extends StatelessWidget {
-  const ProMesPositionsView({super.key, required this.donnees, required this.onOuvrir, required this.onPreparerVisite});
+  const ProMesPositionsView({super.key, required this.donnees, required this.onOuvrir, required this.onPreparerVisite, this.onOuvrirFil, this.onRelancer});
   final Map<String, dynamic> donnees;
   final ValueChanged<String> onOuvrir;
   final ValueChanged<Map<String, dynamic>> onPreparerVisite;
+  /// « Ouvrir le fil » (fil Radar de Messages) et « Relancer » le client.
+  final ValueChanged<Map<String, dynamic>>? onOuvrirFil;
+  final ValueChanged<Map<String, dynamic>>? onRelancer;
 
   @override
   Widget build(BuildContext context) {
@@ -630,6 +634,11 @@ class ProMesPositionsView extends StatelessWidget {
                     Text(_s(p['titre']), style: da.text(14, weight: FontWeight.w700, color: p['termine'] == true ? da.grey : da.ink)),
                     Text(_s(p['etape']), style: da.text(12.5, color: da.grey)),
                     Text(_s((p['jetons'] as Map?)?['texte']), style: da.text(12, color: da.grey)),
+                    if (p['termine'] != true && (onOuvrirFil != null || (onRelancer != null && (p['relance'] as Map?)?['possible'] == true)))
+                      Wrap(spacing: 4, children: [
+                        if (onOuvrirFil != null) TextButton(onPressed: () => onOuvrirFil!(p), child: const Text('Ouvrir le fil')),
+                        if (onRelancer != null && (p['relance'] as Map?)?['possible'] == true) TextButton(onPressed: () => onRelancer!(p), child: const Text('Relancer')),
+                      ]),
                   ]),
                 ),
                 const SizedBox(width: 8),
@@ -766,7 +775,35 @@ class _PositionsChargees extends ConsumerStatefulWidget {
 }
 
 class _PositionsChargeesState extends ConsumerState<_PositionsChargees> {
-  late final Future<Map<String, dynamic>> _donnees = ref.read(proKojiWebProvider).mesPositions();
+  late Future<Map<String, dynamic>> _donnees = ref.read(proKojiWebProvider).mesPositions();
+
+  /// « Relancer » : le message proposé par le site, relu et modifiable.
+  Future<void> _relancer(Map<String, dynamic> p, String propose) async {
+    final texte = TextEditingController(text: propose);
+    final envoyer = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: const Text('Relancer le client'),
+        content: TextField(controller: texte, maxLines: 6, maxLength: 2000, decoration: const InputDecoration(helperText: 'Une seule relance par chantier.')),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('Annuler')),
+          FilledButton(onPressed: () => Navigator.pop(ctx, true), child: const Text('Envoyer la relance')),
+        ],
+      ),
+    );
+    // Pas de dispose ici : la boîte se ferme encore en animation.
+    final t = texte.text.trim();
+    if (envoyer != true || t.isEmpty) return;
+    String message = 'Relance envoyée : le client la reçoit dans Koji.';
+    try {
+      await ref.read(messagesRepositoryProvider).relancer(_s(p['offerId']), t);
+    } catch (e) {
+      message = errorText(e);
+    }
+    if (!mounted) return;
+    ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(message)));
+    setState(() => _donnees = ref.read(proKojiWebProvider).mesPositions());
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -784,6 +821,8 @@ class _PositionsChargeesState extends ConsumerState<_PositionsChargees> {
         return ProMesPositionsView(
           donnees: s.data!,
           onOuvrir: (id) => ouvrirFicheRadar(context, id),
+          onOuvrirFil: (p) => Navigator.of(context).push(MaterialPageRoute(builder: (_) => FilScreen(cle: _s(p['fil']).isNotEmpty ? _s(p['fil']) : 'radar:${p['offerId']}'))),
+          onRelancer: (p) => _relancer(p, _s(s.data!['messageRelance'])),
           onPreparerVisite: (v) async {
             final offre = await ref.read(proKojiWebProvider).offreDetail(_s(v['offerId'])).catchError((_) => <String, dynamic>{});
             if (!context.mounted) return;

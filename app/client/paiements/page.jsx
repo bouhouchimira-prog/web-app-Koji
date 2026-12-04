@@ -6,6 +6,7 @@ import { ClientTopbar, CHARTE_CLIENT } from "../../../components/ClientTopbar";
 import { BoutonPayer, ListePaiements, RetourPaiement } from "../../../components/PaiementsClient";
 import "../cli02.css";
 import { LienConnexionRetour } from "../../../components/LienConnexionRetour";
+import { PrevenirSupport } from "../../../components/PrevenirSupport";
 
 // Koji Client · « Paiements » (maquette CLI-02) : les factures de tous les
 // chantiers du particulier, regroupées par chantier, avec le même rendu que
@@ -43,7 +44,7 @@ export default function PaiementsClient() {
     corps = (
       <div className="kc-body" style={{ maxWidth: 520 }}>
         <p className="kc-p">Les paiements n'ont pas pu être chargés.</p>
-        <button type="button" className="kc-sec" onClick={charger}>Réessayer</button>
+        <button type="button" className="kc-sec" onClick={charger}>Réessayer</button><PrevenirSupport />
       </div>
     );
   } else if (etat === "chargement") {

@@ -41,6 +41,8 @@ class ProSuiviDevisView extends StatelessWidget {
     this.factureAcompte,
     this.onFaireSigner,
     this.onAvenant,
+    this.onVersions,
+    this.onMessages,
   });
 
   final String titre;
@@ -66,6 +68,12 @@ class ProSuiviDevisView extends StatelessWidget {
 
   /// Devis signé : lecture seule, toute modification passe par un avenant (PRO-05).
   final VoidCallback? onAvenant;
+
+  /// Écran « Versions » (maquette PRO-03.6, audit signature n° 28).
+  final VoidCallback? onVersions;
+
+  /// Fil de messages du devis avec le client (audit signature n° 71).
+  final VoidCallback? onMessages;
 
   /// Facture d'acompte déjà faite sur ce devis (brouillon, émise, payée).
   final Map<String, dynamic>? factureAcompte;
@@ -159,7 +167,8 @@ class ProSuiviDevisView extends StatelessWidget {
                   ),
                   const SizedBox(width: 8),
                 ],
-                Expanded(child: _Secondaire(libelle: 'Modifier', onTap: onModifier)),
+                // « Modifier, version N » comme le site (audit signature n° 14).
+                Expanded(child: _Secondaire(libelle: 'Modifier, version ${prochaineVersion(devis)}', onTap: onModifier)),
               ],
             ),
           if (!_signe && !_retracte && statut.id != 'expire' && onFaireSigner != null) ...[
@@ -228,7 +237,19 @@ class ProSuiviDevisView extends StatelessWidget {
               _Secondaire(libelle: 'Faire un avenant', onTap: onAvenant),
             ],
           ],
+          ..._version(da),
+          if (!_signe && !_retracte) ..._conditions(da),
           ..._ceQuiChange(da),
+          if (onMessages != null) ...[
+            const SizedBox(height: 12),
+            _Carte(
+              da: da,
+              titre: 'Messages',
+              action: 'Ouvrir',
+              onAction: onMessages,
+              children: [Text('Les questions du client sur ce devis et vos réponses.', style: da.text(13, color: da.grey, height: 1.4))],
+            ),
+          ],
           const SizedBox(height: 20),
           Row(
             children: [
@@ -285,6 +306,49 @@ class ProSuiviDevisView extends StatelessWidget {
 }
 
 extension on ProSuiviDevisView {
+  // Version du devis (PRO-03.3) : numéro, date d'envoi, version remplacée,
+  // et l'accès à l'écran Versions (audit signature n° 28 et 70).
+  List<Widget> _version(ProDa da) {
+    final v = versionDevis(devis);
+    return [
+      const SizedBox(height: 16),
+      _Carte(
+        da: da,
+        titre: 'Version',
+        action: onVersions == null ? null : 'Voir les versions',
+        onAction: onVersions,
+        children: [
+          Text(v.titre, style: da.text(14, weight: FontWeight.w600)),
+          const SizedBox(height: 2),
+          Text(v.detail, style: da.text(12.5, color: da.grey)),
+        ],
+      ),
+    ];
+  }
+
+  // « Conditions envoyées » (PRO-03.3, audit signature n° 17) : validité,
+  // acompte, règlement, TVA, canaux, comme le site.
+  List<Widget> _conditions(ProDa da) => [
+        const SizedBox(height: 12),
+        _Carte(
+          da: da,
+          titre: 'Conditions envoyées',
+          children: [
+            for (final (k, v) in conditionsEnvoyees(devis))
+              Padding(
+                padding: const EdgeInsets.only(top: 6),
+                child: Row(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    SizedBox(width: 92, child: Text(k, style: da.text(13, color: da.grey))),
+                    Expanded(child: Text(v, textAlign: TextAlign.right, style: da.text(13, weight: FontWeight.w600))),
+                  ],
+                ),
+              ),
+          ],
+        ),
+      ];
+
   // Versions (maquette PRO-03.6) : ce qui a changé depuis la version
   // précédente, lignes concernées seulement.
   List<Widget> _ceQuiChange(ProDa da) {
@@ -337,6 +401,34 @@ extension on ProSuiviDevisView {
       ),
     ];
   }
+}
+
+class _Carte extends StatelessWidget {
+  const _Carte({required this.da, required this.titre, required this.children, this.action, this.onAction});
+  final ProDa da;
+  final String titre;
+  final List<Widget> children;
+  final String? action;
+  final VoidCallback? onAction;
+
+  @override
+  Widget build(BuildContext context) => Container(
+        padding: const EdgeInsets.all(16),
+        decoration: BoxDecoration(color: da.card, border: Border.all(color: da.line)),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Row(
+              children: [
+                Expanded(child: Text(titre, style: da.text(15, weight: FontWeight.w700))),
+                if (action != null && onAction != null) ProPill(label: action!, onTap: onAction!),
+              ],
+            ),
+            const SizedBox(height: 6),
+            ...children,
+          ],
+        ),
+      );
 }
 
 class _Etape extends StatelessWidget {

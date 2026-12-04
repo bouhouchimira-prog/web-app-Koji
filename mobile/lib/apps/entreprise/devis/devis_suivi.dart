@@ -86,6 +86,19 @@ const rappelRemboursement = 'Remboursement des sommes versées sous 14 jours';
 /// quand il refuse de renvoyer un devis signé.
 const devisSigneNonModifiable = 'Ce devis est signé : il ne se renvoie plus. Toute modification passe par un avenant.';
 
+/// « Envoyer pour signature » depuis Faire signer (audit signature n° 34) :
+/// « envoi » pour un devis jamais envoyé (l'écran d'envoi, PRO-03.2),
+/// « relance » sinon (la relance refuse un devis non envoyé).
+String envoiPourSignature(Map q) => _s(q['sentAt']).isEmpty ? 'envoi' : 'relance';
+
+/// Prochaine version, pour « Modifier, version N » (comme le site,
+/// components/DevisSuivi.jsx).
+int prochaineVersion(Map q) {
+  final versions = ((q['versions'] as List?) ?? const []).whereType<Map>().toList();
+  final derniere = versions.isNotEmpty ? _s(versions.last['number']) : '';
+  return (int.tryParse(derniere.isNotEmpty ? derniere : _s(q['versionNumber'])) ?? 1) + 1;
+}
+
 /// Acompte bloqué (PRO-03.4 / PRO-03.7) : premier jour où la facture
 /// d'acompte peut partir, s'il est encore à venir ; "" sinon. Un devis
 /// rétracté n'a plus d'acompte (bloqué sans date : voir [acompteInterdit]).
@@ -177,12 +190,22 @@ String noteSuivi(Map q, {required String aujourdhui, int messages = 0}) {
       if (retract.isNotEmpty) _point("Rétractation possible jusqu'au ${_court(retract)}"),
     ].join(' ');
   }
-  final vu = _s(q['viewedAt']).isNotEmpty
-      ? 'Ouvert par le client ${quandRelatif(_s(q['viewedAt']), aujourdhui)}.'
-      : 'Pas encore ouvert par le client.';
+  // « Ouvert deux fois, dernière fois hier » (PRO-03.3, lib/devis-vues.js).
+  final fois = (q['vuesNombre'] as num?)?.toInt() ?? 0;
+  final derniere = _s(q['derniereVueLe']).isNotEmpty ? _s(q['derniereVueLe']) : _s(q['viewedAt']);
+  final vu = _s(q['viewedAt']).isEmpty
+      ? 'Pas encore ouvert par le client.'
+      : fois > 1
+          ? 'Ouvert ${foisEnLettres(fois)} par le client, dernière fois ${quandRelatif(derniere, aujourdhui)}.'
+          : 'Ouvert par le client ${quandRelatif(_s(q['viewedAt']), aujourdhui)}.';
   final questions = messages > 0 ? '$messages message${messages > 1 ? 's' : ''} du client.' : 'Aucune question posée.';
   return '$vu $questions';
 }
+
+const _nombres = ['', 'une', 'deux', 'trois', 'quatre', 'cinq', 'six', 'sept', 'huit', 'neuf', 'dix'];
+
+/// « deux fois », « 12 fois » (même règle que lib/devis-vues.js).
+String foisEnLettres(int n) => '${n > 0 && n < _nombres.length ? _nombres[n] : n} fois';
 
 List<(String, String)> conditionsEnvoyees(Map q) {
   final jours = q['validityDays'] is num && (q['validityDays'] as num) > 0 ? (q['validityDays'] as num).toInt() : 30;

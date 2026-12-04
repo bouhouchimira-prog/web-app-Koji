@@ -3,7 +3,7 @@ import { getAuth, getVerifiedUserId } from "../../../../lib/server-auth";
 import { fixText } from "../../../../lib/text";
 import { sendClientMessageEmail } from "../../../../lib/mailer";
 import { nomFichierDevis } from "../../../../lib/devis-envoi";
-import { acompteAPartirDu, finRetractation } from "../../../../lib/signature-lieu";
+import { acompteAPartirDu, consentementsSurPlace, finRetractation } from "../../../../lib/signature-lieu";
 import { estTauxReduit } from "../../../../lib/tva";
 import { pdfDevisServeur } from "../../../../lib/devis-pdf-serveur";
 import { addHistory, readDb, writeDb } from "../../../../lib/db";
@@ -62,13 +62,9 @@ export async function POST(request) {
   if (reduit && !c.mentionTva) return badRequest("Pour la TVA à taux réduit, le client doit certifier la mention avant de signer.");
 
   const now = new Date().toISOString();
-  const horodate = (coche, le) => (coche ? (Number.isFinite(new Date(le).getTime()) && Math.abs(Date.now() - new Date(le).getTime()) < 3 * 3600000 ? new Date(le).toISOString() : now) : "");
   const jour = new Intl.DateTimeFormat("en-CA", { timeZone: "Europe/Paris" }).format(new Date(now));
-  const consentements = {
-    demandeExpresse: horodate(c.demandeExpresse, c.demandeExpresseLe),
-    mentionTva: horodate(c.mentionTva, c.mentionTvaLe),
-    exemplaireEmail: horodate(c.exemplaireEmail, c.exemplaireEmailLe)
-  };
+  // Heure du serveur à la réception (audit n° 35), celle de l'appareil à côté.
+  const consentements = consentementsSurPlace(c, now);
   const debut = String(body.debut || metadata.travauxStart || "").slice(0, 10);
   // Version signée (lot B) : la ligne telle que l'entreprise l'a montrée.
   const versionNumero = extras.versionNumber || "001";

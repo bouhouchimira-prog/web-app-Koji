@@ -1,5 +1,5 @@
 import { badRequest, ok } from "../../../../lib/http";
-import { readDb } from "../../../../lib/db";
+import { readDb, writeDb } from "../../../../lib/db";
 import { resolveEntreprise } from "../../../../lib/entreprise-auth";
 import { distanceKm } from "../../../../lib/geo";
 import { fixText } from "../../../../lib/text";
@@ -9,6 +9,7 @@ import { positionApprochee, zoneDeTravail } from "../../../../lib/radar-position
 import { contexteRadar, decorerOffre, jetonsPourPage } from "../../../../lib/radar-server";
 import { particuliersEnBlocage } from "../../../../lib/blocages";
 import { correspondZoneMetier } from "../../../../lib/radar-diffusion";
+import { normaliserAlerte } from "../../../../lib/radar-filtres";
 
 // Cote entreprise (Koji Pro) de Radar des Chantiers : liste des offres
 // publiees par des particuliers. Diffusion par zone/metier (cahier des
@@ -88,7 +89,24 @@ export async function GET(request) {
     zone: zoneDeTravail(business),
     metiers: professions,
     jetons: jetonsPourPage(ctx),
-    premierUsage: !(db.chantierPositionnements || []).some((p) => p.entrepriseUserId === entreprise.userId)
+    premierUsage: !(db.chantierPositionnements || []).some((p) => p.entrepriseUserId === entreprise.userId),
+    // « Me prévenir » : distance et métiers de l'alerte « nouveau chantier ».
+    alerte: normaliserAlerte(db.radarAlertes?.[entreprise.userId])
   });
+}
+
+// « Me prévenir » (PRO-04, ligne 35) : { alerte: { distanceMax, metiers } }
+// enregistre l'alerte, { alerte: null } la retire.
+export async function PATCH(request) {
+  const body = await request.json().catch(() => ({}));
+  const entreprise = await resolveEntreprise(request, body);
+  if (!entreprise) return badRequest("Session expirée. Reconnectez-vous.", 401);
+  const db = await readDb();
+  db.radarAlertes = db.radarAlertes || {};
+  const alerte = normaliserAlerte(body.alerte);
+  if (alerte) db.radarAlertes[entreprise.userId] = { ...alerte, le: new Date().toISOString() };
+  else delete db.radarAlertes[entreprise.userId];
+  await writeDb(db);
+  return ok({ alerte });
 }
 

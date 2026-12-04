@@ -31,6 +31,21 @@ import { getSupabaseAdmin } from "../../../../lib/supabase";
 const PDF_MAX = 8 * 1024 * 1024;
 const emailValide = (v) => (/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(String(v || "").trim()) ? String(v).trim() : "");
 
+// PDF du devis tel que /api/quotes/[id]/documents le fabrique, ou null.
+async function pdfDuSite(request, id, token) {
+  try {
+    const origine = new URL(request.url).origin;
+    const reponse = await fetch(`${origine}/api/quotes/${encodeURIComponent(id)}/documents?type=quote&format=pdf`, {
+      headers: { authorization: `Bearer ${token}` }
+    });
+    if (!reponse.ok) return null;
+    const pdf = Buffer.from(await reponse.arrayBuffer());
+    return pdf.length > 4 && pdf.subarray(0, 4).toString("latin1") === "%PDF" ? pdf : null;
+  } catch {
+    return null;
+  }
+}
+
 export async function POST(request) {
   const body = await request.json().catch(() => ({}));
   const auth = getAuth(request, body);
@@ -146,8 +161,10 @@ export async function POST(request) {
   let emailSent = null;
   let emailError = "";
   if (envoyerEmail) {
-    // Sans PDF de l'app, le serveur fait celui du site (gabarit Pro, PRO-25).
-    const pdfJoint = pdfApp || await pdfDevisServeur(row).catch(() => null);
+    // Sans PDF de l'app, le serveur joint celui du site, le même que
+    // l'aperçu de l'app et que l'envoi depuis le site (route des documents :
+    // chantier, coordonnées masquées d'une demande Radar ; audit 5, n° 7).
+    const pdfJoint = pdfApp || await pdfDuSite(request, id, auth.token) || await pdfDevisServeur(row).catch(() => null);
     const replyTo = emailValide(metadata.company?.email) || emailValide(profil?.email) || undefined;
     // CGV jointes, comme depuis le site (audit n° 6).
     const cgv = await cgvPourEnvoi(auth.supabase, userId).catch(() => null);
@@ -165,6 +182,8 @@ export async function POST(request) {
       includePdf: Boolean(pdfJoint),
       includeSignatureLink: kojiClient,
       includeCredentials: kojiClient,
+      entreprise: fixText(metadata.company?.name || ""),
+      jusquau: access.expiresAt,
       replyTo
     }).catch((err) => ({ ok: false, error: err.message }));
     emailSent = Boolean(resultat?.ok);

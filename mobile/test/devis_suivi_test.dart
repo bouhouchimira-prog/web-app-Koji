@@ -146,7 +146,8 @@ void main() {
     expect(find.text('Ouvert par le client hier à 21 h 12. Aucune question posée.'), findsOneWidget);
     await expectLater(find.byType(ProSuiviDevisView), matchesGoldenFile('goldens/pro_suivi_devis_envoye.png'));
     await tester.tap(find.text('Relancer'));
-    await tester.tap(find.text('Modifier'));
+    // « Modifier, version N » comme le site (audit signature n° 14).
+    await tester.tap(find.text('Modifier, version 2'));
     expect(appels, ['relancer', 'modifier']);
   });
 

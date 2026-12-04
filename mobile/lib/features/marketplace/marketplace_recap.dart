@@ -89,3 +89,32 @@ List<(String, String)> lignesProjet(Map<String, dynamic>? projet) {
     ('Ville', ou(texteChamp(p['ville']))),
   ];
 }
+
+/// « Étape N sur 6 » (`projet.etape` de l'évènement done, audit F3) ; au
+/// premier tour, étape 1.
+({int numero, int total, String libelle}) etapeProjet(
+    Map<String, dynamic>? projet) {
+  final e = projet?['etape'];
+  if (e is Map) {
+    final total = (e['total'] as num?)?.toInt() ?? 6;
+    final numero = ((e['numero'] as num?)?.toInt() ?? 1).clamp(1, total);
+    final libelle = texteChamp(e['libelle']);
+    return (
+      numero: numero,
+      total: total,
+      libelle: libelle.isEmpty ? 'vos travaux' : libelle,
+    );
+  }
+  return (numero: 1, total: 6, libelle: 'vos travaux');
+}
+
+/// Conversation d'un brouillon repris (`historique` du serveur, audit E2) :
+/// (rôle, texte), tours lisibles seulement.
+List<(String, String)> toursHistorique(dynamic historique) => [
+      for (final t in (historique is List ? historique : const []))
+        if (t is Map &&
+            (t['role'] == 'user' || t['role'] == 'assistant') &&
+            t['text'] is String &&
+            (t['text'] as String).trim().isNotEmpty)
+          ('${t['role']}', (t['text'] as String).trim()),
+    ];

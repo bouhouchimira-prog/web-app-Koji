@@ -1,7 +1,6 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
-import { useRouter } from "next/navigation";
 import Link from "next/link";
 import { ClientTopbar, CHARTE_CLIENT } from "../../../../components/ClientTopbar";
 import { RadarAddressAutocomplete } from "../../../../components/RadarAddressAutocomplete";
@@ -12,6 +11,7 @@ import { InscriptionPublication } from "../../../../components/InscriptionPublic
 import { CHAMPS_PROJET } from "../../../../lib/radar-details";
 import { normaliserDonnees } from "../../../../lib/radar-chat-engine";
 import { compresserPhoto, MESSAGE_PHOTOS_TROP_LOURDES } from "../../../../lib/photo-compression";
+import { TOTAL_ETAPES } from "../../../../lib/radar-etapes";
 import "../../cli02.css";
 import "../../cli03.css";
 import "../../cli-complements.css";
@@ -164,6 +164,27 @@ function GalleryIcon() {
   );
 }
 
+function MicIcon() {
+  return (
+    <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+      <rect x="9" y="3" width="6" height="11" rx="3" />
+      <path d="M5 11a7 7 0 0014 0M12 18v3" />
+    </svg>
+  );
+}
+
+// Texte lu par les lecteurs d'écran seulement (annonce du dernier message
+// de l'assistant, audit F10).
+const LECTEUR_SEUL = { position: "absolute", width: 1, height: 1, padding: 0, margin: -1, overflow: "hidden", clip: "rect(0 0 0 0)", whiteSpace: "nowrap", border: 0 };
+
+// Dictée (maquette PRO-13.5 « texte libre ou voix », audit F7) : la
+// reconnaissance vocale du navigateur, quand il en a une (Chrome, Edge,
+// Safari) ; sinon le bouton n'apparaît pas.
+function reconnaissanceVocale() {
+  if (typeof window === "undefined") return null;
+  return window.SpeechRecognition || window.webkitSpeechRecognition || null;
+}
+
 function nowTime() {
   return new Date().toLocaleTimeString("fr-FR", { hour: "2-digit", minute: "2-digit" });
 }
@@ -232,7 +253,6 @@ function getStoredUser() {
 }
 
 export default function NewRadarOffrePage() {
-  const router = useRouter();
   const [mode, setMode] = useState("ia"); // ia | manuel
   const [phase, setPhase] = useState("hero"); // hero | chat | recap | loading | result
   const [metier, setMetier] = useState("");
@@ -314,6 +334,17 @@ export default function NewRadarOffrePage() {
   // Panneau « Votre projet se remplit » : renvoyé par le serveur à chaque tour.
   const [projetEnCours, setProjetEnCours] = useState(null);
   const [champsRecap, setChampsRecap] = useState([]);
+  // Dictée : disponible seulement si le navigateur sait la faire (lu après
+  // le montage, pour un rendu identique côté serveur).
+  const [dicteeDispo, setDicteeDispo] = useState(false);
+  const [dictee, setDictee] = useState(false);
+  const dicteeRef = useRef(null);
+  useEffect(() => {
+    setDicteeDispo(Boolean(reconnaissanceVocale()));
+    return () => { try { dicteeRef.current?.abort(); } catch { /* rien */ } };
+  }, []);
+  // Dernier message de l'assistant, annoncé une fois complet (audit F10).
+  const [annonce, setAnnonce] = useState("");
   const draftIdRef = useRef("");
   const cameraInputRef = useRef(null);
   const galerieInputRef = useRef(null);
@@ -423,7 +454,7 @@ export default function NewRadarOffrePage() {
   // Reprend un brouillon en cours : même ouverture que openChat, mais sur le
   // brouillon existant. Le serveur vérifie qu'il appartient bien au compte ;
   // s'il est déjà complet, il renvoie vers le récapitulatif.
-  function reprendreBrouillon(id) {
+  async function reprendreBrouillon(id) {
     setMode("ia");
     setError("");
     setPhotos([]);
@@ -434,8 +465,20 @@ export default function NewRadarOffrePage() {
     setPendingChoice(null);
     setPendingPhotoRequest(null);
     setPhase("chat");
-    setTurns([]);
-    sendToEngine([{ role: "user", text: "Bonjour, je reprends ma demande là où je l'avais laissée." }], []);
+    // La conversation déjà tenue est réaffichée et renvoyée à l'assistant
+    // (audit E2) ; sans elle, l'assistant repart des seuls champs retenus.
+    let historique = [];
+    try {
+      const response = await fetch(`/api/radar-chat/draft/${encodeURIComponent(id)}`);
+      const body = await response.json().catch(() => ({}));
+      if (response.ok && Array.isArray(body.draft?.historique)) {
+        historique = body.draft.historique
+          .filter((t) => t && (t.role === "user" || t.role === "assistant") && typeof t.text === "string")
+          .map((t) => ({ role: t.role, text: t.text }));
+      }
+    } catch { /* reprise sans l'historique */ }
+    setTurns(historique);
+    sendToEngine([...historique, { role: "user", text: "Bonjour, je reprends ma demande là où je l'avais laissée." }], []);
   }
 
   // Charge un brouillon termine (radar_offer_drafts) et saute directement au
@@ -544,6 +587,7 @@ export default function NewRadarOffrePage() {
             uiHandled = true;
             setStreamingText("");
             setPendingChoice(data);
+            setAnnonce(data.question || "");
           } else if (eventType === "photo-request") {
             const ack = liveText.trim();
             if (ack && !looksRedundantWithPrompt(ack, data.sujet || "")) {
@@ -553,6 +597,7 @@ export default function NewRadarOffrePage() {
             uiHandled = true;
             setStreamingText("");
             setPendingPhotoRequest(data);
+            setAnnonce(`Une photo aiderait : ${data.sujet || "l'état actuel"}.`);
           } else if (eventType === "done") {
             draftIdRef.current = data.draftId;
             const finalMessage = uiHandled ? "" : (data.message || liveText || "").trim();
@@ -563,6 +608,7 @@ export default function NewRadarOffrePage() {
             // apparaitre comme une vraie bulle (bug remonte par Amira,
             // visible uniquement sur le tout premier message).
             if (finalMessage) setTurns((current) => [...current, { role: "assistant", text: finalMessage, time: nowTime() }]);
+            if (finalMessage) setAnnonce(finalMessage);
             setStreamingText("");
             if (data.projet) setProjetEnCours(data.projet);
             if (data.finished) {
@@ -600,6 +646,32 @@ export default function NewRadarOffrePage() {
     const photosForThisTurn = photos;
     setPhotos([]);
     sendToEngine(nextTurns, photosForThisTurn);
+  }
+
+  // Dictée : le texte reconnu s'ajoute au champ, le client relit et envoie.
+  function basculerDictee() {
+    const Reconnaissance = reconnaissanceVocale();
+    if (!Reconnaissance) return;
+    if (dictee) { try { dicteeRef.current?.stop(); } catch { /* rien */ } return; }
+    try {
+      const r = new Reconnaissance();
+      r.lang = "fr-FR";
+      r.interimResults = false;
+      r.maxAlternatives = 1;
+      r.onresult = (e) => {
+        const texte = Array.from(e.results || []).map((res) => res[0]?.transcript || "").join(" ").trim();
+        if (texte) setDraft((d) => (d.trim() ? `${d.trim()} ${texte}` : texte));
+      };
+      r.onerror = (e) => {
+        if (e?.error === "not-allowed" || e?.error === "service-not-allowed") setError("Autorisez le micro dans votre navigateur pour dicter, ou écrivez votre réponse.");
+      };
+      r.onend = () => setDictee(false);
+      dicteeRef.current = r;
+      setDictee(true);
+      r.start();
+    } catch {
+      setDictee(false);
+    }
   }
 
   function handleChatSubmit(event) {
@@ -728,7 +800,9 @@ export default function NewRadarOffrePage() {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         // Les photos partent une seule fois, à part (audit A6).
-        body: JSON.stringify({ answers: reponsesSansPhotos(answers), photos })
+        // Une relance remplace l'analyse précédente, qui ne reste pas
+        // orpheline (audit D5).
+        body: JSON.stringify({ answers: reponsesSansPhotos(answers), photos, remplaceExpertiseId: expertise?.expertiseId || undefined })
       });
       if (response.status === 413) throw new Error(MESSAGE_PHOTOS_TROP_LOURDES);
       const data = await response.json();
@@ -803,7 +877,8 @@ export default function NewRadarOffrePage() {
         return;
       }
       if (!response.ok) throw new Error(data.error || "Erreur lors de la publication.");
-      router.push("/client");
+      // Confirmation avant le retour à Mes projets (audit D7).
+      setPhase("publie");
     } catch (err) {
       setError(err.message);
     } finally {
@@ -844,6 +919,12 @@ export default function NewRadarOffrePage() {
 
   const iaStepIndex = IA_PHASES.indexOf(phase);
   const enCours = mode === "ia" && iaStepIndex > 0 && phase !== "loading" && phase !== "result";
+  // « Étape N sur 6 » (maquette PRO-13.5, audit F3) : calculée par le
+  // serveur sur ce que l'assistant a déjà retenu ; le récapitulatif est la
+  // dernière étape.
+  const etape = phase === "recap"
+    ? { numero: TOTAL_ETAPES, total: TOTAL_ETAPES, libelle: "récapitulatif" }
+    : (projetEnCours?.etape || { numero: 1, total: TOTAL_ETAPES, libelle: "vos travaux" });
 
   const cadre = (contenu) => (
     <div className={`${CHARTE_CLIENT} kc`}>
@@ -892,8 +973,8 @@ export default function NewRadarOffrePage() {
 
       {enCours ? (
         <div className="kcr-etape">
-          <span className="kc-s">{phase === "chat" ? "Étape 1 sur 2 · vos réponses" : "Étape 2 sur 2 · récapitulatif"}</span>
-          <div className="kc2-prog" aria-hidden="true"><i style={{ width: phase === "chat" ? "50%" : "100%" }} /></div>
+          <span className="kc-s">Étape {etape.numero} sur {etape.total} · {etape.libelle}</span>
+          <div className="kc2-prog" aria-hidden="true"><i style={{ width: `${Math.round((etape.numero / etape.total) * 100)}%` }} /></div>
         </div>
       ) : null}
 
@@ -919,7 +1000,10 @@ export default function NewRadarOffrePage() {
             <button type="button" className="kc3-lien" onClick={confirmerRecommencer} disabled={sending}>Recommencer</button>
           </div>
 
-          <div className="kc3-chat" role="log" aria-live="polite">
+          {/* Le fil n'est pas une zone annoncée : le texte qui arrive par
+              morceaux n'est plus lu à chaque fragment ; le dernier message
+              complet est annoncé à part (audit F10). */}
+          <div className="kc3-chat" role="region" aria-label="Conversation avec l'assistant">
             {turns.map((t, index) => (
               <div key={index} className={`kc3-bub ${t.role === "user" ? "out" : "in"}`}>
                 {t.photos && t.photos.length > 0 ? (
@@ -937,11 +1021,17 @@ export default function NewRadarOffrePage() {
             ))}
             {sending ? (
               <div className="kc3-bub in">
-                {streamingText || <span className="kcr-ecrit" aria-label="L'assistant écrit"><i /><i /><i /></span>}
+                {streamingText || (
+                  <span className="kcr-maj">
+                    <span className="kcr-ecrit" aria-hidden="true"><i /><i /><i /></span>
+                    <small>Koji met à jour votre projet</small>
+                  </span>
+                )}
               </div>
             ) : null}
             <div ref={messagesEndRef} />
           </div>
+          <p style={LECTEUR_SEUL} aria-live="polite">{annonce}</p>
 
           {error ? <p className="kc-alerte" role="alert">{error}</p> : null}
 
@@ -998,7 +1088,14 @@ export default function NewRadarOffrePage() {
                 </div>
               ) : null}
             </div>
-            <input value={draft} onChange={(e) => setDraft(e.target.value)} placeholder={pendingChoice ? "Écrivez votre réponse, ou choisissez ci-dessus" : "Écrivez votre réponse…"} aria-label="Votre réponse" disabled={sending} />
+            {/* En lecture seule pendant l'envoi (pas désactivé) : le focus
+                reste dans le champ d'un tour à l'autre (audit F10). */}
+            <input value={draft} onChange={(e) => setDraft(e.target.value)} placeholder={pendingChoice ? "Écrivez votre réponse, ou choisissez ci-dessus" : (dicteeDispo ? "Écrivez ou dictez votre réponse…" : "Écrivez votre réponse…")} aria-label="Votre réponse" readOnly={sending} aria-busy={sending} />
+            {dicteeDispo ? (
+              <button type="button" className={dictee ? "kcr-micro on" : "kcr-micro"} onClick={basculerDictee} disabled={sending} aria-pressed={dictee} aria-label={dictee ? "Arrêter la dictée" : "Dicter ma réponse"} title={dictee ? "Arrêter la dictée" : "Dicter ma réponse"}>
+                <MicIcon />
+              </button>
+            ) : null}
             <button type="submit" disabled={sending || (!draft.trim() && photos.length === 0)} aria-label="Envoyer">
               <SendIcon />
             </button>
@@ -1200,6 +1297,16 @@ export default function NewRadarOffrePage() {
             <button type="button" className="kc-lien" onClick={() => launchExpertise()}>Relancer l'analyse</button>
           </div>
         </div>
+      ) : null}
+
+      {phase === "publie" ? (
+        <section className="kc3-pan kcr-hero" role="status">
+          <h2>Votre demande est publiée</h2>
+          <p className="kc-p">
+            Les entreprises de votre secteur la reçoivent maintenant. Vous êtes prévenu dans Koji dès la première proposition.
+          </p>
+          <Link href="/client" className="kc-btn">Voir mes projets</Link>
+        </section>
       ) : null}
 
       {lightboxPhoto ? (

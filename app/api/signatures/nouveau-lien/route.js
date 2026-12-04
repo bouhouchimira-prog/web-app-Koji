@@ -67,7 +67,10 @@ async function renvoyer(supabase, q, email, maintenant, origine) {
     phone: q.signatureClientAccess?.phone || q.clientPhone || "",
     origin: origine,
     now: maintenant,
-    expiresAt: finNouvelAcces(q, maintenant)
+    expiresAt: finNouvelAcces(q, maintenant),
+    // Nouveau jeton aussi (audit 5, n° 63) : les sessions ouvertes avec
+    // l'ancien lien (2 h au plus) se ferment tout de suite.
+    nouveauJeton: true
   });
   const { error } = await supabase.from("quotes").update({
     web_extras: {
@@ -102,6 +105,8 @@ async function renvoyer(supabase, q, email, maintenant, origine) {
     includePdf: false,
     includeSignatureLink: true,
     includeCredentials: true,
+    entreprise: q.company?.name ? entreprise : "",
+    jusquau: access.expiresAt,
     replyTo: q.company?.email || undefined
   });
 }

@@ -32,6 +32,7 @@ const Icone = ({ nom }) => <svg viewBox="0 0 24 24" aria-hidden="true"><path d={
 
 function DocDevis({ devis, entreprise }) {
   const [ecarts, setEcarts] = useState(false);
+  const [avant, setAvant] = useState(false);
   return (
     <div className="kc2-doc">
       <div className="kc2-dh"><b>{devis.titre}</b><span>{[entreprise, devis.date, devis.validite].filter(Boolean).join(" · ")}</span></div>
@@ -58,6 +59,23 @@ function DocDevis({ devis, entreprise }) {
               {devis.changements.lignes.map((l, i) => <div key={i}><span><em>{l.type}</em>{l.libelle}</span><b>{l.ecart} TTC</b></div>)}
               <div><span>{devis.changements.avant.titre}</span><b>{devis.changements.avant.total} TTC</b></div>
               <p>{devis.changements.note}</p>
+              {/* « Voir la version 1 » en entier, en lecture seule (PRO-03.6 ;
+                  audit 5, n° 32). */}
+              {devis.changements.avant.lignes?.length ? (
+                <>
+                  <button type="button" className="kc2-lien" onClick={() => setAvant((v) => !v)} aria-expanded={avant}>
+                    {avant ? `Masquer la ${devis.changements.avant.titre.toLowerCase()}` : `Voir la ${devis.changements.avant.titre.toLowerCase()} en entier`}
+                  </button>
+                  {avant ? (
+                    <table className="kc2-lines" aria-label={`${devis.changements.avant.titre}, lecture seule`}>
+                      <thead><tr><th>{devis.changements.avant.titre} · travaux</th><th>Montant HT</th></tr></thead>
+                      <tbody>
+                        {devis.changements.avant.lignes.map((l, i) => <tr key={i}><td>{l.libelle}</td><td>{l.montantHt}</td></tr>)}
+                      </tbody>
+                    </table>
+                  ) : null}
+                </>
+              ) : null}
             </div>
           ) : null}
         </>

@@ -11,6 +11,10 @@ import { adresseExacteDonnee, adresseExacteManquante, MESSAGE_ADRESSE_VISITE } f
 import { messagesVisiblesEntreprise, messagesVisiblesParticulier, refusEcriture } from "../../../../../../lib/blocages";
 import { notifierEntreprise, notifMessageClient, notifPhotosDebloquees, notifVisiteRefusee } from "../../../../../../lib/notifications-entreprise";
 import { filFerme } from "../../../../../../lib/choix-entreprise";
+import { relancePossible } from "../../../../../../lib/radar-suivi";
+import { dernierVu } from "../../../../../../lib/messages-pro";
+import { piecesPubliques, texteDePiece } from "../../../../../../lib/pieces-radar";
+import { enregistrerPiece, liensDesPieces } from "../../../../../../lib/pieces-radar-serveur";
 
 // Visite confirmée, par le client (créneau de l'entreprise) ou par
 // l'entreprise (créneau proposé par le client) : le client est prévenu
@@ -48,7 +52,7 @@ async function confirmerVisite(db, { offre, entrepriseUserId, entrepriseName, rd
 // "accepted"|"declined"), et "photo_request"/"photo_grant" (photos du
 // chantier masquees par defaut — l'entreprise demande, le particulier
 // debloque ; voir lib/photo-access.js).
-function publicMessage(message) {
+function publicMessage(message, liens = new Map()) {
   return {
     id: message.id,
     senderType: message.senderType,
@@ -61,6 +65,11 @@ function publicMessage(message) {
     rdvStatus: message.rdvStatus || null,
     // Traduit par l'entreprise avant l'envoi : langue et texte d'origine.
     traduction: traductionPublique(message),
+    // Personne qui écrit (« Rui C. », CLI-03), si elle est connue.
+    auteur: String(message.auteur || "").trim(),
+    relance: Boolean(message.relance),
+    // Photo ou PDF joint (ligne 20), lu par un lien signé d'une heure.
+    pieces: piecesPubliques(message.pieces, liens),
     createdAt: message.createdAt
   };
 }
@@ -75,21 +84,30 @@ export async function GET(request, context) {
   if (entreprise) {
     // Cote entreprise : uniquement son propre fil.
     // Client bloqué par l'entreprise : ses messages sont masqués (lib/blocages.js).
-    const thread = messagesVisiblesEntreprise(db, entreprise.userId, (db.chantierOffreMessages || [])
+    const bruts = messagesVisiblesEntreprise(db, entreprise.userId, (db.chantierOffreMessages || [])
       .filter((m) => m.offerId === id && m.entrepriseUserId === entreprise.userId), () => offre.userId)
-      .sort((a, b) => String(a.createdAt || "").localeCompare(String(b.createdAt || "")))
-      .map(publicMessage);
-    return ok({ messages: thread });
+      .sort((a, b) => String(a.createdAt || "").localeCompare(String(b.createdAt || "")));
+    const liens = await liensDesPieces(bruts);
+    const thread = bruts.map((m) => publicMessage(m, liens));
+    // Fil lu par l'entreprise (« vu » côté client), et « vu » du client.
+    if (bruts.length) {
+      db.messagesLus = db.messagesLus || {};
+      db.messagesLus[entreprise.userId] = { ...(db.messagesLus[entreprise.userId] || {}), [`radar:${id}`]: new Date().toISOString() };
+      await writeDb(db).catch(() => null);
+    }
+    const vuLe = db.filsLusClient?.[offre.userId]?.[`${id}:${entreprise.userId}`] || "";
+    return ok({ messages: thread, vuId: dernierVu(thread, vuLe, (m) => m.senderType === "entreprise") });
   }
 
   const portalUserId = await getVerifiedPortalUserId(request);
   if (portalUserId && portalUserId === offre.userId) {
     // Cote particulier, proprietaire de l'offre : tous les fils.
     // Entreprises bloquées par le particulier : leurs messages sont masqués.
-    const thread = messagesVisiblesParticulier(db, portalUserId, (db.chantierOffreMessages || [])
+    const bruts = messagesVisiblesParticulier(db, portalUserId, (db.chantierOffreMessages || [])
       .filter((m) => m.offerId === id))
-      .sort((a, b) => String(a.createdAt || "").localeCompare(String(b.createdAt || "")))
-      .map(publicMessage);
+      .sort((a, b) => String(a.createdAt || "").localeCompare(String(b.createdAt || "")));
+    const liens = await liensDesPieces(bruts);
+    const thread = bruts.map((m) => publicMessage(m, liens));
     return ok({ messages: thread });
   }
 
@@ -148,7 +166,9 @@ export async function POST(request, context) {
   if (kindFields.kind === "rdv_proposal" && !(new Date(kindFields.rdvDate).getTime() > Date.now())) {
     return badRequest("Choisissez une date et une heure à venir.");
   }
-  const message = fixText(body.message || "") || defaultMessageText(kindFields);
+  // Pièce jointe (ligne 20) : seulement avec un message texte.
+  const avecPiece = Boolean(body.piece) && kindFields.kind === "text";
+  const message = fixText(body.message || "") || defaultMessageText(kindFields) || (avecPiece ? texteDePiece(fixText(String(body.piece?.nom || ""))) : "");
   if (!message.trim()) return badRequest("Écrivez un message.");
 
   const now = new Date().toISOString();
@@ -182,6 +202,20 @@ export async function POST(request, context) {
       if (!propositionClient || dejaRepondue) return badRequest("Proposition introuvable ou déjà traitée.", 404);
       if (propositionClient.rdvDate && new Date(propositionClient.rdvDate) < new Date()) return badRequest("Impossible de répondre à une proposition passée.", 400);
     }
+    // « Relancer » (Mes positions, PRO-04) : une fois, 48 h après le dernier
+    // message, tant que le client n'a pas répondu.
+    if (body.relance === true) {
+      if (kindFields.kind !== "text") return badRequest("Relance incomplète.");
+      const r = relancePossible(position, { offre, messages: db.chantierOffreMessages, maintenant: now });
+      if (!r.possible) return badRequest(r.raison, 409);
+      position.relanceLe = now;
+    }
+    let pieces = [];
+    if (avecPiece) {
+      const r = await enregistrerPiece(body.piece, { offerId: id, entrepriseUserId: entreprise.userId });
+      if (r.erreur) return badRequest(r.erreur);
+      pieces = [r.piece];
+    }
     // Cote entreprise : ouvre ou poursuit son fil avec le particulier.
     const entrepriseSnapshot = await loadEntrepriseSnapshot(entreprise);
     const entry = {
@@ -194,6 +228,9 @@ export async function POST(request, context) {
       message,
       ...kindFields,
       ...(kindFields.kind === "text" && originalDuMessage(body, message) ? { original: originalDuMessage(body, message) } : {}),
+      ...(entrepriseSnapshot.auteur ? { auteur: entrepriseSnapshot.auteur } : {}),
+      ...(body.relance === true ? { relance: true } : {}),
+      ...(pieces.length ? { pieces } : {}),
       createdAt: now
     };
     db.chantierOffreMessages.push(entry);
@@ -228,7 +265,7 @@ export async function POST(request, context) {
       meta: { offerId: offre.id }
     });
     await writeDb(db);
-    return ok({ message: publicMessage(entry) }, 201);
+    return ok({ message: publicMessage(entry, await liensDesPieces([entry])) }, 201);
   }
 
   const portalUserId = await getVerifiedPortalUserId(request, body);
@@ -272,6 +309,12 @@ export async function POST(request, context) {
     if (!entrepriseUserId || !existingThread) return badRequest("Conversation introuvable.", 404);
     const refus = refusEcriture(db, { auteur: "particulier", particulierUserId: portalUserId, entrepriseUserId });
     if (refus) return badRequest(refus, 403);
+    let piecesClient = [];
+    if (avecPiece) {
+      const r = await enregistrerPiece(body.piece, { offerId: id, entrepriseUserId });
+      if (r.erreur) return badRequest(r.erreur);
+      piecesClient = [r.piece];
+    }
 
     const entry = {
       id: makeToken("radarmsg"),
@@ -282,6 +325,7 @@ export async function POST(request, context) {
       senderType: "particulier",
       message,
       ...kindFields,
+      ...(piecesClient.length ? { pieces: piecesClient } : {}),
       createdAt: now
     };
     db.chantierOffreMessages.push(entry);
@@ -313,7 +357,7 @@ export async function POST(request, context) {
       notifierEntreprise(db, notifMessageClient(offre, { entrepriseUserId, texte: message }), { particulierUserId: offre.userId, maintenant: now });
     }
     await writeDb(db);
-    return ok({ message: publicMessage(entry) }, 201);
+    return ok({ message: publicMessage(entry, await liensDesPieces([entry])) }, 201);
   }
 
   return badRequest("Session expirée. Reconnectez-vous.", 401);

@@ -9,6 +9,7 @@ import 'package:koji/apps/client/client_chantier_widgets.dart';
 import 'package:koji/design/koji_client_charte.dart';
 import 'package:koji/features/marketplace/providers/marketplace_providers.dart';
 import 'package:koji/features/marketplace/repository/marketplace_repository.dart';
+import 'package:koji/apps/client/client_prevenir_support.dart';
 
 String _s(dynamic v) => v is String ? v.trim() : '';
 
@@ -235,6 +236,7 @@ class _ClientPropositionsScreenState
             style: ClCharte.texte(14, couleur: ClCharte.gris)),
         ClBouton('Réessayer',
             secondaire: true, onPressed: () => ref.invalidate(provider)),
+        ClPrevenirSupport(page: 'app/client/projet/${widget.offerId}'),
       ]);
     } else if (donnees == null) {
       corps = const Center(
@@ -314,14 +316,16 @@ class _ClientPropositionsScreenState
             child: MediaQuery.removePadding(
               context: context,
               removeTop: true,
-              child: corps,
+              // Tablette : largeur de lecture (audit outils n° 69).
+              child: ClLargeur(child: corps),
             ),
           ),
           if (choisie != null)
             SafeArea(
               top: false,
               minimum: const EdgeInsets.fromLTRB(16, 10, 16, 20),
-              child: Column(
+              child: ClLargeur(
+                  child: Column(
                 mainAxisSize: MainAxisSize.min,
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
@@ -335,7 +339,7 @@ class _ClientPropositionsScreenState
                   ClBouton(_libelle(choisie),
                       onPressed: () => _ouvrir(choisie)),
                 ],
-              ),
+              )),
             ),
         ],
       ),

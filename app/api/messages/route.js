@@ -3,7 +3,7 @@ import { badRequest, ok } from "../../../lib/http";
 import { readDb, writeDb } from "../../../lib/db";
 import { resolveEntreprise, loadEntrepriseProfile } from "../../../lib/entreprise-auth";
 import { mapQuote } from "../../../lib/quote-mapping";
-import { etiquettes, nomCourt, parJour, resumeFil } from "../../../lib/messages-pro";
+import { dernierVu, etiquettes, nomCourt, parJour, resumeFil } from "../../../lib/messages-pro";
 import { argentClient, correspondAuContact } from "../../../lib/contacts-pro";
 import { livraisons } from "../../../lib/calendrier-pro";
 import { bonsDe } from "../../../lib/fournitures-serveur";
@@ -15,6 +15,8 @@ import { prefsCompte } from "../../../lib/compte-serveur";
 import { accesReseau } from "../../../lib/reseau";
 import { traductionPublique } from "../../../lib/traduction-messages";
 import { particuliersBloquesPar } from "../../../lib/blocages";
+import { piecesPubliques } from "../../../lib/pieces-radar";
+import { liensDesPieces } from "../../../lib/pieces-radar-serveur";
 
 // Messages (maquette PRO-12) : une seule messagerie pour les fils des devis
 // (le client écrit depuis sa page de signature ou Koji Client, table
@@ -63,6 +65,7 @@ async function charger(entreprise, db) {
   // Client bloqué par l'entreprise (lib/blocages.js) : fil marqué « bloque »,
   // sans ses messages.
   const clientsBloques = particuliersBloquesPar(db, userId);
+  const liens = await liensDesPieces([...radar.values()].flat().filter((m) => m.pieces?.length));
   for (const [offerId, tous] of radar) {
     const o = (db.chantierOffres || []).find((x) => x.id === offerId);
     if (!o) continue;
@@ -71,6 +74,8 @@ async function charger(entreprise, db) {
     const reponses = new Map(tous.filter((x) => x.kind === "rdv_response" && x.respondsToId).map((x) => [x.respondsToId, x.rdvStatus]));
     fils.push({
       cle: `radar:${offerId}`, type: "radar", pro: false, offreId: offerId, projectId: "", bloque,
+      // « Vu » : le client a ouvert le fil (Koji Client) à cette date.
+      vuLe: db.filsLusClient?.[o.userId]?.[`${offerId}:${userId}`] || "",
       titre: nomCourt(o.clientName), sousTitre: [o.metier, String(o.description || "").slice(0, 50)].filter(Boolean).join(" · "),
       // traduction : message écrit dans la langue de l'artisan, envoyé en
       // français (son original reste consultable). Visites (lot C) : date,
@@ -78,7 +83,8 @@ async function charger(entreprise, db) {
       messages: m.map((x) => ({
         id: x.id, texte: x.message || "", le: x.createdAt, entreprise: x.senderType === "entreprise", kind: x.kind || "text", traduction: traductionPublique(x),
         rdvDate: x.rdvDate || null, respondsToId: x.respondsToId || null, rdvStatus: x.rdvStatus || null,
-        repondu: x.kind === "rdv_proposal" ? reponses.has(x.id) : false, reponse: x.kind === "rdv_proposal" ? reponses.get(x.id) || null : null
+        repondu: x.kind === "rdv_proposal" ? reponses.has(x.id) : false, reponse: x.kind === "rdv_proposal" ? reponses.get(x.id) || null : null,
+        auteur: x.auteur || "", pieces: piecesPubliques(x.pieces, liens)
       }))
     });
   }
@@ -179,7 +185,9 @@ const OUTIL = {
   }
 };
 
-async function suggestion(db, userId, fil, contexte) {
+// Fils Radar (ligne 32) : seulement deux réponses proposées, aucune mise à
+// jour à reporter (pas de chantier ni de fiche client avant la visite).
+async function suggestion(db, userId, fil, contexte, { reponsesSeules = false } = {}) {
   db.suggestionsMessages = db.suggestionsMessages || {};
   const mes = (db.suggestionsMessages[userId] = db.suggestionsMessages[userId] || {});
   const dernier = [...fil.messages].sort((a, b) => String(a.le).localeCompare(String(b.le))).at(-1);
@@ -194,7 +202,8 @@ async function suggestion(db, userId, fil, contexte) {
       tools: [OUTIL], tool_choice: { type: "tool", name: OUTIL.name },
       messages: [{ role: "user", content: `Chantier : ${contexte?.chantier || "?"}\nLivraisons prévues : ${JSON.stringify(contexte?.bons || [])}\n\nDerniers messages :\n${fil.messages.slice(-6).map((m) => `${m.entreprise ? "Entreprise" : "Client"} : ${m.texte}`).join("\n")}` }]
     });
-    const lu = r.content.find((b) => b.type === "tool_use")?.input || {};
+    const lu = { ...(r.content.find((b) => b.type === "tool_use")?.input || {}) };
+    if (reponsesSeules) lu.action = "rien";
     const bon = (contexte?.bons || []).find((b) => b.id === lu.bonId);
     mes[fil.cle] = {
       messageId: dernier.id, etat: lu.action === "rien" ? "rien" : "propose", action: lu.action === "livraison" && !bon ? "note" : lu.action,
@@ -235,9 +244,9 @@ export async function GET(request) {
     })();
     db.messagesLus = db.messagesLus || {};
     db.messagesLus[userId] = { ...(db.messagesLus[userId] || {}), [cle]: new Date().toISOString() };
-    const { s } = f.type === "client" ? await suggestion(db, userId, f, contexte) : { s: null };
+    const { s } = f.type === "client" ? await suggestion(db, userId, f, contexte) : f.type === "radar" && !f.bloque ? await suggestion(db, userId, f, contexte, { reponsesSeules: true }) : { s: null };
     await writeDb(db);
-    return ok({ fil: { ...resumeFil(f, { luLe: new Date().toISOString(), aujourdhui: today() }), quoteId: f.quoteId || "", offreId: f.offreId || "", leadId: f.leadId || "", echangeId: f.echangeId || "" }, jours: parJour(f.messages, today()), contexte, suggestion: s, langue: prefsCompte(db, userId).langue, reponses: db.reponsesEnregistrees?.[userId] || REPONSES_DEFAUT });
+    return ok({ fil: { ...resumeFil(f, { luLe: new Date().toISOString(), aujourdhui: today() }), quoteId: f.quoteId || "", offreId: f.offreId || "", leadId: f.leadId || "", echangeId: f.echangeId || "", vuId: dernierVu(f.messages, f.vuLe || "") }, jours: parJour(f.messages, today()), contexte, suggestion: s, langue: prefsCompte(db, userId).langue, reponses: db.reponsesEnregistrees?.[userId] || REPONSES_DEFAUT });
   }
   return ok(vueListe(db, userId, ctx.fils));
 }

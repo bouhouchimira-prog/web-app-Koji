@@ -13,6 +13,7 @@ import 'package:koji/features/auth/regles_connexion.dart';
 import 'package:koji/design/koji_client_charte.dart';
 import 'package:koji/features/marketplace/providers/marketplace_providers.dart';
 import 'package:koji/features/marketplace/repository/marketplace_repository.dart';
+import 'package:koji/apps/client/client_prevenir_support.dart';
 
 String _s(dynamic v) => v is String ? v.trim() : '';
 
@@ -287,6 +288,7 @@ class _ClientProfilScreenState extends ConsumerState<ClientProfilScreen> {
         ClBouton('Réessayer',
             secondaire: true,
             onPressed: () => ref.invalidate(clientPortalProfileProvider)),
+        const ClPrevenirSupport(page: 'app/client/profil'),
       ] else ...[
         ClRangee(
           titre: 'Coordonnées',

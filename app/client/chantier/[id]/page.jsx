@@ -8,6 +8,7 @@ import { SignatureDevisClient } from "../../../../components/SignatureDevisClien
 import { ClientFinChantier } from "../../../../components/ClientFinChantier";
 import { ClientAccordRealisation } from "../../../../components/ClientAccordRealisation";
 import { ClientSousTraitant } from "../../../../components/ClientSousTraitant";
+import { ClientSignalements } from "../../../../components/ClientSignalements";
 import { BoutonPayer, ListePaiements, RetourPaiement } from "../../../../components/PaiementsClient";
 import "../../../../components/client-fin-chantier.css";
 import "../../cli02.css";
@@ -15,6 +16,7 @@ import "../../cli-complements.css";
 import { RetractationDevis } from "../../../../components/RetractationDevis";
 import { LienConnexionRetour } from "../../../../components/LienConnexionRetour";
 import { TYPES_SIGNALEMENT } from "../../../../lib/signalement-chantier";
+import { PrevenirSupport } from "../../../../components/PrevenirSupport";
 
 // Koji Client · « signer, suivre, payer » (maquette CLI-02). Un devis ou un
 // chantier du particulier en quatre onglets : Devis (lecture, versions,
@@ -520,6 +522,7 @@ function OngletChantier({ vue, messages, recharger }) {
           </>
         ) : null}
         <ClientFinChantier quote={{ id: vue.id, finChantier: vue.finChantier || {} }} entreprise={vue.entreprise} />
+        <ClientSignalements quoteId={vue.id} cle={alerte ? 1 : 0} />
         <ClientAccordRealisation quoteId={vue.id} entreprise={vue.entreprise} />
         <ClientSousTraitant quoteId={vue.id} />
         {messages.length ? (
@@ -658,7 +661,7 @@ function PageChantier() {
     corps = (
       <div className="kc-body" style={{ maxWidth: 520 }}>
         <p className="kc-p">Le chantier n'a pas pu être chargé.</p>
-        <button type="button" className="kc-sec" onClick={() => { setEtat("chargement"); charger(); }}>Réessayer</button>
+        <button type="button" className="kc-sec" onClick={() => { setEtat("chargement"); charger(); }}>Réessayer</button><PrevenirSupport />
       </div>
     );
   } else if (etat === "chargement") {

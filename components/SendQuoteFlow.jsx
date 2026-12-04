@@ -7,6 +7,7 @@ import {
   REGLEMENTS,
   TAUX_TVA,
   VALIDITES,
+  avertissementSansEmail,
   erreurEnvoi,
   libelleAcompte,
   libelleReglement,
@@ -164,6 +165,7 @@ export function SendQuoteFlow({
                 <button type="button" className="sq-mod" onClick={() => setModifierClient(true)}>Modifier</button>
               </span>
             )}
+            {avertissementSansEmail({ kojiClient, adresse }) ? <span className="muted" role="note">{avertissementSansEmail({ kojiClient, adresse })}</span> : null}
           </div>
           <div>
             <span className="lab">Devis {quoteNumber}</span>

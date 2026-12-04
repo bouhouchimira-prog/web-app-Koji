@@ -7,6 +7,7 @@ import { contexteRadar, decorerOffre } from "../../../../../../lib/radar-server"
 import { prixRecommandesPour } from "../../../../../../lib/prix-recommande-server";
 import { fixText } from "../../../../../../lib/text";
 import { entreprisesBloqueesPar, refusEcriture } from "../../../../../../lib/blocages";
+import { demanderAlertePlace, notifierProposition, passerAlertesPlace } from "../../../../../../lib/radar-suivi";
 
 // Positionnement d'une entreprise sur un chantier (cahier des charges 3.3 et
 // 4.3) : premier arrive premier servi, pas de plafond sur le nombre
@@ -96,7 +97,15 @@ export async function POST(request, context) {
   const prix = await prixRecommandesPour({ db, userId: entreprise.userId, business: ctx.business, offres: [offre], budgets }).catch(() => new Map());
   const radar = decorerOffre(db, offre, ctx, budgets.get(offre.id), maintenant);
   if (offre.status !== "Publiee" || radar.expiree) return badRequest("Ce chantier n'est plus sur le Radar.", 409);
-  if (radar.places.complet) return badRequest("Trois entreprises sont déjà positionnées sur ce chantier.", 409);
+  if (radar.places.complet) {
+    // « M'alerter si une place se libère » (PRO-04) : l'alerte est gardée.
+    if (body.alerte === true) {
+      demanderAlertePlace(db, { offerId: id, entrepriseUserId: entreprise.userId, maintenant });
+      await writeDb(db);
+      return ok({ alerte: true });
+    }
+    return badRequest("Trois entreprises sont déjà positionnées sur ce chantier.", 409);
+  }
   if (ctx.solde.solde < radar.jetons) {
     return Response.json({ error: `Il faut ${radar.jetons} jetons, il vous en reste ${ctx.solde.solde}.`, code: "solde", manque: radar.jetons - ctx.solde.solde }, { status: 409 });
   }
@@ -135,7 +144,7 @@ export async function POST(request, context) {
 
   // Le client reçoit le message, les créneaux (un rendez-vous à accepter
   // par créneau) et, s'il est joint, le montant du devis estimatif.
-  const base = { offerId: id, particulierUserId: offre.userId, entrepriseUserId: entreprise.userId, entrepriseSnapshot, senderType: "entreprise", respondsToId: null, rdvStatus: null };
+  const base = { offerId: id, particulierUserId: offre.userId, entrepriseUserId: entreprise.userId, entrepriseSnapshot, senderType: "entreprise", respondsToId: null, rdvStatus: null, ...(entrepriseSnapshot.auteur ? { auteur: entrepriseSnapshot.auteur } : {}) };
   const texte = [message, devisTtc ? `Devis estimatif à mes prix : ${new Intl.NumberFormat("fr-FR", { maximumFractionDigits: 0 }).format(devisTtc)} € TTC, à confirmer après la visite.` : ""].filter(Boolean).join("\n\n");
   db.chantierOffreMessages = db.chantierOffreMessages || [];
   if (texte) db.chantierOffreMessages.push({ id: makeToken("radarmsg"), ...base, message: texte, kind: "text", rdvDate: null, createdAt: now });
@@ -144,19 +153,8 @@ export async function POST(request, context) {
     db.chantierOffreMessages.push({ id: makeToken("radarmsg"), ...base, message: `Proposition de visite : ${quand}.`, kind: "rdv_proposal", rdvDate: c, createdAt: now });
   }
 
-  db.notifications.unshift({
-    id: makeToken("notif"),
-    userId: offre.userId,
-    accountType: "particulier",
-    type: "radar.positionnement",
-    title: `${entrepriseSnapshot.raisonSociale} s'est positionnée sur votre chantier`,
-    message: offre.description.slice(0, 140),
-    offerId: id,
-    entrepriseUserId: entreprise.userId,
-    entrepriseName: entrepriseSnapshot.raisonSociale,
-    read: false,
-    createdAt: now
-  });
+  // Propositions du même jour regroupées (« 3 propositions reçues », CLI-04).
+  notifierProposition(db, { offre, entrepriseUserId: entreprise.userId, entrepriseName: entrepriseSnapshot.raisonSociale, maintenant: now, id: makeToken("notif") });
 
   addHistory(db, {
     userId: entreprise.userId,
@@ -184,6 +182,8 @@ export async function DELETE(request, context) {
 
   entry.status = "Retiree";
   entry.retireLe = new Date().toISOString();
+  // Une place se libère : les entreprises qui l'attendaient sont prévenues.
+  passerAlertesPlace(db, entry.retireLe, { offerId: id });
   await writeDb(db);
   return ok({ retiree: true });
 }

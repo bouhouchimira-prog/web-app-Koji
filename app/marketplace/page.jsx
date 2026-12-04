@@ -7,7 +7,8 @@ import { Shell } from "../../components/Shell";
 import { RadarMap } from "../../components/RadarMap";
 import { RechargeJetons } from "../../components/RechargeJetons";
 import { CategorieChantier as Categorie } from "../../components/CategorieChantier";
-import { apiGet } from "../../lib/client-api";
+import { apiGet, apiSend } from "../../lib/client-api";
+import { DISTANCES, filtrerOffresRadar, metiersDesOffres, nombreFiltres } from "../../lib/radar-filtres";
 import { estNouveau, prixCourt, prixPartiel, publication, titreCourt, villeSeule } from "../../lib/radar-display";
 
 // Radar des chantiers (maquette PRO-04 v3) : la carte et la liste des
@@ -48,6 +49,11 @@ export default function MarketplacePage() {
   const [recharge, setRecharge] = useState(false);
   const [plusTard, setPlusTard] = useState(false);
   const [paye, setPaye] = useState(false);
+  // Filtres (PRO-04) : distance, métier, prix ; « Me prévenir » enregistre
+  // distance et métier pour l'alerte « nouveau chantier ».
+  const [filtres, setFiltres] = useState({ distanceMax: 0, metier: "", prixMin: "", prixMax: "" });
+  const [panneauFiltres, setPanneauFiltres] = useState(false);
+  const [alerteInfo, setAlerteInfo] = useState("");
 
   useEffect(() => {
     setPaye(new URLSearchParams(window.location.search).get("jetons") === "ok");
@@ -72,11 +78,25 @@ export default function MarketplacePage() {
       montant: (a, b) => Number(b.prixRecommande?.ttc || 0) - Number(a.prixRecommande?.ttc || 0),
       jetons: (a, b) => (a.jetons || 0) - (b.jetons || 0)
     }[tri];
-    return offres
+    return filtrerOffresRadar(offres, filtres)
       .filter((o) => tab === "tous" || (tab === "nouveaux" ? estNouveau(o.createdAt) : pris(o)))
       .filter((o) => !needle || [o.description, o.metier, o.address].some((v) => String(v || "").toLowerCase().includes(needle)))
       .sort(cmp);
-  }, [offres, tab, tri, query]);
+  }, [offres, tab, tri, query, filtres]);
+  const metiersListe = useMemo(() => metiersDesOffres(offres), [offres]);
+  const nbFiltres = nombreFiltres(filtres);
+
+  async function mePrevenir() {
+    setAlerteInfo("");
+    try {
+      const r = await apiSend("/api/marketplace/offres", { alerte: { distanceMax: filtres.distanceMax, metiers: filtres.metier ? [filtres.metier] : [] } }, "PATCH");
+      setData((d) => (d ? { ...d, alerte: r.alerte } : d));
+      setAlerteInfo(r.alerte ? "Alerte enregistrée : Koji vous prévient d'un nouveau chantier qui correspond." : "Choisissez une distance ou un métier pour l'alerte.");
+    } catch (e) { setAlerteInfo(e.message); }
+  }
+  async function retirerAlerte() {
+    try { await apiSend("/api/marketplace/offres", { alerte: null }, "PATCH"); setData((d) => (d ? { ...d, alerte: null } : d)); setAlerteInfo("Alerte retirée : vous êtes prévenu pour toute votre zone et vos métiers."); } catch (e) { setAlerteInfo(e.message); }
+  }
 
   const points = rows
     .filter((o) => o.position)
@@ -152,10 +172,45 @@ export default function MarketplacePage() {
         </label>
       </div>
 
+      <div className="rx-mf" style={{ justifyContent: "flex-start", gap: 12, marginBottom: 12 }}>
+        <button type="button" className="btn btn-sec" aria-expanded={panneauFiltres} onClick={() => setPanneauFiltres((v) => !v)}>Filtres{nbFiltres ? ` · ${nbFiltres}` : ""}</button>
+        {data?.alerte ? <span className="sm2">Alerte : {[data.alerte.distanceMax ? `${data.alerte.distanceMax} km` : "", ...(data.alerte.metiers || [])].filter(Boolean).join(" · ")} · <button type="button" className="link" onClick={retirerAlerte}>Retirer</button></span> : null}
+      </div>
+      {panneauFiltres ? (
+        <section className="card" aria-label="Filtres du Radar" style={{ marginBottom: 16 }}>
+          <div className="rd-facts">
+            <label><span>Distance</span>
+              <select value={filtres.distanceMax} onChange={(e) => setFiltres((f) => ({ ...f, distanceMax: Number(e.target.value) }))}>
+                <option value={0}>Toute ma zone</option>
+                {DISTANCES.map((d) => <option key={d} value={d}>{d} km au plus</option>)}
+              </select>
+            </label>
+            <label><span>Métier</span>
+              <select value={filtres.metier} onChange={(e) => setFiltres((f) => ({ ...f, metier: e.target.value }))}>
+                <option value="">Tous mes métiers</option>
+                {metiersListe.map((m) => <option key={m} value={m}>{m}</option>)}
+              </select>
+            </label>
+            <label><span>Prix à vos prix, de (€ TTC)</span>
+              <input type="number" min="0" step="500" inputMode="numeric" value={filtres.prixMin} onChange={(e) => setFiltres((f) => ({ ...f, prixMin: e.target.value }))} />
+            </label>
+            <label><span>à (€ TTC)</span>
+              <input type="number" min="0" step="500" inputMode="numeric" value={filtres.prixMax} onChange={(e) => setFiltres((f) => ({ ...f, prixMax: e.target.value }))} />
+            </label>
+          </div>
+          <small className="sm2" style={{ display: "block", marginTop: 8 }}>Les chantiers complets (3 entreprises) quittent déjà la liste. Un chantier sans prix calculé reste visible.</small>
+          <div className="rx-mf">
+            <button type="button" className="link" onClick={() => setFiltres({ distanceMax: 0, metier: "", prixMin: "", prixMax: "" })}>Effacer</button>
+            <button type="button" className="btn btn-sec" onClick={mePrevenir} disabled={!filtres.distanceMax && !filtres.metier}>Me prévenir des nouveaux chantiers comme ceux-ci</button>
+          </div>
+          {alerteInfo ? <p className="sm2" role="status">{alerteInfo}</p> : null}
+        </section>
+      ) : alerteInfo ? <p className="sm2" role="status">{alerteInfo}</p> : null}
+
       {rows.length === 0 ? (
         <div className="tbl">
           <div className="empty">
-            {loading ? "Chargement…" : query.trim() ? "Aucun chantier ne correspond à cette recherche." : tab === "tous"
+            {loading ? "Chargement…" : query.trim() || nbFiltres ? "Aucun chantier ne correspond à cette recherche ou à ces filtres." : tab === "tous"
               ? <><strong>Aucun chantier pour vos métiers dans votre zone</strong><br />Koji vous prévient dès qu'un chantier correspond. <Link className="link" href="/profil">Élargir la zone ou changer mes métiers</Link></>
               : "Aucun chantier dans cet onglet."}
           </div>

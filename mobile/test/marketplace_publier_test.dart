@@ -21,7 +21,12 @@ import 'client_charte_support.dart';
 // facultatif. Dépôt et recherche de ville simulés, rien ne part.
 
 class _DepotPublication extends DepotSimule {
-  _DepotPublication({this.brouillon = const {}, this.tours});
+  _DepotPublication(
+      {this.brouillon = const {}, this.tours, this.historique = const []});
+
+  /// Conversation déjà tenue, rendue avec le brouillon (reprise, audit E2).
+  final List<Map<String, dynamic>> historique;
+  final List<String?> remplacees = [];
 
   /// `data` du brouillon rendu par l'assistant (terminer_collecte).
   final Map<String, dynamic> brouillon;
@@ -55,14 +60,16 @@ class _DepotPublication extends DepotSimule {
 
   @override
   Future<Map<String, dynamic>> getChatDraft(String draftId) async =>
-      {'data': brouillon};
+      {'data': brouillon, 'historique': historique};
 
   @override
   Future<Map<String, dynamic>> launchExpertise({
     required Map<String, dynamic> answers,
     List<String> photos = const [],
+    String? remplace,
   }) async {
     expertises++;
+    remplacees.add(remplace);
     analyse = answers;
     analysePhotos = photos;
     return {
@@ -200,35 +207,26 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.text(messageLieuChantier), findsOneWidget);
 
+    // Pas de code postal : la demande ne part pas en analyse.
     await tester.enterText(_champ('Ville du chantier'), 'Lyon');
     await tester.enterText(_champ('Budget (facultatif)'), '1 500 €');
-    await tester.tap(find.widgetWithText(ClBouton, 'Continuer'));
-    await tester.pumpAndSettle();
-
-    // Récapitulatif : ville et budget repris, même note.
-    expect(find.text('Votre projet'), findsOneWidget);
-    expect(_texte(tester, 'Ville du chantier'), 'Lyon');
-    expect(_texte(tester, 'Budget (facultatif)'), '1 500 €');
-    expect(find.text(_note), findsOneWidget);
-
-    // Pas de code postal : la demande ne part pas en analyse.
     await tester.tap(find.widgetWithText(ClBouton, 'Continuer'));
     await tester.pumpAndSettle();
     expect(find.text(messageLieuChantier), findsOneWidget);
     expect(depot.expertises, 0);
 
+    // Comme le site (audit D8) : le formulaire part directement à l'analyse.
     await tester.enterText(_champ('Ville du chantier'), '69003 Lyon');
     await tester.tap(find.widgetWithText(ClBouton, 'Continuer'));
     await tester.pumpAndSettle();
     expect(depot.expertises, 1);
     expect(find.text('Votre projet est prêt'), findsOneWidget);
-    // Aucun prix Koji montré au particulier.
-    expect(find.textContaining('€'), findsNothing);
+    // Le budget donné est rappelé (F6) ; aucun prix ni durée estimés.
+    expect(find.text('Budget indiqué'), findsOneWidget);
+    expect(find.textContaining('estim'), findsNothing);
 
-    await tester.tap(find.textContaining("J'accepte les conditions"));
-    await tester.pumpAndSettle();
-    await tester.tap(find.widgetWithText(ClBouton, 'Publier mon projet'));
-    await tester.pumpAndSettle();
+    await _toucher(tester, find.textContaining("J'accepte les conditions"));
+    await _toucher(tester, find.widgetWithText(ClBouton, 'Publier mon projet'));
 
     expect(depot.publie, {
       'address': '',
@@ -239,6 +237,10 @@ void main() {
       'budget': '1 500 €',
       'consentement': true,
     });
+    // Confirmation avant « Vos projets » (audit D7).
+    expect(find.text('Votre demande est publiée'), findsOneWidget);
+    await tester.tap(find.widgetWithText(ClBouton, 'Voir mes projets'));
+    await tester.pumpAndSettle();
     expect(find.text('Vos projets'), findsOneWidget);
   });
 
@@ -431,7 +433,120 @@ void main() {
     expect(find.bySemanticsLabel('Retirer la photo 1'), findsNothing);
   });
 
+  // ── Lot G2 (2 déc.) : finitions de l'assistant ─────────────────────────
+
+  testWidgets(
+      'chat : « Étape N sur 6 », projet gardé si on quitte, choix '
+      'multiple annoncé (C1, E1, F3)', (tester) async {
+    cadreTelephone(tester);
+    final depot = _DepotPublication(tours: [
+      [
+        const SseEvent('choice', {
+          'question': 'Quels travaux ?',
+          'options': ['Peinture', 'Sol'],
+          'multiple': true,
+        }),
+        const SseEvent('done', {
+          'draftId': 'b',
+          'finished': false,
+          'message': '',
+          'projet': {
+            'piece': 'Cuisine',
+            'etape': {'numero': 2, 'total': 6, 'libelle': 'les détails'},
+          },
+        }),
+      ],
+    ]);
+    await tester.pumpWidget(_app(depot));
+    await tester.pumpAndSettle();
+    await tester.tap(find.widgetWithText(ClBouton, 'Démarrer mon projet'));
+    await tester.pumpAndSettle();
+    expect(find.text('Étape 2 sur 6 · les détails'), findsOneWidget);
+    expect(find.text('Votre projet est gardé si vous quittez.'), findsOneWidget);
+    // Choix multiple annoncé (C1).
+    expect(find.text('Quels travaux ?'), findsOneWidget);
+    expect(find.text('Plusieurs choix possibles.'), findsOneWidget);
+  });
+
+  testWidgets(
+      'reprise : la conversation déjà tenue est réaffichée et renvoyée (E2)',
+      (tester) async {
+    cadreTelephone(tester);
+    final depot = _DepotPublication(
+      historique: const [
+        {'role': 'assistant', 'text': 'Quels travaux souhaitez-vous ?'},
+        {'role': 'user', 'text': 'Refaire la salle de bain'},
+      ],
+      tours: [
+        [
+          const SseEvent('done', {
+            'draftId': 'brouillon-1',
+            'finished': false,
+            'message': 'Quelle surface fait la pièce ?',
+          }),
+        ],
+      ],
+    );
+    await tester.pumpWidget(_app(depot, draftId: 'brouillon-1'));
+    await tester.pumpAndSettle();
+    expect(find.text('Refaire la salle de bain'), findsOneWidget);
+    expect(find.text('Quelle surface fait la pièce ?'), findsOneWidget);
+    final envoyes = depot.envois.single['turns'] as List;
+    expect(envoyes.map((t) => t['text']), [
+      'Quels travaux souhaitez-vous ?',
+      'Refaire la salle de bain',
+      "Bonjour, je reprends ma demande là où je l'avais laissée.",
+    ]);
+    expect(depot.envois.single['draftId'], 'brouillon-1');
+  });
+
+  testWidgets(
+      'récapitulatif : photo retirée ni analysée ni publiée ; relancer '
+      "l'analyse remplace la précédente (C6, D5, F6)", (tester) async {
+    cadreTelephone(tester);
+    final depot = _DepotPublication(brouillon: {
+      'intro': 'Repeindre le séjour.',
+      'adresse': '75011 Paris',
+      'photos': [png],
+    });
+    await tester.pumpWidget(_app(depot, draftId: 'brouillon-1'));
+    await tester.pumpAndSettle();
+    expect(find.text('1 photo ajoutée'), findsOneWidget);
+    await _toucher(
+        tester,
+        find.byWidgetPredicate((w) =>
+            w is Semantics && w.properties.label == 'Retirer la photo 1 du projet'));
+    expect(find.text('Aucune'), findsOneWidget);
+
+    await _toucher(tester, find.widgetWithText(ClBouton, 'Continuer'));
+    expect(depot.analysePhotos, isEmpty);
+    expect(depot.remplacees, [null]);
+
+    await _toucher(tester, find.text("Relancer l'analyse"));
+    expect(depot.expertises, 2);
+    expect(depot.remplacees, [null, 'exp-1']);
+
+    await _toucher(tester, find.textContaining("J'accepte les conditions"));
+    await _toucher(tester, find.widgetWithText(ClBouton, 'Publier mon projet'));
+    expect(depot.publiePhotos, isEmpty);
+    expect(find.text('Votre demande est publiée'), findsOneWidget);
+  });
+
   test('récapitulatif : lecture tolérante et panneau sans prix', () {
+    expect(etapeProjet(null), (numero: 1, total: 6, libelle: 'vos travaux'));
+    expect(
+        etapeProjet({
+          'etape': {'numero': 9, 'total': 6, 'libelle': 'la ville'}
+        }),
+        (numero: 6, total: 6, libelle: 'la ville'));
+    expect(
+        toursHistorique([
+          {'role': 'user', 'text': ' Bonjour '},
+          {'role': 'system', 'text': 'x'},
+          {'role': 'assistant', 'text': ''},
+          'texte',
+        ]),
+        [('user', 'Bonjour')]);
     expect(texteChamp(['a', 'b']), 'a ; b');
     expect(texteChamp(4), '4');
     expect(piecesDuBrouillon('Cuisine'), [

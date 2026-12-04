@@ -5,6 +5,7 @@ import { useParams } from "next/navigation";
 import { useCallback, useEffect, useState } from "react";
 import { ClientTopbar, CHARTE_CLIENT } from "../../../../components/ClientTopbar";
 import { LienConnexionRetour } from "../../../../components/LienConnexionRetour";
+import { PrevenirSupport } from "../../../../components/PrevenirSupport";
 
 // Koji Client · « Comparer les propositions » (maquette CLI-01).
 // Ordinateur : un tableau, une colonne par entreprise. Téléphone : une carte
@@ -100,7 +101,7 @@ export default function ComparerPropositions() {
     corps = (
       <div className="kc-body" style={{ maxWidth: 520 }}>
         <p className="kc-p">Les propositions n'ont pas pu être chargées.</p>
-        <button type="button" className="kc-sec" onClick={charger}>Réessayer</button>
+        <button type="button" className="kc-sec" onClick={charger}>Réessayer</button><PrevenirSupport />
       </div>
     );
   } else if (etat === "chargement") {

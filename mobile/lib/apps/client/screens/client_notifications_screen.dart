@@ -8,6 +8,7 @@ import 'package:koji/apps/client/client_dates.dart';
 import 'package:koji/design/koji_client_charte.dart';
 import 'package:koji/features/marketplace/providers/marketplace_providers.dart';
 import 'package:koji/features/marketplace/repository/marketplace_repository.dart';
+import 'package:koji/apps/client/client_prevenir_support.dart';
 
 String _s(dynamic v) => v is String ? v.trim() : '';
 
@@ -248,6 +249,7 @@ class _ClientNotificationsScreenState
         Text('Impossible de charger vos notifications.',
             style: ClCharte.texte(14, couleur: ClCharte.gris)),
         ClBouton('Réessayer', secondaire: true, onPressed: actualiser),
+        const ClPrevenirSupport(page: 'app/client/notifications'),
       ]);
     } else {
       corps = ClCorps(onRefresh: actualiser, children: [
@@ -297,6 +299,12 @@ class _ClientNotificationsScreenState
             "l'avancement et la photo du jour, un signalement pris en compte, "
             "une réserve levée, la fin du chantier et la demande d'avis. "
             'Jamais de publicité.'),
+        // Renvoi vers la page qui règle vraiment (audit outils n° 46).
+        Align(
+          alignment: Alignment.centerLeft,
+          child: ClLien('Régler les notifications',
+              taille: 12, onTap: () => context.push('/client/parametres')),
+        ),
       ]);
     }
 

@@ -4,7 +4,7 @@ import Link from "next/link";
 import { useEffect, useState } from "react";
 import { Shell } from "../../../components/Shell";
 import { RechargeJetons } from "../../../components/RechargeJetons";
-import { apiGet } from "../../../lib/client-api";
+import { apiGet, apiSend } from "../../../lib/client-api";
 
 // Mes positions (maquette PRO-04) : la prochaine visite confirmée en tête,
 // puis une ligne par position avec son statut, sa dernière étape et ses
@@ -22,11 +22,28 @@ export default function MesPositionsPage() {
   const [erreur, setErreur] = useState("");
   const [recharge, setRecharge] = useState(false);
   const [paye, setPaye] = useState(false);
+  // « Relancer » (PRO-04) : le message proposé, relu et modifiable.
+  const [relance, setRelance] = useState(null);
+  const [envoi, setEnvoi] = useState(false);
+  const [info, setInfo] = useState("");
 
+  const charger = () => apiGet("/api/marketplace/positions").then(setData).catch((e) => setErreur(e.message));
   useEffect(() => {
     setPaye(new URLSearchParams(window.location.search).get("jetons") === "ok");
-    apiGet("/api/marketplace/positions").then(setData).catch((e) => setErreur(e.message));
+    charger();
   }, []);
+
+  async function relancer() {
+    if (!relance?.texte.trim()) return;
+    setEnvoi(true); setErreur("");
+    try {
+      await apiSend(`/api/marketplace/offres/${relance.offerId}/messages`, { message: relance.texte.trim(), relance: true });
+      setRelance(null);
+      setInfo("Relance envoyée : le client la reçoit dans Koji.");
+      charger();
+    } catch (e) { setErreur(e.message); }
+    setEnvoi(false);
+  }
 
   const positions = data?.positions || [];
   const v = data?.visiteConfirmee;
@@ -45,6 +62,7 @@ export default function MesPositionsPage() {
         </div>
       </div>
 
+      {info ? <p className="notice" role="status">{info}</p> : null}
       {paye ? <p className="notice" role="status">Paiement reçu : vos jetons sont ajoutés dès que Stripe le confirme (quelques secondes).</p> : null}
       {erreur ? <p className="notice" role="alert">{erreur}</p> : null}
 
@@ -84,7 +102,11 @@ export default function MesPositionsPage() {
                   <td><Statut p={p} /></td>
                   <td>{p.etape}</td>
                   <td>{p.jetons?.texte}</td>
-                  <td className="r"><Link className="link" href={`/marketplace/${p.offerId}`}>{p.etat === "rdv" ? "Ouvrir le fil" : "Voir"}</Link></td>
+                  <td className="r">
+                    {p.relance?.possible ? <><button type="button" className="link" onClick={() => setRelance({ offerId: p.offerId, titre: p.titre, texte: data.messageRelance || "" })}>Relancer</button>{" · "}</> : null}
+                    {p.fil && !p.termine ? <><Link className="link" href={`/messages?fil=${encodeURIComponent(p.fil)}`}>Ouvrir le fil</Link>{" · "}</> : null}
+                    <Link className="link" href={`/marketplace/${p.offerId}`}>Voir</Link>
+                  </td>
                 </tr>
               ))}
             </tbody>
@@ -93,6 +115,23 @@ export default function MesPositionsPage() {
       ) : null}
 
       <div className="rd-legend">Règle des jetons : réservés au positionnement, débités à la confirmation d'un rendez-vous par le client, rendus sinon (7 jours sans réponse, demande retirée ou expirée, client qui choisit une autre entreprise).</div>
+
+      {relance ? (
+        <>
+          <div className="env-scrim" onClick={envoi ? undefined : () => setRelance(null)} />
+          <section className="env-panel" role="dialog" aria-modal="true" aria-label="Relancer le client">
+            <div className="env-h"><h2>Relancer le client</h2><button type="button" className="link" onClick={() => setRelance(null)}>Fermer</button></div>
+            <div className="env-ch">
+              <span className="lab">{relance.titre} · une seule relance par chantier</span>
+              <textarea className="rd-ta" value={relance.texte} onChange={(e) => setRelance((r) => ({ ...r, texte: e.target.value }))} maxLength={2000} aria-label="Message de relance" />
+            </div>
+            <div className="env-act">
+              <button type="button" className="btn btn-sec" onClick={() => setRelance(null)} disabled={envoi}>Annuler</button>
+              <button type="button" className="btn btn-main" onClick={relancer} disabled={envoi || !relance.texte.trim()}>{envoi ? "Envoi…" : "Envoyer la relance"}</button>
+            </div>
+          </section>
+        </>
+      ) : null}
 
       {recharge ? <RechargeJetons jetons={data?.jetons} retour="/marketplace/positions" onClose={() => setRecharge(false)} /> : null}
     </Shell>

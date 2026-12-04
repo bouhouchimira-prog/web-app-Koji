@@ -116,7 +116,7 @@ describe("Koji Client : projets et propositions (CLI-01)", () => {
     assert.equal(liste[0].lien, "/client/chantier/q-cours");
     assert.equal(liste[1].detail, "Élec Service · devis à signer · 1 200,00 €");
     assert.equal(liste[1].lien, "/client/chantier/q-signer", "signé dans l'espace, pas par le lien");
-    assert.equal(liste[3].detail, "brouillon · commencé le 14 nov.");
+    assert.equal(liste[3].detail, "brouillon · 4 questions restent à répondre");
     assert.equal(liste[3].lien, "/client/radar/new?draftId=radar-draft-1&reprendre=1");
     assert.equal(liste[3].etiquettePleine, false);
     assert.equal(liste[4].attenue, true);
@@ -175,6 +175,8 @@ describe("Koji Client : projets et propositions (CLI-01)", () => {
     assert.equal(b.debut, "à préciser avec l'entreprise");
     assert.equal(b.visite, "1 créneau proposé pour la visite");
     assert.equal(b.decennale, "non renseignée");
+    // Audit outils n° 11 : pas de « 10 ans » sans décennale vérifiée.
+    assert.equal(b.garanties, "1 et 2 ans · décennale non renseignée");
     assert.deepEqual(b.resume, ["pas encore d'avis · début à préciser", "1 créneau proposé pour la visite"]);
     assert.deepEqual(b.action, { type: "rdv", libelle: "Prendre rendez-vous", principale: false, lien: "/client/radar/radar-1?entreprise=e2" });
     assert.equal(b.voir, "Voir la proposition de Rénov Est");

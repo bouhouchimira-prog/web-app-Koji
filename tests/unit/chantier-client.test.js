@@ -119,6 +119,16 @@ describe("Koji Client : chantier, paiements et documents (CLI-02)", () => {
     assert.match(vueDocuments(devis(), { factures: annulee, entreprise, maintenant }).find((d) => d.id === "g").detail, /annulée par l'avoir AV-2$/);
   });
 
+  it("nomme la « Facture de solde » quand plus aucune situation n'est attendue (maquette CLI-02)", () => {
+    const acompte = [facture("a", { type: "Acompte", status: "Payee", amountTtc: 1739.56, paidAt: "2026-11-09" })];
+    const ligne = (q, opts = {}) => vuePaiements(q, { factures: acompte, maintenant, ...opts }).lignes.find((l) => l.id === "a-venir");
+    assert.equal(`${ligne(devis()).titre} · ${ligne(devis()).detail}`, "Facture de solde · après la réception");
+    const recu = devis({ finChantier: { receptionLe: "2026-11-10T15:00:00.000Z" } });
+    assert.equal(`${ligne(recu).titre} · ${ligne(recu).detail}`, "Facture de solde · à venir");
+    const pv = vueDocuments(devis(), { entreprise, maintenant }).find((d) => d.id === "pv");
+    assert.equal(pv.detail, "disponible le 4 décembre · signé avec l'entreprise à la réception");
+  });
+
   it("explique la retenue de garantie, seulement si elle existe", () => {
     assert.equal(texteRetenue(null, ""), "");
     assert.match(texteRetenue({ retenue: { taux: 5 } }, ""), /^Une retenue de garantie de 5 % est prévue/);

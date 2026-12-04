@@ -31,6 +31,7 @@ class ProDevisGuideView extends StatefulWidget {
     required this.onSupprimer,
     required this.onEditionDetaillee,
     this.onApercu,
+    this.onVersions,
     this.choisirPhoto,
     this.feuilleOuverte = false,
     this.ligneOuverte,
@@ -63,6 +64,9 @@ class ProDevisGuideView extends StatefulWidget {
   final void Function(String roomId, DevisLine ligne) onSupprimer;
   final VoidCallback onEditionDetaillee;
   final VoidCallback? onApercu;
+
+  /// Écran Versions (PRO-03.6), pendant la préparation d'une nouvelle version.
+  final VoidCallback? onVersions;
 
   /// Photo du chantier pour Koji (data URL JPEG), ou null.
   final Future<String?> Function()? choisirPhoto;
@@ -880,6 +884,7 @@ class _ProDevisGuideViewState extends State<ProDevisGuideView> {
                       children: [
                         ProPill(label: 'Client, dates, provisions et mentions', onTap: widget.onEditionDetaillee),
                         if (widget.onApercu != null) ProPill(label: 'Aperçu PDF', onTap: widget.onApercu!),
+                        if (widget.onVersions != null) ProPill(label: 'Versions', onTap: widget.onVersions!),
                       ],
                     ),
                   ),

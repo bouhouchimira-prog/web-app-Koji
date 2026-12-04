@@ -12,9 +12,9 @@ import 'package:koji/apps/client/screens/client_urgence_screen.dart'
     show urgencesClientRepositoryProvider;
 import 'package:koji/apps/client/client_widgets.dart';
 import 'package:koji/design/koji_client_charte.dart';
-import 'package:koji/design/koji_shell.dart';
 import 'package:koji/features/client/providers/client_providers.dart';
 import 'package:koji/features/marketplace/providers/marketplace_providers.dart';
+import 'package:koji/apps/client/client_prevenir_support.dart';
 
 String _s(dynamic v) => v is String ? v.trim() : '';
 
@@ -104,6 +104,12 @@ class ClientAccueilScreen extends ConsumerWidget {
             .contains(p['type']))
         .toList();
 
+    final attendus = ((donnees['attendus'] as List?) ?? const [])
+        .map(_s)
+        .where((l) => l.isNotEmpty)
+        .toList();
+    final grandEcran = MediaQuery.sizeOf(context).width > 760;
+
     final bonjour = _s(donnees['bonjour']);
     final nom = bonjour.isNotEmpty ? bonjour : _s(account?.firstName);
 
@@ -144,12 +150,16 @@ class ClientAccueilScreen extends ConsumerWidget {
         Text('Impossible de charger vos projets.',
             style: ClCharte.texte(14, couleur: ClCharte.gris)),
         ClBouton('Réessayer', secondaire: true, onPressed: recharger),
+        const ClPrevenirSupport(page: 'app/client/projets'),
       ] else if (vide)
         // Liste vide expliquée (maquette PRO-19, comme le site).
         Text(
             "Vous n'avez pas encore de projet. Décrivez vos travaux : votre "
             'demande et les propositions des entreprises arriveront ici.',
             style: ClCharte.texte(14, couleur: ClCharte.gris, hauteur: 1.45)),
+      // « Ce qui vous attend » (à payer, à signer, visite confirmée) : sur
+      // grand écran seulement, comme la maquette (audit outils n° 3).
+      if (grandEcran && attendus.isNotEmpty) _CeQuiVousAttend(attendus),
       ClBouton('Nouveau projet',
           onPressed: () => ouvrirNouveauProjet(context, ref)),
       const ClInfo(
@@ -176,25 +186,6 @@ class ClientAccueilScreen extends ConsumerWidget {
 
     Future<void> actualiser() async => recharger();
 
-    // Grand écran : la coquille a déjà son bandeau, sa cloche et son menu ;
-    // on y pose le même contenu, en colonne.
-    if (context.findAncestorWidgetOfExactType<KojiContentArea>() != null) {
-      return Scaffold(
-        backgroundColor: ClCharte.riz,
-        body: Align(
-          alignment: Alignment.topLeft,
-          child: ConstrainedBox(
-            constraints: const BoxConstraints(maxWidth: 720),
-            child: ClCorps(
-              padding: const EdgeInsets.fromLTRB(32, 28, 32, 32),
-              onRefresh: actualiser,
-              children: blocs,
-            ),
-          ),
-        ),
-      );
-    }
-
     return Scaffold(
       backgroundColor: ClCharte.riz,
       body: Column(
@@ -205,7 +196,13 @@ class ClientAccueilScreen extends ConsumerWidget {
             nonLues: nonLues,
             onNotifications: () => context.push('/client/notifications'),
           ),
-          Expanded(child: ClCorps(onRefresh: actualiser, children: blocs)),
+          // Tablette : largeur de lecture, comme les écrans en ClEcran
+          // (audit outils n° 69).
+          Expanded(
+            child: ClLargeur(
+              child: ClCorps(onRefresh: actualiser, children: blocs),
+            ),
+          ),
         ],
       ),
     );
@@ -244,6 +241,39 @@ class ClientAccueilScreen extends ConsumerWidget {
       etiquettePleine: p['etiquettePleine'] != false,
       attenue: p['attenue'] == true,
       onTap: id.isEmpty ? null : () => context.push(route),
+    );
+  }
+}
+
+/// Encadré « Ce qui vous attend » (aside `.kc-a` du site) : les lignes
+/// servies par /api/client/projets, telles quelles.
+class _CeQuiVousAttend extends StatelessWidget {
+  const _CeQuiVousAttend(this.lignes);
+
+  final List<String> lignes;
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      padding: const EdgeInsets.all(14),
+      decoration: BoxDecoration(
+        color: ClCharte.blanc,
+        border: Border.all(color: ClCharte.ligne),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text('Ce qui vous attend',
+              style: ClCharte.texte(14, graisse: FontWeight.w700)),
+          for (final l in lignes)
+            Padding(
+              padding: const EdgeInsets.only(top: 6),
+              child: Text(l,
+                  style: ClCharte.texte(13,
+                      couleur: ClCharte.gris, hauteur: 1.4)),
+            ),
+        ],
+      ),
     );
   }
 }

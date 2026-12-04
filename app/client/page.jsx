@@ -5,6 +5,7 @@ import { useCallback, useEffect, useState } from "react";
 import { ClientTopbar, CHARTE_CLIENT } from "../../components/ClientTopbar";
 import UrgenceEntree from "../../components/UrgenceEntree";
 import { LienConnexionRetour } from "../../components/LienConnexionRetour";
+import { PrevenirSupport } from "../../components/PrevenirSupport";
 
 // Koji Client · « Mes projets » (maquette CLI-01). Une seule liste : les
 // chantiers, les demandes publiées avec leurs propositions, les brouillons.
@@ -76,7 +77,7 @@ export default function MesProjets() {
           </div>
 
           {etat === "erreur" ? (
-            <div className="kc-err"><span>Vos projets n'ont pas pu être chargés.</span><button type="button" className="kc-sec" onClick={charger}>Réessayer</button></div>
+            <div className="kc-err"><span>Vos projets n'ont pas pu être chargés.</span><button type="button" className="kc-sec" onClick={charger}>Réessayer</button><PrevenirSupport /></div>
           ) : etat === "chargement" ? (
             <p className="kc-vide">Chargement de vos projets…</p>
           ) : nombre === 0 ? (
@@ -109,7 +110,7 @@ export default function MesProjets() {
           {etat === "erreur" ? (
             <>
               <p className="kc-s">Vos projets n'ont pas pu être chargés.</p>
-              <button type="button" className="kc-sec" onClick={charger}>Réessayer</button>
+              <button type="button" className="kc-sec" onClick={charger}>Réessayer</button><PrevenirSupport />
             </>
           ) : etat === "chargement" ? (
             <p className="kc-s">Chargement de vos projets…</p>

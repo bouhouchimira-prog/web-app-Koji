@@ -25,6 +25,9 @@ import 'package:koji/features/account/revocation_apple.dart';
 /// des conditions particuliers, encore en attente de l'avocat (revue du
 /// 30 nov. : Apple veut une politique lisible).
 const pagesLegalesUrl = 'https://getkoji.io/legal/confidentialite';
+const pagesLegalesConditionsUrl =
+    'https://getkoji.io/legal/conditions-particuliers';
+const pagesLegalesCookiesUrl = 'https://getkoji.io/legal/cookies';
 
 /// Page de suppression du site, quand aucune session n'est ouverte dans
 /// l'app (accès par code de chantier).
@@ -95,6 +98,27 @@ final clientNotificationsTelephoneProvider =
   } catch (_) {
     return null;
   }
+});
+
+/// « Sur ce téléphone · désactivées » touché (audit outils n° 53) : redemande
+/// l'autorisation (Android 13 et plus, iOS jamais décidé) ; sur iPhone, si
+/// elle reste refusée, ouvre les réglages de l'app (`app-settings:`). Sans
+/// nouveau paquet : Android n'a pas d'adresse publique pour ses réglages,
+/// la ligne dit alors où aller. Remplacé dans les tests.
+final clientAutoriserNotificationsProvider =
+    Provider<Future<void> Function()>((ref) {
+  return () async {
+    try {
+      if (Firebase.apps.isEmpty) return;
+      final r = await FirebaseMessaging.instance.requestPermission();
+      final refuse = r.authorizationStatus == AuthorizationStatus.denied;
+      if (refuse && Platform.isIOS) {
+        await launchUrl(Uri.parse('app-settings:'));
+      }
+    } catch (_) {
+      // Rien à faire : la ligne garde son texte.
+    }
+  };
 });
 
 /// Familles de notifications envoyées sur le téléphone (maquette CLI-06),
@@ -320,9 +344,9 @@ class _ClientParametresScreenState
     }
   }
 
-  Future<void> _ouvrirPagesLegales() async {
+  Future<void> _ouvrirPagesLegales([String url = pagesLegalesUrl]) async {
     try {
-      await launchUrl(Uri.parse(pagesLegalesUrl),
+      await launchUrl(Uri.parse(url),
           mode: LaunchMode.externalApplication);
     } catch (_) {
       _message("Impossible d'ouvrir les pages légales.");
@@ -407,6 +431,13 @@ class _ClientParametresScreenState
             false => 'désactivées : à autoriser dans les réglages du téléphone',
             null => 'selon les réglages du téléphone',
           },
+          onTap: ref.watch(clientNotificationsTelephoneProvider).valueOrNull ==
+                  false
+              ? () async {
+                  await ref.read(clientAutoriserNotificationsProvider)();
+                  ref.invalidate(clientNotificationsTelephoneProvider);
+                }
+              : null,
         ),
         for (final (cle, titre, detail) in clientFamillesNotifications)
           _bascule(cle, titre, detail),
@@ -447,10 +478,20 @@ class _ClientParametresScreenState
         Wrap(
           crossAxisAlignment: WrapCrossAlignment.center,
           children: [
-            Text('Conditions particuliers, confidentialité et cookies : ',
+            // Trois liens comme le site (audit outils n° 54) ; le contenu
+            // des pages attend l'avocat.
+            ClLien('Conditions particuliers',
+                taille: 12,
+                onTap: () =>
+                    _ouvrirPagesLegales(pagesLegalesConditionsUrl)),
+            Text(', ', style: ClCharte.texte(12, couleur: ClCharte.gris)),
+            ClLien('confidentialité', taille: 12, onTap: _ouvrirPagesLegales),
+            Text(' et ', style: ClCharte.texte(12, couleur: ClCharte.gris)),
+            ClLien('cookies',
+                taille: 12,
+                onTap: () => _ouvrirPagesLegales(pagesLegalesCookiesUrl)),
+            Text(' : pages légales.',
                 style: ClCharte.texte(12, couleur: ClCharte.gris)),
-            ClLien('pages légales', taille: 12, onTap: _ouvrirPagesLegales),
-            Text('.', style: ClCharte.texte(12, couleur: ClCharte.gris)),
           ],
         ),
       ]),

@@ -7,6 +7,7 @@ import 'package:koji/apps/entreprise/avenant/pro_avenant_screens.dart' show ProA
 import 'package:koji/apps/entreprise/chantiers/pro_fiche_chantier_screen.dart';
 import 'package:koji/apps/entreprise/entreprise_shell.dart';
 import 'package:koji/apps/entreprise/radar/pro_radar_screens.dart' show FicheRadarChargee;
+import 'package:koji/apps/entreprise/radar/pro_radar_liste.dart';
 import 'package:koji/core/route_args.dart';
 import 'package:koji/features/archives/archives_screen.dart';
 import 'package:koji/features/auth/business_info_screen.dart';
@@ -364,6 +365,11 @@ GoRouter buildEntrepriseRouter({bool requireSession = true}) => GoRouter(
                 state,
                 SuiviInterventionScreen(id: state.pathParameters['id']!),
               ),
+            ),
+            // Radar des chantiers (maquette PRO-04) : page du menu.
+            GoRoute(
+              path: proRadarRoute,
+              pageBuilder: (context, state) => _buildPageWithTransition(context, state, const ProRadarListeScreen()),
             ),
             // Urgences (maquette PRO-17).
             GoRoute(

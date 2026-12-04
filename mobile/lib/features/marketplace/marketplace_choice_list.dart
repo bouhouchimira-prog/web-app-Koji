@@ -128,12 +128,20 @@ class _MarketplaceChoiceListState extends State<MarketplaceChoiceList> {
             ),
             const SizedBox(height: 12),
           ],
+          // Comme le site (audit C1).
+          if (widget.multiple) ...[
+            Text('Plusieurs choix possibles.',
+                style: TextStyle(fontSize: 13, color: p.muted)),
+            const SizedBox(height: 8),
+          ],
           for (final option in _allOptions) ...[
             _ChoiceRow(
               label: option,
               selected: option == _otherOption
                   ? _otherOpen
                   : _selected.contains(option),
+              // Choix unique : annoncé comme un groupe exclusif (audit F8).
+              exclusif: !widget.multiple && option != _otherOption,
               onTap: () => _toggle(option),
             ),
             const SizedBox(height: 8),
@@ -170,11 +178,13 @@ class _ChoiceRow extends StatelessWidget {
     required this.label,
     required this.selected,
     required this.onTap,
+    this.exclusif = false,
   });
 
   final String label;
   final bool selected;
   final VoidCallback onTap;
+  final bool exclusif;
 
   @override
   Widget build(BuildContext context) {
@@ -182,6 +192,7 @@ class _ChoiceRow extends StatelessWidget {
     // Accessibilité (lot D, audit F8) : l'état coché est annoncé.
     return Semantics(
       checked: selected,
+      inMutuallyExclusiveGroup: exclusif,
       button: true,
       label: label,
       excludeSemantics: true,

@@ -4,7 +4,7 @@ import { addHistory, readDb, writeDb } from "../../../../lib/db";
 import { getSupabaseAdmin } from "../../../../lib/supabase";
 import { chantierDuClient } from "../../../../lib/portal-acces";
 import { auteurPublic } from "../../../../lib/avis";
-import { alerteChantier, reserveDuClient, signalementPossible } from "../../../../lib/signalement-chantier";
+import { alerteChantier, reserveDuClient, signalementPossible, signalementsDuClient } from "../../../../lib/signalement-chantier";
 import { fixText } from "../../../../lib/text";
 import { jourDeParis, plusAns } from "../../../../lib/cloture-chantier";
 import { BUCKET_CHANTIER } from "../../../../lib/cloture-db";
@@ -19,6 +19,17 @@ import { BUCKET_CHANTIER } from "../../../../lib/cloture-db";
 // séparés par des virgules).
 
 const TYPES = { "image/jpeg": "jpg", "image/png": "png", "image/webp": "webp" };
+
+// « Vos signalements » (audit outils n° 25) : ce que le client a signalé
+// sur ce chantier et où en est chaque réserve. ?quoteId=…
+export async function GET(request) {
+  const db = await readDb();
+  const quoteId = new URL(request.url).searchParams.get("quoteId");
+  const r = await chantierDuClient(request, db, quoteId);
+  if (r.erreur) return badRequest(r.erreur, r.code);
+  const duChantier = (db.reserves || []).filter((x) => x.userId === r.chantier.user_id);
+  return ok({ signalements: signalementsDuClient(duChantier, r.chantier.id) });
+}
 
 export async function POST(request) {
   let form;

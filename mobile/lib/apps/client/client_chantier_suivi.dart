@@ -39,6 +39,10 @@ final clientAccordRealisationProvider = FutureProvider.autoDispose
     .family<Map<String, dynamic>?, String>((ref, quoteId) =>
         ref.watch(marketplaceRepositoryProvider).getAccordRealisation(quoteId));
 
+final clientSignalementsProvider = FutureProvider.autoDispose
+    .family<List<Map<String, dynamic>>, String>((ref, quoteId) =>
+        ref.watch(marketplaceRepositoryProvider).getSignalementsClient(quoteId));
+
 final clientMessagesProjetProvider = FutureProvider.autoDispose
     .family<List<Map<String, dynamic>>, String>((ref, projectId) => projectId
             .isEmpty
@@ -217,6 +221,8 @@ class _ClSignalementState extends ConsumerState<ClSignalement> {
           );
       if (!mounted) return;
       _message.clear();
+      // « Vos signalements » relu : le nouveau y apparaît.
+      ref.invalidate(clientSignalementsProvider(widget.quoteId));
       setState(() {
         _numero = _s(mapSite(r['reserve'])['numero']);
         _envoye = true;
@@ -794,6 +800,41 @@ class _ClAccordRealisationState extends ConsumerState<ClAccordRealisation> {
       if (_erreurTexte.isNotEmpty)
         Text(_erreurTexte, style: ClCharte.texte(13, graisse: FontWeight.w600)),
     ]);
+  }
+}
+
+// ─── Vos signalements (n° 25) ────────────────────────────────────────────
+
+/// Ce que le client a signalé sur le chantier, avec son numéro (R2…) et
+/// où en est la réserve, comme le site (components/ClientSignalements.jsx).
+class ClSignalements extends ConsumerWidget {
+  const ClSignalements({super.key, required this.quoteId});
+
+  final String quoteId;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final liste =
+        ref.watch(clientSignalementsProvider(quoteId)).valueOrNull ?? const [];
+    if (liste.isEmpty) return const SizedBox.shrink();
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        Padding(
+          padding: const EdgeInsets.only(top: ClCharte.ecart, bottom: 8),
+          child: Text('Vos signalements', style: ClCharte.titre(18)),
+        ),
+        for (final s in liste)
+          ClRangee(
+            titre: [_s(s['numero']), _s(s['titre'])]
+                .where((x) => x.isNotEmpty)
+                .join(' · '),
+            detail: [_s(s['detail']), _s(s['libelle'])]
+                .where((x) => x.isNotEmpty)
+                .join(' · '),
+          ),
+      ],
+    );
   }
 }
 

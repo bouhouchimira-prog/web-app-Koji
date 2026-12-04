@@ -6,6 +6,7 @@ import { ClientTopbar, CHARTE_CLIENT } from "../../../../components/ClientTopbar
 import { AdresseVisiteChamp } from "../../../../components/AdresseVisiteChamp";
 import { euro, shortDate } from "../../../../lib/pricing";
 import { MESSAGE_ADRESSE_VISITE, adresseExacteManquante } from "../../../../lib/adresse-demande";
+import { BoutonPiece, PiecesMessage } from "../../../../components/PieceJointe";
 import "../../cli02.css";
 import "../../cli03.css";
 import "../radar-client.css";
@@ -254,6 +255,59 @@ export default function RadarOffreDetailPage() {
 
   const hasResponse = (proposalId) => messages.some((m) => m.respondsToId === proposalId);
 
+  // Signaler / Bloquer l'entreprise (CLI-03, ligne 21), comme dans Messages.
+  const [info, setInfo] = useState("");
+  async function signalerEntreprise(nature = "contenu") {
+    const conv = conversations.find((c) => c.entrepriseUserId === activeEntrepriseId);
+    const nom = conv?.snapshot?.raisonSociale || "Entreprise";
+    const id = `radar:${params.id}:${activeEntrepriseId}`;
+    const extrait = (conv?.messages || []).filter((m) => m.senderType === "entreprise").slice(-5).map((m) => m.message).join(" / ");
+    const r = await fetch("/api/support/report", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      credentials: "same-origin",
+      body: JSON.stringify({
+        message: `[${nature === "blocage" ? "Blocage" : "Signalement contenu"}] Conversation avec ${nom}
+Type : conversation · id : ${id}${extrait ? `
+Derniers messages : ${extrait}` : ""}`,
+        accountType: "particulier",
+        page: `site/conversation/${id}`,
+        nature,
+        cible: { type: "conversation", id }
+      })
+    });
+    if (!r.ok) throw new Error("Le signalement n'est pas parti. Réessayez.");
+  }
+  async function signaler() {
+    setError(""); setInfo("");
+    try { await signalerEntreprise("contenu"); setInfo("Merci, l'équipe Koji va regarder cette conversation."); } catch (e) { setError(e.message); }
+  }
+  async function bloquer() {
+    if (!activeEntrepriseId) return;
+    if (!window.confirm(`Bloquer ${nomActif} ?
+
+Ses messages seront masqués et elle ne pourra plus vous écrire, pour toutes vos demandes. L'équipe Koji est prévenue. Vous pourrez la débloquer depuis Messages.`)) return;
+    setSending(true); setError(""); setInfo("");
+    try {
+      const r = await fetch("/api/client/blocages", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        credentials: "same-origin",
+        body: JSON.stringify({ entrepriseUserId: activeEntrepriseId, offerId: params.id })
+      });
+      const data = await r.json().catch(() => ({}));
+      if (!r.ok) throw new Error(data.error || "Le blocage n'a pas pu être enregistré.");
+      signalerEntreprise("blocage").catch(() => {});
+      setMessages((prev) => prev.filter((m) => !(m.entrepriseUserId === activeEntrepriseId && m.senderType === "entreprise")));
+      setInfo(`${nomActif} est bloquée : ses messages sont masqués. Vous pouvez la débloquer depuis Messages.`);
+      setActiveEntrepriseId(null);
+    } catch (e) {
+      setError(e.message);
+    } finally {
+      setSending(false);
+    }
+  }
+
   async function grantPhotos() {
     if (!activeEntrepriseId) return;
     setSending(true);
@@ -460,7 +514,9 @@ export default function RadarOffreDetailPage() {
         <div className="kc3-chat">
           {activeConversation.messages.map((m) => (
             <div key={m.id} className={`kc3-bub ${m.senderType === "particulier" ? "out" : "in"}${m.kind === "rdv_proposal" && m.senderType === "entreprise" ? " rdv" : ""}`}>
+              {m.auteur && m.senderType === "entreprise" ? <b>{m.auteur}</b> : null}
               {m.message}
+              <PiecesMessage pieces={m.pieces} className="kcx-orig" />
               {m.kind === "rdv_proposal" && m.senderType === "entreprise" && !hasResponse(m.id) ? (
                 <>
                   {demanderAdresse ? (
@@ -510,6 +566,17 @@ export default function RadarOffreDetailPage() {
         ) : (
           <div className="kc3-outils">
             <button type="button" className="kc3-lien" onClick={() => setShowRdvForm(true)}>Proposer un rendez-vous</button>
+            <BoutonPiece className="kc3-lien" disabled={sending} onPiece={async (piece) => {
+              const response = await fetch(`/api/marketplace/offres/${params.id}/messages`, {
+                method: "POST",
+                headers: { "Content-Type": "application/json" },
+                body: JSON.stringify({ message: draft.trim(), piece, entrepriseUserId: activeEntrepriseId })
+              });
+              const data = await response.json().catch(() => ({}));
+              if (!response.ok) throw new Error(data.error || "La pièce jointe n'est pas partie.");
+              setMessages((prev) => [...prev, data.message]);
+              setDraft("");
+            }} />
             {offre.photos?.length > 0 &&
             activeConversation.messages.some((m) => m.kind === "photo_request") &&
             !activeConversation.messages.some((m) => m.kind === "photo_grant") ? (
@@ -519,6 +586,10 @@ export default function RadarOffreDetailPage() {
             ) : null}
           </div>
         )}
+        <div className="kc3-outils">
+          <button type="button" className="kc3-lien" onClick={signaler} disabled={sending}>Signaler la conversation</button>
+          <button type="button" className="kc3-lien" onClick={bloquer} disabled={sending}>Bloquer cette entreprise</button>
+        </div>
       </div>
     </section>
   );
@@ -539,6 +610,7 @@ export default function RadarOffreDetailPage() {
           {!loading && offre ? (
             <>
               {error ? <p className="kc-alerte" role="alert">{error}</p> : null}
+              {info ? <p className="kc-info" role="status">{info}</p> : null}
               <div className="kc3-cols kcr-cols">
                 {demande}
                 {entreprises}

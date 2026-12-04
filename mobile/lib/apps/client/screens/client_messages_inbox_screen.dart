@@ -1,6 +1,9 @@
+import 'dart:convert';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
+import 'package:image_picker/image_picker.dart';
 import 'package:url_launcher/url_launcher.dart';
 
 import 'package:koji/app/koji_web_api_client.dart';
@@ -9,6 +12,7 @@ import 'package:koji/apps/client/client_chantier_widgets.dart'
     show clientOuvrirFichierProvider;
 import 'package:koji/apps/client/client_dates.dart';
 import 'package:koji/design/koji_client_charte.dart';
+import 'package:koji/features/marketplace/agenda_ics.dart';
 import 'package:koji/features/marketplace/marketplace_address.dart'
     show adresseExacteManquante;
 import 'package:koji/features/marketplace/marketplace_traduction.dart';
@@ -16,6 +20,7 @@ import 'package:koji/features/marketplace/marketplace_visite_adresse.dart';
 import 'package:koji/features/marketplace/providers/marketplace_providers.dart';
 import 'package:koji/features/marketplace/repository/marketplace_repository.dart';
 import 'package:koji/features/moderation/moderation.dart';
+import 'package:koji/apps/client/client_prevenir_support.dart';
 
 String _s(dynamic v) => v is String ? v.trim() : '';
 
@@ -68,6 +73,38 @@ List<Map<dynamic, dynamic>> _pieces(Map<String, dynamic> m) =>
         .where((p) => _s(p['nom']).isNotEmpty)
         .toList();
 
+/// « Vu » (audit du 1er déc., ligne 30) : l'identifiant du dernier message
+/// envoyé par le client si l'entreprise a ouvert le fil après lui.
+String dernierVuClient(Map<String, dynamic> fil) {
+  final vuLe = DateTime.tryParse(_s(fil['vuParEntrepriseLe']));
+  if (vuLe == null) return '';
+  final envoyes = _messages(fil).where((m) => m['senderType'] == 'particulier').toList();
+  if (envoyes.isEmpty) return '';
+  final dernier = envoyes.reduce((a, b) => _s(a['createdAt']).compareTo(_s(b['createdAt'])) >= 0 ? a : b);
+  final le = DateTime.tryParse(_s(dernier['createdAt']));
+  return le != null && !le.isAfter(vuLe) ? _s(dernier['id']) : '';
+}
+
+/// Le client a ouvert un fil du Radar : l'entreprise voit « vu » (POST
+/// /api/client/messages { action: lu }). Remplacé dans les tests.
+final clientFilLuProvider = Provider<Future<void> Function(String fil)>(
+  (ref) => (fil) async {
+    await ref.read(kojiWebApiClientProvider).postJson('/api/client/messages', {'action': 'lu', 'fil': fil});
+  },
+);
+
+/// Photo jointe dans un fil du Radar (data URL, 4 Mo au plus, ligne 20).
+/// Remplacé dans les tests.
+final clientJoindrePieceProvider = Provider<Future<void> Function(Map<String, dynamic> fil, String nom, String dataUrl, String texte)>(
+  (ref) => (fil, nom, dataUrl, texte) async {
+    await ref.read(kojiWebApiClientProvider).postJson('/api/marketplace/offres/${fil['offerId']}/messages', {
+      'entrepriseUserId': fil['entrepriseUserId'],
+      'message': texte,
+      'piece': {'nom': nom, 'dataUrl': dataUrl},
+    });
+  },
+);
+
 /// « Messages » (maquette CLI-03) : un fil par entreprise et par demande
 /// (Radar des Chantiers, /api/client/messages), les fils des devis signés ou
 /// envoyés (« devis:<id> ») et des demandes KojiPage (« kojipage:<id> »),
@@ -97,6 +134,7 @@ class _ClientMessagesInboxScreenState
   String? _ouvert;
   final _brouillon = TextEditingController();
   final _marques = <String>{};
+  final _vus = <String>{};
   bool _envoi = false;
   String? _erreur;
 
@@ -170,6 +208,53 @@ class _ClientMessagesInboxScreenState
       ref.invalidate(clientNotificationsProvider);
     } catch (_) {
       // Comme sur le site : la lecture n'empêche rien.
+    }
+  }
+
+  /// Fil du Radar ouvert : l'entreprise verra « vu » (une fois par
+  /// ouverture de l'écran). Jamais bloquant.
+  Future<void> _signalerLu(Map<String, dynamic> fil) async {
+    try {
+      await ref.read(clientFilLuProvider)(_cle(fil));
+    } catch (_) {
+      // « Vu » n'empêche rien.
+    }
+  }
+
+  /// Photo de la galerie, réduite avant l'envoi.
+  Future<void> _joindrePhoto(Map<String, dynamic> fil) async {
+    final XFile? photo;
+    try {
+      photo = await ImagePicker().pickImage(source: ImageSource.gallery, maxWidth: 2000, maxHeight: 2000, imageQuality: 80);
+    } catch (_) {
+      if (mounted) setState(() => _erreur = "La galerie n'a pas pu s'ouvrir.");
+      return;
+    }
+    if (photo == null) return;
+    final octets = await photo.readAsBytes();
+    final nom = photo.name.isEmpty ? 'photo.jpg' : photo.name;
+    final type = nom.toLowerCase().endsWith('.png') ? 'image/png' : 'image/jpeg';
+    final texte = _brouillon.text.trim();
+    await _poster(() async {
+      await ref.read(clientJoindrePieceProvider)(fil, nom, 'data:$type;base64,${base64Encode(octets)}', texte);
+      _brouillon.clear();
+    });
+  }
+
+  /// « Ajouter à mon agenda » : la visite confirmée en fichier .ics.
+  Future<void> _ajouterAgenda(Map<String, dynamic> fil, Map<String, String> visite) async {
+    final offre = fil['offre'] is Map ? fil['offre'] as Map : const {};
+    final contenu = visiteIcs(
+      debut: visite['rdvDate']!,
+      uid: '${fil['offerId']}-${fil['entrepriseUserId']}-${visite['id']}',
+      titre: 'Visite · ${_nom(fil)}',
+      lieu: _s(offre['address']),
+      description: _demande(fil),
+    );
+    try {
+      await ref.read(ajouterAgendaProvider)(contenu, nomFichierIcs(visite['rdvDate']!));
+    } catch (_) {
+      if (mounted) setState(() => _erreur = "L'agenda n'a pas pu s'ouvrir.");
     }
   }
 
@@ -330,6 +415,10 @@ class _ClientMessagesInboxScreenState
       final fil = ouvert;
       WidgetsBinding.instance.addPostFrameCallback((_) => _marquerLu(fil));
     }
+    if (ouvert != null && typeFil(ouvert) == 'radar' && _s(ouvert['offerId']).isNotEmpty && _vus.add(_cle(ouvert))) {
+      final fil = ouvert;
+      WidgetsBinding.instance.addPostFrameCallback((_) => _signalerLu(fil));
+    }
     final maintenant = widget.maintenant ?? DateTime.now();
 
     return PopScope(
@@ -364,6 +453,7 @@ class _ClientMessagesInboxScreenState
         Text('Impossible de charger vos messages.',
             style: ClCharte.texte(14, couleur: ClCharte.gris)),
         ClBouton('Réessayer', secondaire: true, onPressed: actualiser),
+        const ClPrevenirSupport(page: 'app/client/messages'),
       ]);
     } else if (fils.isEmpty) {
       corps = ClCorps(onRefresh: actualiser, children: [
@@ -515,6 +605,8 @@ class _ClientMessagesInboxScreenState
         radar && messages.any((m) => m['kind'] == 'photo_request');
     final photosMontrees = messages.any((m) => m['kind'] == 'photo_grant');
     final quoteId = _s(fil['quoteId']);
+    final vuId = radar ? dernierVuClient(fil) : '';
+    final visites = radar && !bloque ? visitesConfirmees(messages, maintenant) : const <Map<String, String>>[];
 
     Widget bulle(Map<String, dynamic> m) {
       final date = lireDate(m['createdAt']);
@@ -597,7 +689,7 @@ class _ClientMessagesInboxScreenState
         envoyee: envoyee,
         // Nom de la personne seulement s'il est enregistré avec le message.
         auteur: _s(m['auteur']),
-        note: date == null ? '' : horodatage(date, maintenant),
+        note: date == null ? '' : '${horodatage(date, maintenant)}${_s(m['id']).isNotEmpty && _s(m['id']) == vuId ? ' · vu' : ''}',
         actions: switch (sous.length) {
           0 => null,
           1 => sous.first,
@@ -616,7 +708,24 @@ class _ClientMessagesInboxScreenState
     }
 
     // Du plus récent au plus ancien : la liste part du bas, comme un fil.
+    // Liste inversée : le premier bloc est en bas, près de la saisie.
     final blocs = <Widget>[
+      // Photo jointe (fil du Radar), juste au-dessus de la saisie.
+      if (radar && !bloque)
+        Align(
+          alignment: Alignment.centerLeft,
+          child: ClLien('Joindre une photo', taille: 12, onTap: () => _envoi ? null : _joindrePhoto(fil)),
+        ),
+      // CLI-03 : comme sur le site, sous le fil.
+      Text('Vos messages sont traduits pour les compagnons qui le souhaitent ; en cas de doute, le texte original fait foi.',
+          style: ClCharte.texte(11.5, couleur: ClCharte.gris)),
+      // Visite confirmée : « Ajouter à mon agenda » (.ics).
+      for (final v in visites)
+        Align(
+          alignment: Alignment.centerLeft,
+          child: ClLien('Visite confirmée · ${horodatage(DateTime.parse(v['rdvDate']!).toLocal(), maintenant)} · Ajouter à mon agenda',
+              taille: 12, onTap: () => _ajouterAgenda(fil, v)),
+        ),
       if (_erreur != null)
         Text(_erreur!, style: ClCharte.texte(13, couleur: ClCharte.gris)),
       if (bloque)

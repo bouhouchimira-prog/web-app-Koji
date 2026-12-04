@@ -8,6 +8,7 @@ import { estPourClient, heureNotification, parJour, CE_QUE_KOJI_ENVOIE, OU_LES_R
 import "../cli03.css";
 import { LienConnexionRetour } from "../../../components/LienConnexionRetour";
 import { compteClient } from "../../../lib/compte-client-navigateur";
+import { PrevenirSupport } from "../../../components/PrevenirSupport";
 
 // Koji Client · Notifications (maquette CLI-04). Liste par jour ; non lue =
 // titre gras et point marine ; l'action attend dans le détail
@@ -70,7 +71,7 @@ export default function ClientNotificationsPage() {
     </div>
   ));
   const corps = etat === "erreur" ? (
-    <div className="kc-err"><span>Vos notifications n'ont pas pu être chargées.</span><button type="button" className="kc-sec" onClick={charger}>Réessayer</button></div>
+    <div className="kc-err"><span>Vos notifications n'ont pas pu être chargées.</span><button type="button" className="kc-sec" onClick={charger}>Réessayer</button><PrevenirSupport /></div>
   ) : etat === "chargement" ? (
     <p className="kc-vide">Chargement…</p>
   ) : notifications.length === 0 ? (
@@ -110,7 +111,7 @@ export default function ClientNotificationsPage() {
           {etat === "erreur" ? (
             <>
               <p className="kc-s">Vos notifications n'ont pas pu être chargées.</p>
-              <button type="button" className="kc-sec" onClick={charger}>Réessayer</button>
+              <button type="button" className="kc-sec" onClick={charger}>Réessayer</button><PrevenirSupport />
             </>
           ) : etat === "chargement" ? (
             <p className="kc-s">Chargement…</p>

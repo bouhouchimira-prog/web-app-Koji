@@ -828,6 +828,14 @@ class UrgenceSuiviView extends StatelessWidget {
               secondaire: true,
               onPressed: () => onFacture!(texteDe(facture['pdf']), 'Facture ${texteDe(facture['numero'])}'),
             ),
+          // Devis séparé préparé sur place (audit outils n° 40).
+          if (texteDe(mapDe(u['devisSepare'])['quoteId']).isNotEmpty)
+            ClRangee(
+              titre: texteDe(mapDe(u['devisSepare'])['titre']),
+              detail: texteDe(mapDe(u['devisSepare'])['texte']),
+              onTap: () => context.push(
+                  '/client/devis/${Uri.encodeComponent(texteDe(mapDe(u['devisSepare'])['quoteId']))}?onglet=devis'),
+            ),
           // « Noter l'intervention » une fois terminée (maquette PRO-17).
           if (mapDe(u['avis'])['donne'] == true)
             ClInfo('Merci : vous avez noté cette intervention '

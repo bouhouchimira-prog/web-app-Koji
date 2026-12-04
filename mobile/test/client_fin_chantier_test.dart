@@ -85,6 +85,8 @@ Map<String, dynamic> _vue({
     'finChantier': {
       'receptionLe': receptionLe,
       'parfaitJusqua': receptionLe.isEmpty ? '' : parfaitJusqua,
+      'fonctionnementJusqua': receptionLe.isEmpty ? '' : '2028-12-04',
+      'decennaleJusqua': receptionLe.isEmpty ? '' : '2036-12-04',
       'dossierFinLe': receptionLe.isEmpty ? '' : '2026-12-05T10:00:00.000Z',
       'avisLe': avisLe,
       'avisPossible': avisPossible,
@@ -186,7 +188,8 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.text('Votre chantier, terminé le 4 décembre 2026'), findsOneWidget);
     expect(find.text('PV, factures, photos, notices, garanties'), findsOneWidget);
-    expect(find.text("parfait achèvement jusqu'au 4 décembre 2099 · décennale 10 ans"), findsOneWidget);
+    // Les trois garanties datées (audit outils n° 24).
+    expect(find.text("parfait achèvement jusqu'au 4 décembre 2099 · bon fonctionnement jusqu'au 4 décembre 2028 · décennale jusqu'au 4 décembre 2036"), findsOneWidget);
     expect(find.text('avec une photo · ABL Expert Renov est prévenu'), findsOneWidget);
     expect(find.text('Donner votre avis'), findsOneWidget);
 

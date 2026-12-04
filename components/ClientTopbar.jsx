@@ -35,7 +35,22 @@ const TRACES = {
   cloche: "M6 16V11a6 6 0 0 1 12 0v5l2 2H4zM10 21h4",
   chevron: "M6 9l6 6 6-6"
 };
-const Trace = ({ nom }) => <svg viewBox="0 0 24 24" aria-hidden="true"><path d={TRACES[nom]} /></svg>;
+// La session du site (30 jours) est prolongée tant que la personne revient
+// (app/api/auth/prolonger-session). Le serveur ne remplace le jeton que s'il
+// a plus d'un jour ; ce garde évite un appel à chaque page.
+const CLE_PROLONGATION = "koji-session-prolongee-le";
+function prolongerSession() {
+  try {
+    const dernier = Number(window.localStorage.getItem(CLE_PROLONGATION) || 0);
+    if (Date.now() - dernier < 12 * 60 * 60 * 1000) return;
+    window.localStorage.setItem(CLE_PROLONGATION, String(Date.now()));
+  } catch {
+    // Stockage indisponible : on demande quand même, le serveur décide.
+  }
+  fetch("/api/auth/prolonger-session", { method: "POST", credentials: "same-origin" }).catch(() => {});
+}
+
+const Trace = ({ nom }) =><svg viewBox="0 0 24 24" aria-hidden="true"><path d={TRACES[nom]} /></svg>;
 
 export function ClientTopbar({ backHref = "/client", showBack = false, titre = "", sousTitre = "", bonjour = "", sansBarre = false }) {
   const router = useRouter();
@@ -55,6 +70,8 @@ export function ClientTopbar({ backHref = "/client", showBack = false, titre = "
       .then((compte) => {
         if (!actif) return null;
         setPrenom(prenomDe(compte));
+        // Session prolongée à l'usage, au plus une fois par jour (audit n° 30).
+        if (compte?.id) prolongerSession();
         return compte?.id ? fetch("/api/notifications", { credentials: "same-origin" }).then((r) => r.json()) : null;
       })
       .then((data) => {

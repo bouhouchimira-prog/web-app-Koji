@@ -259,6 +259,8 @@ class _ClFinChantierState extends ConsumerState<ClFinChantier>
         parfaitJusqua.compareTo(aujourdhui) >= 0;
     final avisPossible = fin['avisPossible'] == true;
     final vue = widget.vue;
+    String jusqua(String jour, String duree) =>
+        jour.isEmpty ? duree : "jusqu'au ${dateLongueFin(jour)}";
 
     final blocs = <Widget>[
       Text(
@@ -276,8 +278,13 @@ class _ClFinChantierState extends ConsumerState<ClFinChantier>
       if (receptionLe.isNotEmpty)
         ClRangee(
           titre: 'Vos garanties',
-          detail: "parfait achèvement jusqu'au ${dateLongueFin(parfaitJusqua)}"
-              ' · décennale 10 ans',
+          // Les trois garanties datées depuis la réception (audit outils
+          // n° 24) ; un ancien serveur n'envoie que la première date.
+          detail: 'parfait achèvement ${jusqua(parfaitJusqua, '1 an')}'
+              ' · bon fonctionnement '
+              '${jusqua(texteSite(fin['fonctionnementJusqua']), '2 ans')}'
+              ' · décennale '
+              '${jusqua(texteSite(fin['decennaleJusqua']), '10 ans')}',
         ),
       if (garantieEnCours)
         ClRangee(
