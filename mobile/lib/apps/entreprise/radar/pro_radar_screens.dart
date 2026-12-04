@@ -302,6 +302,33 @@ class ProRadarFicheView extends StatelessWidget {
     } else if (pos != null && pos['termine'] == true || expire) {
       final fin = Text(pos != null ? '${pos['etape']} · ${_s((pos['jetons'] as Map?)?['texte'])}' : 'Ce chantier a quitté le Radar.', style: da.text(13, color: da.grey));
       bas = filBouton == null ? fin : Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [fin, const SizedBox(height: 8), filBouton]);
+    } else if (offre['enchere'] is Map) {
+      // Enchère (plus de 60 000 €) : la place au rendez-vous se gagne par la
+      // mise ; les 3 meilleures l'emportent, les autres récupèrent tout.
+      final e = offre['enchere'] as Map;
+      final ouverte = e['ouverte'] == true;
+      final mises = [for (final m in (e['mises'] as List? ?? const [])) if (m is Map) '${m['rang']}. ${m['jetons']}${m['moi'] == true ? ' (vous)' : ''}'];
+      final maMise = (e['maMise'] as num?)?.toInt() ?? 0;
+      bas = Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+        _jetonsCarte(
+          da,
+          'Enchère · ${ouverte ? 'fin dans ${e['heuresRestantes']} h' : 'résultat en cours'} · dès ${e['miseMinimale']} jetons',
+          'Les ${e['gagnants']} meilleures mises gagnent la place au rendez-vous ; les autres récupèrent tout. Mises : ${mises.isEmpty ? 'aucune' : mises.take(6).join(' · ')}.',
+        ),
+        if (maMise > 0) ...[
+          const SizedBox(height: 6),
+          Text('Votre mise : ${_pluriel(maMise, 'jeton', 'jetons')} · rang ${e['monRang']} · solde $solde', style: da.text(12.5, color: da.grey)),
+        ],
+        const SizedBox(height: 10),
+        Row(children: [
+          if (maMise > 0 && onRetirer != null)
+            TextButton(onPressed: onRetirer, style: TextButton.styleFrom(foregroundColor: da.ink), child: Text('Retirer ma mise', style: da.text(13, weight: FontWeight.w600)))
+          else if (onPasInteresse != null)
+            TextButton(onPressed: onPasInteresse, style: TextButton.styleFrom(foregroundColor: da.ink), child: Text('Pas intéressé', style: da.text(13, weight: FontWeight.w600))),
+          const SizedBox(width: 8),
+          Expanded(child: ProPrimaryButton(label: maMise > 0 ? 'Monter ma mise' : 'Miser', expand: true, onPressed: ouverte ? onPositionner : null)),
+        ]),
+      ]);
     } else if (complet) {
       bas = Text('Trois entreprises sont positionnées. Si l\'une se retire, la place se rouvre.', style: da.text(13, color: da.grey));
     } else {
@@ -433,11 +460,15 @@ class ProRadarFicheView extends StatelessWidget {
 // ── Me positionner (plein écran) ──────────────────────────────────────────
 
 class ProMePositionnerScreen extends StatefulWidget {
-  const ProMePositionnerScreen({super.key, required this.offre, required this.onEnvoyer});
+  const ProMePositionnerScreen({super.key, required this.offre, required this.onEnvoyer, this.onMiser});
   final Map<String, dynamic> offre;
 
   /// Renvoie une erreur à afficher, ou null.
   final Future<String?> Function(String message, List<String> creneaux, bool joindreDevis) onEnvoyer;
+
+  /// Enchère (chantier de plus de 60 000 €) : mise en jetons, plus le
+  /// message et les créneaux envoyés au client si la mise gagne.
+  final Future<String?> Function(int mise, String message, List<String> creneaux, bool joindreDevis)? onMiser;
 
   @override
   State<ProMePositionnerScreen> createState() => _ProMePositionnerScreenState();
@@ -451,9 +482,16 @@ class _ProMePositionnerScreenState extends State<ProMePositionnerScreen> {
   bool _envoi = false;
   String _erreur = '';
 
+  // Enchère : mise proposée = au-dessus de la 3e meilleure, ou de la sienne.
+  late final Map? _enchere = widget.offre['enchere'] is Map && widget.onMiser != null ? widget.offre['enchere'] as Map : null;
+  late final int _maMise = (_enchere?['maMise'] as num?)?.toInt() ?? 0;
+  late final int _plancher = [(_enchere?['miseMinimale'] as num?)?.toInt() ?? 25, _maMise + 1].reduce((a, b) => a > b ? a : b);
+  late final _mise = TextEditingController(text: '${[_plancher, ((_enchere?['seuil'] as num?)?.toInt() ?? 0) + 1].reduce((a, b) => a > b ? a : b)}');
+
   @override
   void dispose() {
     _message.dispose();
+    _mise.dispose();
     super.dispose();
   }
 
@@ -463,7 +501,9 @@ class _ProMePositionnerScreenState extends State<ProMePositionnerScreen> {
       _erreur = '';
     });
     final prix = (widget.offre['prixRecommande'] as Map?)?['ttc'];
-    final erreur = await widget.onEnvoyer(_message.text.trim(), _tous.where(_choisis.contains).toList(), _devis && prix != null);
+    final erreur = _enchere != null
+        ? await widget.onMiser!(int.tryParse(_mise.text.trim()) ?? 0, _message.text.trim(), _tous.where(_choisis.contains).toList(), _devis && prix != null)
+        : await widget.onEnvoyer(_message.text.trim(), _tous.where(_choisis.contains).toList(), _devis && prix != null);
     if (!mounted) return;
     if (erreur == null) {
       Navigator.of(context).pop(true);
@@ -487,6 +527,23 @@ class _ProMePositionnerScreenState extends State<ProMePositionnerScreen> {
       body: Column(children: [
         Expanded(
           child: ListView(padding: const EdgeInsets.fromLTRB(16, 14, 16, 16), children: [
+            if (_enchere != null) ...[
+              lab(_maMise > 0 ? 'Monter ma mise (jetons)' : 'Ma mise (jetons)'),
+              const SizedBox(height: 6),
+              TextField(
+                controller: _mise,
+                keyboardType: TextInputType.number,
+                style: da.text(16, weight: FontWeight.w700),
+                onChanged: (_) => setState(() {}),
+                decoration: InputDecoration(
+                  filled: true,
+                  fillColor: da.card,
+                  helperText: 'Au moins $_plancher. On ne mise que les jetons qu\'on a.',
+                  border: OutlineInputBorder(borderRadius: BorderRadius.circular(2), borderSide: BorderSide(color: da.line)),
+                ),
+              ),
+              const SizedBox(height: 14),
+            ],
             lab('Message'),
             const SizedBox(height: 6),
             TextField(
@@ -553,7 +610,10 @@ class _ProMePositionnerScreenState extends State<ProMePositionnerScreen> {
               ),
             ],
             const SizedBox(height: 14),
-            _jetonsCarte(da, _pluriel(jetons, 'jeton réservé', 'jetons réservés'), 'débités si visite confirmée, rendus après 7 jours sans réponse'),
+            if (_enchere != null)
+              _jetonsCarte(da, 'Jetons misés réservés pendant l\'enchère', 'les 3 meilleures mises gagnent la place ; votre message part au client si vous gagnez ; sinon tout vous est rendu')
+            else
+              _jetonsCarte(da, _pluriel(jetons, 'jeton réservé', 'jetons réservés'), 'débités si visite confirmée, rendus après 7 jours sans réponse'),
             if (_erreur.isNotEmpty) ...[
               const SizedBox(height: 10),
               Text(_erreur, style: da.text(13, color: const Color(0xFFC4452D))),
@@ -569,9 +629,14 @@ class _ProMePositionnerScreenState extends State<ProMePositionnerScreen> {
               const SizedBox(width: 8),
               Expanded(
                 child: ProPrimaryButton(
-                  label: _envoi ? 'Envoi…' : 'Envoyer',
+                  label: _envoi ? 'Envoi…' : _enchere != null ? 'Miser' : 'Envoyer',
                   expand: true,
-                  onPressed: _envoi || _message.text.trim().isEmpty || _choisis.isEmpty ? null : _envoyer,
+                  // Monter une mise déjà placée : message et créneaux déjà donnés.
+                  onPressed: _envoi
+                      ? null
+                      : _enchere != null
+                          ? ((int.tryParse(_mise.text.trim()) ?? 0) >= _plancher && (_maMise > 0 || (_message.text.trim().isNotEmpty && _choisis.isNotEmpty)) ? _envoyer : null)
+                          : (_message.text.trim().isEmpty || _choisis.isEmpty ? null : _envoyer),
                 ),
               ),
             ]),
@@ -752,6 +817,16 @@ class _FicheChargeeState extends ConsumerState<FicheRadarChargee> {
                     return e.message;
                   } catch (_) {
                     return "La proposition n'est pas partie. Vérifiez la connexion.";
+                  }
+                },
+                onMiser: (mise, message, creneaux, devis) async {
+                  try {
+                    await ref.read(proKojiWebProvider).positionnerAvec(widget.offreId, message: message, creneaux: creneaux, joindreDevis: devis, mise: mise);
+                    return null;
+                  } on ProKojiWebException catch (e) {
+                    return e.message;
+                  } catch (_) {
+                    return "La mise n'est pas passée. Vérifiez la connexion.";
                   }
                 },
               ),

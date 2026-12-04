@@ -210,8 +210,9 @@ class ProKojiWebClient {
 
   /// Se positionner : message, créneaux de visite, devis estimatif joint ;
   /// les jetons sont réservés (débités seulement au rendez-vous confirmé).
-  Future<void> positionnerAvec(String offreId, {required String message, required List<String> creneaux, bool joindreDevis = false}) =>
-      _send('POST', '/api/marketplace/offres/$offreId/positionner', {'message': message, 'creneaux': creneaux, 'joindreDevis': joindreDevis});
+  /// Enchère (chantier de plus de 60 000 €) : [mise] en jetons.
+  Future<void> positionnerAvec(String offreId, {required String message, required List<String> creneaux, bool joindreDevis = false, int? mise}) =>
+      _send('POST', '/api/marketplace/offres/$offreId/positionner', {'message': message, 'creneaux': creneaux, 'joindreDevis': joindreDevis, if (mise != null) 'mise': mise});
 
   Future<void> retirerPosition(String offreId) => _send('DELETE', '/api/marketplace/offres/$offreId/positionner');
 

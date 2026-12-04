@@ -1,5 +1,6 @@
-import { badRequest, ok } from "../../../../lib/http";
+﻿import { badRequest, ok } from "../../../../lib/http";
 import { readDb, writeDb } from "../../../../lib/db";
+import { cloturerEncheres } from "../../../../lib/radar-enchere-serveur";
 import { resolveEntreprise } from "../../../../lib/entreprise-auth";
 import { distanceKm } from "../../../../lib/geo";
 import { fixText } from "../../../../lib/text";
@@ -56,6 +57,8 @@ export async function GET(request) {
 
   const db = await readDb();
   const maintenant = new Date().toISOString();
+  // Enchères terminées : les 3 meilleures mises deviennent des propositions.
+  if (cloturerEncheres(db, maintenant).length) await writeDb(db);
   // Jetons, positions et chantiers masqués (maquette PRO-04).
   const ctx = await contexteRadar(db, entreprise, maintenant);
   const webUser = ctx.webUser;

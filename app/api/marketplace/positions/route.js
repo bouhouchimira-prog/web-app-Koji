@@ -1,5 +1,6 @@
-import { badRequest, ok } from "../../../../lib/http";
-import { readDb } from "../../../../lib/db";
+﻿import { badRequest, ok } from "../../../../lib/http";
+import { readDb, writeDb } from "../../../../lib/db";
+import { cloturerEncheres } from "../../../../lib/radar-enchere-serveur";
 import { resolveEntreprise } from "../../../../lib/entreprise-auth";
 import { contexteRadar, jetonsPourPage } from "../../../../lib/radar-server";
 import { creneauLong, indicateurs } from "../../../../lib/radar-jetons";
@@ -14,6 +15,8 @@ export async function GET(request) {
   if (!entreprise) return badRequest("Session expirée. Reconnectez-vous.", 401);
   const db = await readDb();
   const maintenant = new Date().toISOString();
+  // Enchères terminées : les 3 meilleures mises deviennent des propositions.
+  if (cloturerEncheres(db, maintenant).length) await writeDb(db);
   const ctx = await contexteRadar(db, entreprise, maintenant);
   const positions = ctx.positions
     .sort((a, b) => (a.termine === b.termine ? String(b.pos.createdAt).localeCompare(String(a.pos.createdAt)) : a.termine ? 1 : -1))

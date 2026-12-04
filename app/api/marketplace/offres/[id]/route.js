@@ -1,6 +1,7 @@
-import { badRequest, ok } from "../../../../../lib/http";
+﻿import { badRequest, ok } from "../../../../../lib/http";
 import { disponibilitesDe, jourDeVisite } from "../../../../../lib/compte-pro";
-import { readDb } from "../../../../../lib/db";
+import { readDb, writeDb } from "../../../../../lib/db";
+import { cloturerEncheres } from "../../../../../lib/radar-enchere-serveur";
 import { getVerifiedUserId } from "../../../../../lib/server-auth";
 import { hasConfirmedRdv } from "../../../../../lib/rdv";
 import { hasPhotoAccess } from "../../../../../lib/photo-access";
@@ -70,6 +71,8 @@ export async function GET(request, context) {
 
   const { id } = await context.params;
   const db = await readDb();
+  // Enchères terminées : les 3 meilleures mises deviennent des propositions.
+  if (cloturerEncheres(db).length) await writeDb(db);
   const offre = (db.chantierOffres || []).find((entry) => entry.id === id);
   if (!offre) return badRequest("Offre introuvable.", 404);
   // Blocage (lib/blocages.js) : la fiche d'un client bloqué, ou qui a

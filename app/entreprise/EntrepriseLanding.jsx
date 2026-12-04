@@ -269,7 +269,8 @@ const FAQ = [
   ['Je peux partir avec mes données ?', 'Oui. Devis, factures, chantiers, contacts et photos se téléchargent à tout moment depuis votre compte.'],
 ];
 
-export function EntrepriseLanding() {
+// [placesPionniers] : places pionniers restantes (chiffre réel), ou null.
+export function EntrepriseLanding({ placesPionniers = null } = {}) {
   return (
     <div className={`lp ${DM_Sans.variable}`}>
       <SiteHeader />
@@ -519,7 +520,7 @@ export function EntrepriseLanding() {
           <h2>Des offres simples, sans engagement</h2>
           <p>Commencez gratuitement. Passez à Pro le jour où vous facturez avec Koji.</p>
         </div>
-        <PlansBlock />
+        <PlansBlock placesPionniers={placesPionniers} />
         <PlansFine />
       </section>
 

@@ -7,6 +7,7 @@ import { passerAcomptesProgrammesServeur, passerRelancesDevisServeur } from "../
 import { passerExpirationsDevisServeur } from "../../../../lib/expiration-devis-serveur";
 import { passerAlertesPlace, passerJetonsRendus } from "../../../../lib/radar-suivi";
 import { passerDemandesSansReponse } from "../../../../lib/kojipage-radar-serveur";
+import { cloturerEncheres } from "../../../../lib/radar-enchere-serveur";
 
 // Tâche quotidienne (Vercel Cron, vercel.json) : relances automatiques des
 // factures échues (maquette PRO-06.2), acomptes programmés et relances de
@@ -48,6 +49,11 @@ export async function GET(request) {
   let sansReponse = [];
   try { sansReponse = passerDemandesSansReponse(db); } catch { /* reprise demain */ }
   if (sansReponse.length) radar.marquees = true;
+  // Enchères terminées (plus de 60 000 €) : clôturées aussi à la lecture du
+  // Radar ; ce passage rattrape celles que personne n'a ouvertes.
+  let encheres = [];
+  try { encheres = cloturerEncheres(db); } catch { /* reprise demain */ }
+  if (encheres.length) radar.marquees = true;
   if (fait.envoyees.length || fait.preparees.length || matin.differes || matin.documents || matin.resumes || acomptes.envoyees.length || acomptes.annulees.length || devis.envoyees.length || expirations.prevenus.length || radar.marquees) await writeDb(db);
-  return ok({ envoyees: fait.envoyees.length, preparees: fait.preparees.length, erreurs: fait.erreurs.length, matin, acomptes: { envoyees: acomptes.envoyees.length, annulees: acomptes.annulees.length, erreurs: acomptes.erreurs.length }, devis: { relances: devis.envoyees.length, erreurs: devis.erreurs.length, expirations: expirations.prevenus.length }, radar: { jetonsRendus: radar.jetonsRendus, placesLibres: radar.placesLibres, demandesProposees: sansReponse.length } });
+  return ok({ envoyees: fait.envoyees.length, preparees: fait.preparees.length, erreurs: fait.erreurs.length, matin, acomptes: { envoyees: acomptes.envoyees.length, annulees: acomptes.annulees.length, erreurs: acomptes.erreurs.length }, devis: { relances: devis.envoyees.length, erreurs: devis.erreurs.length, expirations: expirations.prevenus.length }, radar: { jetonsRendus: radar.jetonsRendus, placesLibres: radar.placesLibres, demandesProposees: sansReponse.length, encheresCloses: encheres.length } });
 }

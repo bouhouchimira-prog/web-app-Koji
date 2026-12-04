@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 import { getStripe, planAndIntervalFromPriceId } from "../../../../lib/stripe";
 import { getSupabaseAdmin } from "../../../../lib/supabase";
 import { readDb, writeDb } from "../../../../lib/db";
+import { estPionnier, jetonsActivation, nouveauPionnier } from "../../../../lib/pionniers";
 
 // Called by Stripe, never by the browser — no session cookie to check here.
 // Authenticity comes entirely from the signature verified below, so this
@@ -37,6 +38,40 @@ async function upsertSubscription(userId, { plan, status, interval, externalId, 
   await supabase.from("subscriptions").upsert(row, { onConflict: "user_id,source" });
 }
 
+async function enregistrerActivation(session) {
+  const userId = session.metadata.kojiUserId;
+  const formule = session.metadata.plan || "pro";
+  const interval = session.metadata.interval || "month";
+  const maintenant = new Date().toISOString();
+  const db = await readDb();
+  let change = false;
+  const pionnier = session.metadata.pionnier === "1" && (formule === "pro" || formule === "business");
+  if (pionnier && !estPionnier(db.pionniers || [], userId)) {
+    db.pionniers = db.pionniers || [];
+    db.pionniers.push(nouveauPionnier({ userId, formule, interval, metier: session.metadata.metier || "", departement: session.metadata.departement || "", maintenant }));
+    change = true;
+  }
+  const offert = jetonsActivation({ achats: db.jetonsAchats || [], userId, formule, interval, pionnier, maintenant });
+  if (offert) {
+    db.jetonsAchats = db.jetonsAchats || [];
+    db.jetonsAchats.push(offert);
+    db.notifications = db.notifications || [];
+    db.notifications.unshift({
+      id: `notif-${offert.id}`,
+      userId,
+      type: "radar.jetons",
+      title: `${offert.quantite} jetons offerts${pionnier ? " · bienvenue chez les pionniers" : ""}`,
+      message: `À utiliser sur le Radar des chantiers avant le ${new Intl.DateTimeFormat("fr-FR", { timeZone: "Europe/Paris", day: "numeric", month: "long" }).format(new Date(offert.expireLe))}.`,
+      actionUrl: "/marketplace",
+      actionLabel: "Voir le Radar",
+      read: false,
+      createdAt: maintenant
+    });
+    change = true;
+  }
+  if (change) await writeDb(db);
+}
+
 export async function POST(request) {
   const signature = request.headers.get("stripe-signature") || "";
   const rawBody = await request.text();
@@ -68,6 +103,11 @@ export async function POST(request) {
             externalId: session.subscription,
             currentPeriodEnd: null
           });
+          // Pionniers et jetons offerts (propositions d'Imed) : la place est
+          // prise au paiement ; 10 jetons offerts en passant à Pro ou
+          // Business, 10 ou 30 pour un pionnier (mensuel / annuel), une seule
+          // fois par compte, avec une date limite.
+          await enregistrerActivation(session);
         }
         // Jetons du Radar achetés (PRO-04) : crédités une seule fois par
         // paiement (Stripe peut rejouer l'événement).
@@ -148,6 +188,15 @@ export async function POST(request) {
             _billingPlan: null,
             _billingStatus: "canceled"
           });
+          // Résiliation : le statut pionnier est perdu, la place revient au
+          // compteur.
+          const db = await readDb();
+          const p = (db.pionniers || []).find((x) => x.userId === userId && x.statut === "actif");
+          if (p) {
+            p.statut = "perdu";
+            p.perduLe = new Date().toISOString();
+            await writeDb(db);
+          }
           await upsertSubscription(userId, {
             plan: "pro",
             status: "canceled",

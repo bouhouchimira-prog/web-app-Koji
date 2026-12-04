@@ -1,6 +1,6 @@
 import KojiWordmark from '../../components/KojiWordmark';
 import { metierHref } from './metiers/metiers-data';
-import { CARTES, euros, ht, PRIX } from '../../lib/offres';
+import { CARTES, euros, ht, PRIX, PRIX_PIONNIER } from '../../lib/offres';
 
 // Morceaux communs du site entreprises : SITE-01 (/entreprise) et SITE-03
 // (/entreprise/tarifs) — même en-tête, même bloc d'offres, même pied de
@@ -37,6 +37,7 @@ export const PLANS = CARTES.map((c) => {
     annual: gratuit ? '0 €' : mensuelSeul ? `${euros(p.mois)} TTC` : `${euros(p.an)} TTC`,
     annualNote: gratuit ? 'pour commencer' : mensuelSeul ? `par mois, au mois seulement · ${euros(ht(p.mois))} HT` : `par an · ${euros(ht(p.an))} HT · 10 mois payés pour 12`,
     table: gratuit ? '0 €' : `${euros(p.mois)} TTC / mois`,
+    pionnier: PRIX_PIONNIER[c.id] ? `${euros(PRIX_PIONNIER[c.id].mois)} TTC par mois (${euros(PRIX_PIONNIER[c.id].an)} par an)` : '',
     features: c.points,
     cta: c.cta,
     primary: c.id === 'start',
@@ -67,7 +68,8 @@ export function SiteHeader({ page = 'accueil' }) {
 
 // Choix Mensuel / Annuel en boutons radio + CSS (landing.css) : fonctionne
 // sans JavaScript.
-export function PlansBlock() {
+// [placesPionniers] : places pionniers restantes (chiffre réel), ou null.
+export function PlansBlock({ placesPionniers = null } = {}) {
   return (
     <div className="lp-bill">
       <input type="radio" name="lpb" id="lpb0" defaultChecked aria-label="Prix mensuel" />
@@ -86,6 +88,9 @@ export function PlansBlock() {
             <span className="lp-pw">{plan.subtitle}</span>
             <div className="pr m">{plan.monthly}<small>{plan.monthlyNote}</small></div>
             <div className="pr a">{plan.annual}<small>{plan.annualNote}</small></div>
+            {plan.pionnier && placesPionniers > 0 ? (
+              <p className="lp-pio-px">Prix pionnier {plan.pionnier} · bloqué 24 mois · il reste {placesPionniers} place{placesPionniers > 1 ? 's' : ''}</p>
+            ) : null}
             <ul>
               {plan.features.map((feature) => (
                 <li key={feature}><Check />{feature}</li>

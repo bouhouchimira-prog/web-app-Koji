@@ -41,6 +41,7 @@ function ParametresAbonnementContent() {
   const [pendingPlan, setPendingPlan] = useState("");
   const [planError, setPlanError] = useState("");
   const [cgvAccepted, setCgvAccepted] = useState(false);
+  const [pionniers, setPionniers] = useState(null);
 
   useEffect(() => {
     if (searchParams.get("checkout") === "success") setBillingMessage(L.settings.checkoutSuccess);
@@ -61,6 +62,8 @@ function ParametresAbonnementContent() {
     apiGet("/api/billing/connect")
       .then((data) => setConnectStatus({ hasAccount: Boolean(data.hasAccount), onboarded: Boolean(data.onboarded) }))
       .catch(() => {});
+    // Programme pionniers : places restantes et droit au prix pionnier.
+    apiGet("/api/billing/pionniers").then(setPionniers).catch(() => {});
   }, [L]);
 
   async function startConnectOnboarding() {
@@ -91,7 +94,8 @@ function ParametresAbonnementContent() {
   // changer de page pour changer de formule) — deja connectee a ce stade
   // (page dans le Shell), pas besoin de la branche "pas de compte -> signup"
   // que app/abonnement/page.jsx (publique) doit gerer elle.
-  async function handleChoosePlan(plan, interval) {
+  // [options.pionnier] : au prix pionnier (place vérifiée par le serveur).
+  async function handleChoosePlan(plan, interval, options = {}) {
     if (plan === "start") return; // Deja la formule gratuite par defaut, rien a faire ici.
     setPlanError("");
     // Abonné : changement de formule par le portail Stripe (prorata), jamais
@@ -106,7 +110,7 @@ function ParametresAbonnementContent() {
     }
     setPendingPlan(plan);
     try {
-      const response = await apiSend("/api/billing/checkout", { interval, plan, acceptedCgv: true });
+      const response = await apiSend("/api/billing/checkout", { interval, plan, acceptedCgv: true, ...(options.pionnier ? { pionnier: true } : {}) });
       window.location.href = response.url;
     } catch (error) {
       if (error.code === "abonnement_existant") {
@@ -143,6 +147,9 @@ function ParametresAbonnementContent() {
                 <section className="card">
                   <div className="card-h"><h2>Votre formule</h2><span className="tag tag-b">{PLAN_NAMES[currentPlan]}</span></div>
                   <div className="kv"><span>Formule</span><b>Koji {PLAN_NAMES[currentPlan]}</b></div>
+                  {pionniers?.pionnier ? (
+                    <div className="kv"><span>Pionnier</span><b>prix bloqué jusqu'au {new Intl.DateTimeFormat("fr-FR", { day: "numeric", month: "long", year: "numeric" }).format(new Date(pionniers.pionnier.prixBloqueJusquA))}</b></div>
+                  ) : null}
                   {billingStatus ? (
                     <div className="kv">
                       <span>{L.settings.billingInterval}</span>
@@ -194,6 +201,7 @@ function ParametresAbonnementContent() {
               currentPlan={currentPlan}
               onChoosePlan={handleChoosePlan}
               pendingPlan={pendingPlan}
+              pionniers={pionniers}
               showHero={false}
             />
           </div>

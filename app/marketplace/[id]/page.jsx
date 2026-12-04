@@ -172,7 +172,7 @@ export default function MarketplaceOffreDetailPage() {
     setEnvoi(true);
     setErreurPos("");
     try {
-      await apiSend(`/api/marketplace/offres/${params.id}/positionner`, { message, creneaux, joindreDevis: joindreDevis && Boolean(offre?.prixRecommande?.ttc) });
+      await apiSend(`/api/marketplace/offres/${params.id}/positionner`, { message, creneaux, joindreDevis: joindreDevis && Boolean(offre?.prixRecommande?.ttc), ...(offre?.enchere ? { mise: Number(mise) } : {}) });
       setPanneau(false);
       setLoading(true);
       reload();
@@ -183,6 +183,23 @@ export default function MarketplaceOffreDetailPage() {
         reload();
       }
       setErreurPos(err.message || "La proposition n'est pas partie.");
+    } finally {
+      setEnvoi(false);
+    }
+  }
+
+  // Enchère : monter sa mise (message et créneaux déjà donnés restent).
+  const [mise, setMise] = useState("");
+  async function monterMise() {
+    setEnvoi(true);
+    setErreurPos("");
+    try {
+      await apiSend(`/api/marketplace/offres/${params.id}/positionner`, { mise: Number(mise) });
+      setMise("");
+      reload();
+    } catch (err) {
+      if (err.code === "solde") { setManque(Number(err.manque) || 1); setRecharge(true); }
+      setErreurPos(err.message || "La mise n'est pas passée.");
     } finally {
       setEnvoi(false);
     }
@@ -403,6 +420,36 @@ export default function MarketplaceOffreDetailPage() {
           </div>
           <small className="sm2">Facultatif. Le client n'est jamais informé de votre choix.</small>
           <div className="rx-mf"><button type="button" className="link" onClick={() => setPasInteresse(false)}>Annuler</button><button type="button" className="btn btn-sec" onClick={masquer}>Retirer le chantier</button></div>
+        </section>
+      );
+    }
+    // Enchère (plus de 60 000 €, propositions d'Imed) : la place au
+    // rendez-vous se gagne par la mise ; les 3 meilleures l'emportent.
+    if (offre.enchere) {
+      const e = offre.enchere;
+      const enCours = pos?.etat === "enchere";
+      const plancher = Math.max(e.miseMinimale, enCours ? e.maMise + 1 : 0);
+      const ajout = Math.max(0, (Number(mise) || 0) - (enCours ? e.maMise : 0));
+      return (
+        <section className="card rd-pos">
+          <div className="rx-fh"><div><span className="eyebrow">{eyebrow}</span><h2>{title}</h2></div><span className="tag tag-e">{e.ouverte ? `Enchère · ${e.heuresRestantes} h` : "Enchère terminée"}</span></div>
+          <p className="rx-p"><CategorieChantier c={offre.categorie} />Chantier de plus de 60 000 € : la place au rendez-vous se gagne aux enchères pendant 48 h, à partir de {e.miseMinimale} jetons. Les {e.gagnants} meilleures mises l'emportent ; les autres récupèrent tout. Fin : {jourCreneau(e.finLe)}, {heureCreneau(e.finLe)}.</p>
+          <div className="kv"><span>Mises</span><b>{e.nombreMises ? e.mises.slice(0, 6).map((m) => `${m.rang}. ${m.jetons}${m.moi ? " (vous)" : ""}`).join(" · ") : "aucune pour l'instant"}</b></div>
+          {enCours ? <div className="kv"><span>Votre mise</span><b>{pluriel(e.maMise, "jeton", "jetons")} · {e.monRang && e.monRang <= e.gagnants ? `rang ${e.monRang}, dans les ${e.gagnants} meilleures` : `rang ${e.monRang}, hors des ${e.gagnants} meilleures`}</b></div> : null}
+          <div className="kv"><span>Votre solde</span><b>{pluriel(solde, "jeton", "jetons")} · <button type="button" className="link" onClick={() => setRecharge(true)}>Recharger</button></b></div>
+          {e.ouverte ? (
+            <>
+              <label className="rx-un"><span>{enCours ? "Monter ma mise à" : "Ma mise"} (jetons)</span><input type="number" min={plancher} step="1" value={mise} placeholder={String(Math.max(plancher, e.seuil + 1))} onChange={(ev) => setMise(ev.target.value)} /></label>
+              <small className="sm2">On ne mise que les jetons qu'on a : {ajout > solde ? `il vous en manque ${ajout - solde}, rechargez d'abord.` : "réservés pendant l'enchère, débités seulement si le client accepte un rendez-vous."}</small>
+              {ajout > solde
+                ? <button type="button" className="btn btn-main rd-go" onClick={() => { setManque(ajout - solde); setRecharge(true); }}>Recharger {ajout - solde} jeton{ajout - solde > 1 ? "s" : ""}</button>
+                : enCours
+                  ? <button type="button" className="btn btn-main rd-go" disabled={envoi || !(Number(mise) >= plancher)} onClick={monterMise}>Monter ma mise</button>
+                  : <button type="button" className="btn btn-main rd-go" disabled={!(Number(mise) >= plancher)} onClick={() => { setErreurPos(""); setPanneau(true); }}>Miser et préparer ma proposition</button>}
+            </>
+          ) : <p className="rx-p">Résultat en cours de calcul.</p>}
+          {erreurPos && !panneau ? <p className="err" role="alert">{erreurPos}</p> : null}
+          <div className="rx-mf">{enCours ? <button type="button" className="link" onClick={retirer}>Retirer ma mise</button> : <button type="button" className="link" onClick={() => setPasInteresse(true)}>Pas intéressé</button>}<Link className="btn btn-sec" href="/marketplace/positions">Mes positions</Link></div>
         </section>
       );
     }

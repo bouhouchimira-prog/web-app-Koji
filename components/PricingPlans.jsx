@@ -3,7 +3,7 @@
 import { useState } from "react";
 import "./PricingPlans.css";
 import { CATEGORIES_CHANTIER, MISE_MINIMALE_ENCHERE, PACKS_JETONS, PRIX_JETON_TTC } from "../lib/jetons-tarifs";
-import { CARTES, DOCUMENTS_MOIS, ESSAI_PRO_JOURS, euros, ht, PRIX, TABLEAU_FORMULES } from "../lib/offres";
+import { CARTES, DOCUMENTS_MOIS, ESSAI_PRO_JOURS, euros, ht, PRIX, PRIX_PIONNIER, TABLEAU_FORMULES } from "../lib/offres";
 
 // Contenu partagé des offres : toggle Mensuel/Annuel + cartes Start/
 // Standard/Pro/Business + jetons + comparatif + FAQ. Prix et contenu : note
@@ -55,7 +55,9 @@ function cell(value) {
 
 const LIBELLES_CTA = { start: "Créer mon compte", standard: "Passer en Standard", pro: "Passer en Pro", business: "Passer en Business" };
 
-export function PricingPlans({ currentPlan = "", onChoosePlan, pendingPlan = "", showHero = true }) {
+// [pionniers] : réponse de /api/billing/pionniers (places restantes, droit
+// au prix pionnier pour Pro et Business), ou null.
+export function PricingPlans({ currentPlan = "", onChoosePlan, pendingPlan = "", showHero = true, pionniers = null }) {
   const [yearly, setYearly] = useState(false);
   const interval = yearly ? "year" : "month";
 
@@ -122,6 +124,14 @@ export function PricingPlans({ currentPlan = "", onChoosePlan, pendingPlan = "",
                   <div className="tarifs-sub">{p.note}</div>
                 </div>
                 {cardCta(c.id, hi ? "tarifs-cta fill" : "tarifs-cta")}
+                {/* Programme pionniers : prix bloqué 24 mois, un seul compteur. */}
+                {PRIX_PIONNIER[c.id] && pionniers && !pionniers.pionnier && currentPlan !== c.id ? (
+                  pionniers[c.id]?.ok && pionniers.restantes > 0 ? (
+                    <button type="button" className="tarifs-cta" onClick={() => onChoosePlan?.(c.id, interval, { pionnier: true })} disabled={pendingPlan === c.id}>
+                      Devenir pionnier · {euros(yearly ? PRIX_PIONNIER[c.id].an : PRIX_PIONNIER[c.id].mois)} TTC {yearly ? "par an" : "par mois"} · {pionniers.restantes} place{pionniers.restantes > 1 ? "s" : ""}
+                    </button>
+                  ) : pionniers[c.id]?.message ? <p className="tarifs-sub">{pionniers[c.id].message}</p> : null
+                ) : null}
                 <div className="tarifs-feat">
                   <div className="tarifs-sect" style={hi ? { color: "#B8C0D4" } : undefined}>Inclus</div>
                   {c.points.map((f) => (

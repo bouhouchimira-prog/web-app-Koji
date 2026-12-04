@@ -2,7 +2,7 @@ import { DM_Sans } from '../../fonts';
 import { Check, CONTACT, EndCta, PLANS, PlansBlock, PlansFine, SiteFooter, SiteHeader } from '../SiteParts';
 import '../landing.css';
 import { CATEGORIES_CHANTIER, MISE_MINIMALE_ENCHERE, PACKS_JETONS, PRIX_JETON_TTC } from '../../../lib/jetons-tarifs';
-import { DOCUMENTS_MOIS, ESSAI_PRO_JOURS, euros, ht, PRIX, TABLEAU_FORMULES } from '../../../lib/offres';
+import { DOCUMENTS_MOIS, ESSAI_PRO_JOURS, euros, ht, PRIX, PRIX_PIONNIER, TABLEAU_FORMULES } from '../../../lib/offres';
 
 // SITE-03 (maquette « KOJI Pro pages ») : page Tarifs, getkoji.io/entreprise/
 // tarifs. Mise en page de la maquette ; contenu de la note d'ABL v3 revue
@@ -52,7 +52,8 @@ function Cell({ value, plan }) {
   return <td className="c t" data-p={plan}>{value}</td>;
 }
 
-export function TarifsPage() {
+// [placesPionniers] : places pionniers restantes (chiffre réel), ou null.
+export function TarifsPage({ placesPionniers = null } = {}) {
   return (
     <div className={`lp ${DM_Sans.variable}`}>
       <SiteHeader page="tarifs" />
@@ -66,9 +67,19 @@ export function TarifsPage() {
       </section>
 
       <section className="lp-plans" id="lp-tarifs">
-        <PlansBlock />
+        <PlansBlock placesPionniers={placesPionniers} />
         <PlansFine />
       </section>
+
+      {/* Programme pionniers (propositions d'Imed) : un seul compteur affiché. */}
+      {placesPionniers != null ? (
+        <section className="lp-jet" id="lp-pionniers">
+          <div className="lp-sh">
+            <h2>Programme pionniers{placesPionniers > 0 ? ` · il reste ${placesPionniers} place${placesPionniers > 1 ? 's' : ''}` : ' · complet'}</h2>
+            <p>Pro à {euros(PRIX_PIONNIER.pro.mois)} TTC par mois au lieu de {euros(PRIX.pro.mois)}, Business à {euros(PRIX_PIONNIER.business.mois)} au lieu de {euros(PRIX.business.mois)}, prix bloqué 24 mois. En annuel, 10 mois payés pour 12 ({euros(PRIX_PIONNIER.pro.an)} et {euros(PRIX_PIONNIER.business.an)}) et 30 jetons offerts au lieu de 10. Badge Pionnier sur votre KojiPage. Aucune condition d'activité ; à la résiliation, le statut est perdu et la place revient au compteur. 150 places, 10 au plus par métier et par département, 30 en Business : si les places de votre métier sont prises dans votre département, vous pouvez vous inscrire au prix normal.</p>
+          </div>
+        </section>
+      ) : null}
 
       {/* Outil par outil : les cases vides disent « — », jamais une croix rouge. */}
       <section className="lp-tc" id="lp-outils">

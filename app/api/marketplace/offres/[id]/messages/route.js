@@ -180,6 +180,8 @@ export async function POST(request, context) {
     // positionnement et des jetons.
     const position = (db.chantierPositionnements || []).find((p) => p.offerId === id && p.entrepriseUserId === entreprise.userId && p.status === "Active");
     if (!position) return badRequest("Positionnez-vous d'abord sur ce chantier pour pouvoir écrire.", 403);
+    // Enchère en cours : le fil s'ouvre seulement pour les 3 gagnants.
+    if (position.enchere && !position.enchereResultat) return badRequest("Le fil s'ouvre à la fin de l'enchère, si votre mise est parmi les 3 meilleures.", 403);
     // Demande retirée, ou une autre entreprise choisie (lot C) : le fil se ferme.
     const ferme = filFerme(offre, entreprise.userId);
     if (ferme) return badRequest(ferme, 403);

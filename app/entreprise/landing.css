@@ -1262,6 +1262,17 @@
   border-radius: 0 !important;
 }
 
+/* Prix pionnier et places restantes (programme pionniers). */
+.lp-pio-px {
+  margin: 0;
+  padding: 8px 10px;
+  background: #F4EFD9;
+  border-left: 3px solid #171B1E;
+  font-size: 13px;
+  line-height: 1.4;
+  color: #171B1E;
+}
+
 .lp-pl.first {
   border-top: 6px solid #171B1E;
 }
