@@ -187,6 +187,17 @@ export async function POST(request) {
     if (conversation) conversation.chantierOffreId = offer.id;
   }
 
+  // Demande KojiPage restée sans réponse (note v3) : le client l'a soumise
+  // ici ; l'entreprise le voit sur sa demande. Seulement la sienne.
+  const depuisDemande = String(body.depuisDemande || "").trim();
+  if (depuisDemande) {
+    const lead = (db.companySiteLeads || []).find((l) => l.id === depuisDemande && l.clientUserId === userId);
+    if (lead && !lead.radarPublieLe) {
+      lead.radarPublieLe = now;
+      lead.radarOffreId = offer.id;
+    }
+  }
+
   addHistory(db, {
     userId: "",
     type: "radar.offer_created",

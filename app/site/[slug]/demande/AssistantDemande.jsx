@@ -136,6 +136,8 @@ export function AssistantDemande({ slug }) {
                 <label>E-mail<input type="email" value={contact.email} onChange={(e) => setContact({ ...contact, email: e.target.value })} autoComplete="email" /></label>
               </div>
               <label className="kps-check"><input type="checkbox" checked={consentement} onChange={(e) => setConsentement(e.target.checked)} /> J'accepte que mes coordonnées soient transmises à {nom} pour cette demande.</label>
+              {/* Note v3 : le client est prévenu ; rien ne part sans son accord. */}
+              <p className="kps-note">Sans réponse sous 48 h, Koji vous proposera de soumettre votre demande à d'autres entreprises vérifiées du Radar des chantiers. Rien ne part sans votre accord.</p>
               {err ? <p className="kps-err" role="alert">{err}</p> : null}
               <button type="button" className="kps-btn" disabled={busy || !consentement || !contact.name.trim() || !(contact.phone.trim() || contact.email.trim())} onClick={envoyer}>{busy ? "Envoi…" : `Envoyer ma demande à ${nom}`}</button>
               <small className="kps-mut">Adressée à cette entreprise seulement. Votre projet est gardé sur cet appareil si vous quittez.</small>

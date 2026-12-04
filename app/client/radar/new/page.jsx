@@ -352,6 +352,30 @@ export default function NewRadarOffrePage() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
+  // Demande KojiPage restée sans réponse 48 h (note v3) : « Proposer sur le
+  // Radar » ouvre la saisie libre préremplie avec la demande ; le client
+  // relit, complète le code postal et publie lui-même.
+  const depuisDemandeRef = useRef("");
+  useEffect(() => {
+    if (typeof window === "undefined") return;
+    const id = new URLSearchParams(window.location.search).get("depuis");
+    if (!id) return;
+    fetch(`/api/client/demande-kojipage?id=${encodeURIComponent(id)}`, { cache: "no-store" })
+      .then((r) => (r.ok ? r.json() : null))
+      .then((data) => {
+        const d = data?.demande;
+        if (!d) return;
+        depuisDemandeRef.current = id;
+        setMode("manuel");
+        setPhase("form");
+        setDescription(d.description || "");
+        if (d.surface) setSurface(String(d.surface));
+        if (d.budget) setBudget(d.budget);
+        if (d.ville) setAddress({ ...LIEU_VIDE, city: d.ville });
+      })
+      .catch(() => {});
+  }, []);
+
   function switchMode(next) {
     if (phase !== "form" && phase !== "hero") return;
     setMode(next);
@@ -765,6 +789,9 @@ export default function NewRadarOffrePage() {
           // publié quitte « Mes projets » (A3).
           details: mode === "ia" ? reponsesSansPhotos(expertiseAnswers) : { intro: description.trim(), cotes: surface.trim() },
           draftId: draftIdRef.current || undefined,
+          // Demande KojiPage d'origine (note v3) : l'entreprise voit que le
+          // client l'a soumise sur le Radar.
+          depuisDemande: depuisDemandeRef.current || undefined,
           consentement: true
         })
       });

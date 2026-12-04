@@ -130,6 +130,8 @@ function MessageSimple({ site, prestation, source }) {
       </div>
       <div className="kps-photos">{photos.map((p) => <button type="button" key={p.slice(-24)} style={{ backgroundImage: `url(${p})` }} onClick={() => setPhotos(photos.filter((x) => x !== p))} aria-label="Retirer la photo">×</button>)}{photos.length < 3 ? <label className="kps-add">+ Photos<input type="file" accept="image/*" multiple hidden onChange={ajouter} /></label> : null}</div>
       <label className="kps-check"><input type="checkbox" checked={consentement} onChange={(e) => setConsentement(e.target.checked)} /> J'accepte que mes coordonnées soient transmises à {site.title || site.name} pour cette demande.</label>
+      {/* Note v3 : le client est prévenu ; rien ne part sans son accord. */}
+      <p className="kps-note">Sans réponse sous 48 h, Koji vous proposera de soumettre votre demande à d'autres entreprises vérifiées du Radar des chantiers. Rien ne part sans votre accord.</p>
       {erreur ? <p className="kps-err" role="alert">{erreur}</p> : null}
       <button type="submit" className="kps-btn" disabled={busy || !consentement}>{busy ? "Envoi…" : "Envoyer ma demande"}</button>
     </form>

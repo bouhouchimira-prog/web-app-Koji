@@ -4,7 +4,7 @@ import { loadEntrepriseProfile, resolveEntreprise } from "../../../../lib/entrep
 import { getSupabaseAdmin } from "../../../../lib/supabase";
 import { sendClientMessageEmail } from "../../../../lib/mailer";
 import { fixText } from "../../../../lib/text";
-import { ETATS_DEMANDE, MOTIFS_DECLIN, budgetCompatibilite, clientAffiche, etatDemande, offreKojiPage, sourceDemande, texteProjet } from "../../../../lib/kojipage";
+import { ETATS_DEMANDE, MOTIFS_DECLIN, budgetCompatibilite, clientAffiche, etatDemande, offreKojiPage, radarSansReponse, sourceDemande, texteProjet } from "../../../../lib/kojipage";
 import { demandesDe, messageDevisGuide, preparerBaseDevis, siteDe, urlsPhotos } from "../../../../lib/kojipage-serveur";
 import { notifierParticuliers } from "../../../../lib/notifications-particulier";
 import { notifReponseKojiPage } from "../../../../lib/fils-client";
@@ -32,7 +32,10 @@ function ligne(d) {
     etatTexte: ETATS_DEMANDE[etat],
     budget: budget ? (budget.compatible ? "budget compatible" : budget.texte) : "",
     declinMotif: d.declineeMotif ? MOTIFS_DECLIN[d.declineeMotif] || d.declineeMotif : "",
-    quoteNumber: d.quoteNumber || ""
+    quoteNumber: d.quoteNumber || "",
+    // Note v3 : délai avant que Koji propose au client le Radar.
+    radar: radarSansReponse(d),
+    radarPublieLe: d.radarPublieLe || ""
   };
 }
 

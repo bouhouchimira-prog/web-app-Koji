@@ -204,6 +204,12 @@ class DemandesKojiPageScreen extends ConsumerWidget {
               const SizedBox(height: 4),
               Text([x['client'], x['ville'], depuis(_s(x['createdAt']))].where((v) => _s(v).isNotEmpty).join(' · '), style: TextStyle(fontSize: 12.5, color: p.muted)),
               Text(x['etat'] == 'declinee' ? 'déclinée · ${x['declinMotif']}' : [x['sourceTexte'], x['budget']].where((v) => _s(v).isNotEmpty).join(' · '), style: TextStyle(fontSize: 12.5, color: p.muted)),
+              // Note v3 : délai avant que Koji propose au client le Radar.
+              if (x['radar'] is Map)
+                Text(
+                  num2((x['radar'] as Map)['heuresRestantes']) > 0 ? 'Part sur le Radar dans ${num2((x['radar'] as Map)['heuresRestantes']).round()} h sans réponse' : 'Sans réponse : proposée au client pour le Radar',
+                  style: TextStyle(fontSize: 12.5, color: p.heading, fontWeight: FontWeight.w600),
+                ),
             ]),
           ),
       ],
@@ -295,6 +301,11 @@ class _DemandeKojiPageScreenState extends ConsumerState<DemandeKojiPageScreen> {
       main: [
         Row(children: [Expanded(child: Text([client['nom'], d['ville']].where((v) => _s(v).isNotEmpty).join(' · '), style: TextStyle(color: p.heading, fontWeight: FontWeight.w600))), KojiPill(_s(d['etatTexte']), tone: KojiTone.navy)]),
         Text(client['masque'] == true ? 'Coordonnées complètes après votre réponse.' : [client['telephone'], client['email']].where((v) => _s(v).isNotEmpty).join(' · '), style: TextStyle(fontSize: 13, color: p.muted)),
+        // Note v3 : prévenir avant que la demande ne parte sur le Radar.
+        if (d['radar'] is Map)
+          KojiCard(padding: const EdgeInsets.all(14), child: Text(_s((d['radar'] as Map)['texte']), style: TextStyle(color: p.heading, fontWeight: FontWeight.w600)))
+        else if (_s(d['radarPublieLe']).isNotEmpty)
+          KojiCard(padding: const EdgeInsets.all(14), child: Text('Le client a soumis cette demande sur le Radar des chantiers.', style: TextStyle(color: p.heading))),
         if (_s(d['message']).isNotEmpty) KojiCard(padding: const EdgeInsets.all(14), child: Text('« ${d['message']} »', style: TextStyle(color: p.heading))),
         if (projet.isNotEmpty) ...[
           const KojiSectionTitle('Projet décrit avec Koji'),

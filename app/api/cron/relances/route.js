@@ -5,6 +5,7 @@ import { readDb, writeDb } from "../../../../lib/db";
 import { passerRelancesServeur } from "../../../../lib/relances-serveur";
 import { passerAcomptesProgrammesServeur, passerRelancesDevisServeur } from "../../../../lib/devis-auto-serveur";
 import { passerExpirationsDevisServeur } from "../../../../lib/expiration-devis-serveur";
+import { passerDemandesSansReponse } from "../../../../lib/kojipage-radar-serveur";
 
 // Tâche quotidienne (Vercel Cron, vercel.json) : relances automatiques des
 // factures échues (maquette PRO-06.2), acomptes programmés et relances de
@@ -32,6 +33,10 @@ export async function GET(request) {
   const devis = await passerRelancesDevisServeur(db).catch(() => ({ envoyees: [], erreurs: ["passe"] }));
   // Koji Client (audit du 1er déc., n° 45) : « Votre devis expire bientôt ».
   const expirations = await passerExpirationsDevisServeur(db).catch(() => ({ prevenus: [], erreurs: ["passe"] }));
-  if (fait.envoyees.length || fait.preparees.length || matin.differes || matin.documents || matin.resumes || acomptes.envoyees.length || acomptes.annulees.length || devis.envoyees.length || expirations.prevenus.length) await writeDb(db);
-  return ok({ envoyees: fait.envoyees.length, preparees: fait.preparees.length, erreurs: fait.erreurs.length, matin, acomptes: { envoyees: acomptes.envoyees.length, annulees: acomptes.annulees.length, erreurs: acomptes.erreurs.length }, devis: { relances: devis.envoyees.length, erreurs: devis.erreurs.length, expirations: expirations.prevenus.length } });
+  // KojiPage (note v3) : demande sans réponse depuis 48 h, Koji propose au
+  // client le Radar ; c'est lui qui publie.
+  let sansReponse = [];
+  try { sansReponse = passerDemandesSansReponse(db); } catch { /* reprise demain */ }
+  if (fait.envoyees.length || fait.preparees.length || matin.differes || matin.documents || matin.resumes || acomptes.envoyees.length || acomptes.annulees.length || devis.envoyees.length || expirations.prevenus.length || sansReponse.length) await writeDb(db);
+  return ok({ envoyees: fait.envoyees.length, preparees: fait.preparees.length, erreurs: fait.erreurs.length, matin, acomptes: { envoyees: acomptes.envoyees.length, annulees: acomptes.annulees.length, erreurs: acomptes.erreurs.length }, devis: { relances: devis.envoyees.length, erreurs: devis.erreurs.length, expirations: expirations.prevenus.length }, kojipage: { demandesProposees: sansReponse.length } });
 }

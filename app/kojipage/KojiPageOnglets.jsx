@@ -61,6 +61,7 @@ export function OngletDemandes({ offre, setErreur, setMessage, onChange, router 
             <span className="kj2-dem-t"><b>{x.titre}</b><span className={`tag${x.etat === "a_repondre" ? "" : " tag-o"}${x.etat === "declinee" ? " dim" : ""}`}>{x.etatTexte}</span></span>
             <small>{[x.client, x.ville, depuis(x.createdAt)].filter(Boolean).join(" · ")}</small>
             <small>{x.etat === "declinee" ? `déclinée · ${x.declinMotif}` : x.etat === "devis_envoye" ? `devis ${x.quoteNumber} envoyé` : [x.sourceTexte, x.budget].filter(Boolean).join(" · ")}</small>
+            {x.radar ? <small className="err">{x.radar.heuresRestantes > 0 ? `Part sur le Radar dans ${x.radar.heuresRestantes} h sans réponse` : "Sans réponse : proposée au client pour le Radar"}</small> : null}
           </button>
         ))}
       </div>
@@ -69,6 +70,8 @@ export function OngletDemandes({ offre, setErreur, setMessage, onChange, router 
           <>
             <small className="muted">{[d.sourceTexte.replace(/^via/, "Venue par"), depuis(d.createdAt), d.projet ? "décrite avec l'assistant Koji" : ""].filter(Boolean).join(" · ")}</small>
             <div className="kj2-dem-h"><h2>{d.titre}</h2><span className="tag">{d.etatTexte}</span></div>
+            {/* Note v3 : prévenir avant que la demande ne parte sur le Radar. */}
+            {d.radar ? <p className="notice" role="status">{d.radar.texte}</p> : d.radarPublieLe ? <p className="notice" role="status">Le client a soumis cette demande sur le Radar des chantiers.</p> : null}
             <p className="muted">{[d.client.nom, d.ville, d.client.masque ? "coordonnées complètes après votre réponse" : [d.client.telephone, d.client.email].filter(Boolean).join(" · ")].filter(Boolean).join(" · ")}</p>
             {d.message ? <blockquote className="kj2-q">« {d.message} »</blockquote> : null}
             {d.projet ? (
