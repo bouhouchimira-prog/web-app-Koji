@@ -243,6 +243,8 @@ void main() {
       expect(lus, ['radar-17:ent-abl']);
       expect(find.textContaining('· vu'), findsOneWidget);
       expect(find.textContaining('le texte original fait foi'), findsOneWidget);
+      // Le jour de la visite, pas seulement l'heure (recette du 5 déc.).
+      expect(find.textContaining('Visite confirmée · sam. 21 nov. 09:00'), findsOneWidget);
       expect(find.text('Joindre une photo'), findsOneWidget);
       await tester.tap(find.textContaining('Ajouter à mon agenda'));
       await tester.pumpAndSettle();

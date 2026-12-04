@@ -15,7 +15,12 @@ import 'package:koji/app/account_provider.dart';
 import 'package:koji/app/koji_app_config.dart';
 import 'package:koji/app/koji_web_api_client.dart';
 import 'package:koji/apps/client/client_shell.dart';
+import 'package:intl/date_symbol_data_local.dart';
+import 'package:koji/apps/client/screens/client_messages_inbox_screen.dart';
 import 'package:koji/apps/client/screens/client_notifications_screen.dart';
+import 'package:koji/features/auth/koji_auth_screen.dart';
+import 'package:koji/features/auth/provider/auth_provider.dart';
+import 'package:koji/features/marketplace/agenda_ics.dart';
 import 'package:koji/apps/client/screens/client_parametres_screen.dart';
 import 'package:koji/apps/client/signature_lien/client_signature_lien_screen.dart';
 import 'package:koji/apps/client/signature_lien/signature_lien_api.dart';
@@ -80,6 +85,13 @@ class _ApiLien extends SignatureLienApi {
   }
 }
 
+class _AucuneSession extends StateNotifier<AsyncValue<User?>> implements AuthNotifier {
+  _AucuneSession() : super(const AsyncValue.data(null));
+
+  @override
+  dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
+}
+
 void main() {
   IntegrationTestWidgetsFlutterBinding.ensureInitialized();
 
@@ -102,10 +114,11 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.text('Notifications'), findsOneWidget);
     expect(find.text('Sur ce téléphone'), findsOneWidget);
-    expect(find.text('Langue'), findsOneWidget);
     await _capture(tester, '1-parametres');
-    await tester.drag(find.byType(Scrollable).first, const Offset(0, -700));
+    // La liste ne construit que ce qui est à l'écran : « Langue » est plus bas.
+    await tester.scrollUntilVisible(find.text('Langue'), 300, scrollable: find.byType(Scrollable).first);
     await tester.pumpAndSettle();
+    expect(find.text('Langue'), findsOneWidget);
     await _capture(tester, '2-parametres-bas');
   });
 
@@ -187,5 +200,63 @@ void main() {
     await tester.tap(find.text('Je remplis moi-même'));
     await tester.pumpAndSettle();
     await _capture(tester, '9-publier-saisie-libre');
+  });
+
+  // Lot G (4 déc.) : connexion, inscription et « Mot de passe oublié » dans
+  // la charte Client ; fil Radar avec « vu » et « Ajouter à mon agenda ».
+  testWidgets('Lot G : connexion, inscription, mot de passe oublié', (tester) async {
+    await tester.pumpWidget(_app(const KojiAuthScreen(initialTab: KojiAuthTab.login), [
+      authProvider.overrideWith((ref) => _AucuneSession()),
+    ]));
+    await tester.pumpAndSettle();
+    expect(find.text('Mot de passe oublié ?'), findsOneWidget);
+    await _capture(tester, '10-connexion');
+    await tester.enterText(find.byType(TextField).first, 'sophie.lefevre@exemple.fr');
+    await tester.tap(find.text('Mot de passe oublié ?'));
+    await tester.pumpAndSettle();
+    expect(find.byType(Dialog), findsOneWidget);
+    await _capture(tester, '11-mot-de-passe-oublie');
+    await tester.tap(find.text('Annuler'));
+    await tester.pumpAndSettle();
+
+    // Écran recréé (sinon l'onglet de départ est gardé).
+    await tester.pumpWidget(const SizedBox());
+    await tester.pumpWidget(_app(const KojiAuthScreen(initialTab: KojiAuthTab.signup), [
+      authProvider.overrideWith((ref) => _AucuneSession()),
+    ]));
+    await tester.pumpAndSettle();
+    final champs = find.byType(TextField);
+    await tester.enterText(champs.at(champs.evaluate().length - 1), 'koji2026');
+    await tester.pumpAndSettle();
+    await _capture(tester, '12-inscription');
+  });
+
+  testWidgets('Lot G : fil Radar, « vu » et agenda', (tester) async {
+    await initializeDateFormatting('fr_FR');
+    final agenda = <String>[];
+    final fil = {
+      'offerId': 'radar-17',
+      'entrepriseUserId': 'ent-abl',
+      'entrepriseSnapshot': {'raisonSociale': 'ABL Expert Renov'},
+      'offre': {'description': 'Salle de bain, Paris 10e', 'address': '12 rue des Vinaigriers, 75010 Paris'},
+      'vuParEntrepriseLe': '2026-11-18T09:00:00',
+      'messages': [
+        {'id': 'm0', 'senderType': 'entreprise', 'auteur': 'Rui C.', 'message': 'Bonjour, je peux passer voir la salle de bain cette semaine.', 'createdAt': '2026-11-18T06:50:00'},
+        {'id': 'm1', 'senderType': 'entreprise', 'kind': 'rdv_proposal', 'message': 'Proposition de visite : vendredi 21 novembre à 9 h.', 'rdvDate': '2026-11-21T09:00:00', 'createdAt': '2026-11-18T07:00:00'},
+        {'id': 'm2', 'senderType': 'particulier', 'kind': 'rdv_response', 'respondsToId': 'm1', 'rdvStatus': 'accepted', 'message': 'Rendez-vous confirmé.', 'createdAt': '2026-11-18T07:40:00'},
+      ],
+    };
+    await tester.pumpWidget(_app(ClientMessagesInboxScreen(fil: 'radar-17:ent-abl', maintenant: DateTime(2026, 11, 18, 10)), [
+      kojiWebApiClientProvider.overrideWithValue(ApiConnectee()),
+      marketplaceRepositoryProvider.overrideWithValue(DepotSimule(fils: [fil])),
+      clientFilLuProvider.overrideWithValue((cle) async {}),
+      ajouterAgendaProvider.overrideWithValue((contenu, nom) async => agenda.add(nom)),
+    ]));
+    await tester.pumpAndSettle();
+    expect(find.textContaining('· vu'), findsOneWidget);
+    await _capture(tester, '13-fil-radar');
+    await tester.tap(find.textContaining('Ajouter à mon agenda'));
+    await tester.pumpAndSettle();
+    expect(agenda, ['visite-2026-11-21.ics']);
   });
 }

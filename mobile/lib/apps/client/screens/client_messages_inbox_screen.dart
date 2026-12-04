@@ -723,7 +723,7 @@ class _ClientMessagesInboxScreenState
       for (final v in visites)
         Align(
           alignment: Alignment.centerLeft,
-          child: ClLien('Visite confirmée · ${horodatage(DateTime.parse(v['rdvDate']!).toLocal(), maintenant)} · Ajouter à mon agenda',
+          child: ClLien('Visite confirmée · ${dateAVenir(DateTime.parse(v['rdvDate']!).toLocal(), maintenant)} · Ajouter à mon agenda',
               taille: 12, onTap: () => _ajouterAgenda(fil, v)),
         ),
       if (_erreur != null)
