@@ -7,6 +7,7 @@ import { chargerCatalogue } from "../../../../lib/fournitures-serveur";
 import { NIVEAUX_SENSIBILITE, prochainCode } from "../../../../lib/bibliotheque-pro";
 import { fixText } from "../../../../lib/text";
 import familles from "../../../../data/ouvrage-families.json";
+import { exigerGestion } from "../../../../lib/droits-serveur";
 
 // Création d'ouvrage (maquette PRO-08.1) : l'entrepreneur décrit l'ouvrage
 // (texte ou dictée), Koji propose famille, unité, temps, sensibilités,
@@ -48,6 +49,10 @@ export async function POST(request) {
   const body = await request.json().catch(() => ({}));
   const entreprise = await resolveEntreprise(request, body);
   if (!entreprise) return badRequest("Connexion requise.", 401);
+  // Note v3 : fournitures, bibliothèque, Mes prix et dépenses ne sont pas
+  // inclus dans Start (verrou serveur, en plus du menu).
+  const refusGestion = await exigerGestion(entreprise.userId);
+  if (refusGestion) return refusGestion;
   const description = fixText(String(body.description || "")).trim().slice(0, 1500);
   if (description.length < 8) return badRequest("Décrivez l'ouvrage en une phrase.");
   if (!process.env.ANTHROPIC_API_KEY) return badRequest("Koji n'est pas disponible pour le moment : remplissez la fiche à la main.", 503);

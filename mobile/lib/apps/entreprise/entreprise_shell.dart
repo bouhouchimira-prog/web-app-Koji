@@ -3,6 +3,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
 import 'package:koji/app/account_provider.dart';
+import 'package:koji/app/blocage_start.dart';
 import 'package:koji/apps/entreprise/entreprise_activity_watcher.dart';
 import 'package:koji/apps/entreprise/entreprise_nav.dart';
 import 'package:koji/apps/entreprise/entreprise_search.dart';
@@ -38,8 +39,11 @@ class EntrepriseShell extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final wide = MediaQuery.sizeOf(context).width >= KojiBreakpoints.wide;
     final page = wide ? _webLayout(context, ref) : child;
-    return EntrepriseActivityWatcher(
-      child: BandeauHorsLigne(child: _avecKoji(context, page, wide)),
+    // Limite de Start (note v3) : feuille neutre ouverte sur un refus du serveur.
+    return BlocageStartEcoute(
+      child: EntrepriseActivityWatcher(
+        child: BandeauHorsLigne(child: _avecKoji(context, page, wide)),
+      ),
     );
   }
 

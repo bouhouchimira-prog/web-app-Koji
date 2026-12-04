@@ -3,6 +3,7 @@ import { readDb, writeDb } from "../../../../lib/db";
 import { resolveEntreprise } from "../../../../lib/entreprise-auth";
 import { appliquerTarif, chiffresFournitures, lireTarifCsv, nombre, r2 } from "../../../../lib/fournitures-pro";
 import { bonsDe, changerReglage, chargerCatalogue, chargerChantiersFournitures, enregistrerArticle, lireSaisie, supprimerArticle } from "../../../../lib/fournitures-serveur";
+import { exigerGestion } from "../../../../lib/droits-serveur";
 
 // Catalogue fournitures de l'entreprise (maquette PRO-07 et PRO-07.2).
 export async function GET(request) {
@@ -25,6 +26,10 @@ export async function POST(request) {
   const body = await request.json().catch(() => ({}));
   const entreprise = await resolveEntreprise(request, body);
   if (!entreprise) return badRequest("Connexion requise.", 401);
+  // Note v3 : fournitures, bibliothèque, Mes prix et dépenses ne sont pas
+  // inclus dans Start (verrou serveur, en plus du menu).
+  const refusGestion = await exigerGestion(entreprise.userId);
+  if (refusGestion) return refusGestion;
   const db = await readDb();
   try {
     const { fournisseurs, reglage } = await chargerCatalogue(entreprise, db);
@@ -41,6 +46,10 @@ export async function PATCH(request) {
   const body = await request.json().catch(() => ({}));
   const entreprise = await resolveEntreprise(request, body);
   if (!entreprise) return badRequest("Connexion requise.", 401);
+  // Note v3 : fournitures, bibliothèque, Mes prix et dépenses ne sont pas
+  // inclus dans Start (verrou serveur, en plus du menu).
+  const refusGestion = await exigerGestion(entreprise.userId);
+  if (refusGestion) return refusGestion;
   const db = await readDb();
   try {
     if (body.action === "reglage") {

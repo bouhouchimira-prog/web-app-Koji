@@ -450,7 +450,6 @@ class AbonnementScreen extends ConsumerWidget {
         if (jetons != null) ...[
           const KojiSectionTitle('Jetons du Radar'),
           FactureKv('Disponibles', '${num2(jetons['solde']).round()} · ${num2(jetons['achetes']).round()} achetés ou offerts'),
-          const FactureKv('Prix', '7 € TTC le jeton · packs en Pro et Business'),
           FactureKv('Réservés', '${num2(jetons['reserves']).round()} · rendus si aucun rendez-vous'),
           Text('Débités seulement si le client confirme un rendez-vous.', style: TextStyle(fontSize: 12, color: context.koji.faint)),
         ],

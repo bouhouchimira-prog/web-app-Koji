@@ -8,6 +8,7 @@ import { calculerLignes, ligneExemple, syntheseMetiers } from "../../../../lib/b
 import { METIERS_DEMARRAGE, tauxParFamille, tauxParMetier } from "../../../../lib/demarrage";
 import { fixText } from "../../../../lib/text";
 import familles from "../../../../data/ouvrage-families.json";
+import { exigerGestion } from "../../../../lib/droits-serveur";
 
 // Taux d'après mes factures (maquette PRO-08.3) : factures de travaux de
 // l'entreprise (PDF, photo, export CSV) lues par Koji ; noms, adresses et
@@ -94,6 +95,10 @@ export async function POST(request) {
   const body = await request.json().catch(() => ({}));
   const entreprise = await resolveEntreprise(request, body);
   if (!entreprise) return badRequest("Connexion requise.", 401);
+  // Note v3 : fournitures, bibliothèque, Mes prix et dépenses ne sont pas
+  // inclus dans Start (verrou serveur, en plus du menu).
+  const refusGestion = await exigerGestion(entreprise.userId);
+  if (refusGestion) return refusGestion;
   if (!process.env.ANTHROPIC_API_KEY) return badRequest("La lecture par Koji n'est pas disponible pour le moment.", 503);
   const nom = texte(body.nom, 120) || "Facture";
   const data = String(body.data || "");
@@ -164,6 +169,10 @@ export async function PATCH(request) {
   const body = await request.json().catch(() => ({}));
   const entreprise = await resolveEntreprise(request, body);
   if (!entreprise) return badRequest("Connexion requise.", 401);
+  // Note v3 : fournitures, bibliothèque, Mes prix et dépenses ne sont pas
+  // inclus dans Start (verrou serveur, en plus du menu).
+  const refusGestion = await exigerGestion(entreprise.userId);
+  if (refusGestion) return refusGestion;
   const db = await readDb();
   const a = analyseDe(db, entreprise.userId);
 

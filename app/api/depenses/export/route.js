@@ -5,8 +5,10 @@ import { COLONNES, bornesPeriode, csv } from "../../../../lib/depenses";
 import { contexteEntreprise, envoyerAuComptable, rangerCommandes, syntheseDe } from "../../../../lib/depenses-serveur";
 import { buildReleveComptablePdf, companyFromWebUser, releveFilename } from "../../../../lib/document-generator";
 import { fixText } from "../../../../lib/text";
+import { refus402 } from "../../../../lib/droits-serveur";
 
-// Export pour le comptable (maquette PRO-09.4, Business) : journaux du
+// Export pour le comptable (maquette PRO-09.4 ; note v3 : Pro et Business,
+// module Gestion pour Start) : journaux du
 // mois ou du trimestre (ventes, achats, encaissements), TVA indicative,
 // contrôles avant envoi, téléchargement CSV / PDF, envoi par e-mail.
 // Koji ne tient pas la comptabilité : ni liasse ni FEC.
@@ -51,7 +53,7 @@ export async function POST(request) {
   const body = await request.json().catch(() => ({}));
   const { entreprise, business, erreur } = await contexte(request, body);
   if (erreur) return erreur;
-  if (!business) return badRequest("L'export pour le comptable fait partie de l'offre Business.", 403);
+  if (!business) return refus402("depenses");
   const db = await readDb();
   const reglages = { comptableEmail: "", envoiAuto: false, ...(db.reglagesDepenses?.[entreprise.userId] || {}) };
   const to = fixText(String(body.to || reglages.comptableEmail || "")).trim();

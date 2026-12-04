@@ -6,6 +6,7 @@ import 'package:http_parser/http_parser.dart' show MediaType;
 import 'package:intl/intl.dart';
 
 import 'package:koji/app/koji_web_api_config.dart';
+import 'package:koji/app/blocage_start.dart';
 import 'package:koji/apps/entreprise/pro_home/radar_carte.dart';
 import 'package:koji/core/supabase_config.dart';
 
@@ -81,6 +82,8 @@ class ProKojiWebClient {
       data = null;
     }
     if (res.statusCode >= 400) {
+      // Limite de Start (note v3) : la feuille de blocage s'ouvre.
+      signalerBlocage(data);
       final message = data is Map ? data['error']?.toString() : null;
       throw ProKojiWebException(message ?? 'Erreur ${res.statusCode}');
     }
@@ -129,7 +132,8 @@ class ProKojiWebClient {
   }
 
   /// Faire signer sur place (maquette PRO-03.7) : signature du client,
-  /// cases cochées horodatées, exemplaire par e-mail avec le PDF de l'app.
+  /// cases cochées horodatées, exemplaire par e-mail avec le PDF signé
+  /// fabriqué et conservé par le serveur (l'app n'envoie plus de PDF).
   Future<Map<String, dynamic>> signerDevisApp(Map<String, dynamic> body) async {
     final data = await _send('POST', '/api/quotes/signer-app', body);
     return data is Map ? Map<String, dynamic>.from(data) : {};

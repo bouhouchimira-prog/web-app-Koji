@@ -6,6 +6,7 @@ import { nombre, r2, perteFamille } from "../../../../lib/fournitures-pro";
 import { bonsDe, chargerCatalogue, enregistrerArticle, lireSaisie } from "../../../../lib/fournitures-serveur";
 import { sendContactRequestEmail } from "../../../../lib/mailer";
 import { fixText } from "../../../../lib/text";
+import { exigerGestion } from "../../../../lib/droits-serveur";
 
 // Fournisseurs partenaires Koji (maquette PRO-07.3) : mercuriale à prix
 // réservés aux utilisateurs Koji, publiée par le back-office. Transparence :
@@ -59,6 +60,10 @@ export async function POST(request) {
   const body = await request.json().catch(() => ({}));
   const entreprise = await resolveEntreprise(request, body);
   if (!entreprise) return badRequest("Connexion requise.", 401);
+  // Note v3 : fournitures, bibliothèque, Mes prix et dépenses ne sont pas
+  // inclus dans Start (verrou serveur, en plus du menu).
+  const refusGestion = await exigerGestion(entreprise.userId);
+  if (refusGestion) return refusGestion;
   const db = await readDb();
 
   if (body.action === "recommander") {

@@ -7,6 +7,7 @@ import { bonsDe, chargerCatalogue } from "../../../../lib/fournitures-serveur";
 import { bonCommandeFilename, buildBonCommandePdf, companyFromWebUser } from "../../../../lib/document-generator";
 import { sendInvoiceReminderEmail } from "../../../../lib/mailer";
 import { fixText } from "../../../../lib/text";
+import { exigerGestion } from "../../../../lib/droits-serveur";
 
 // Bons de commande fournisseur (maquette PRO-07.6) : un bon numéroté par
 // fournisseur, créé depuis les fournitures du chantier, envoyé (jamais en
@@ -92,6 +93,10 @@ export async function POST(request) {
   const body = await request.json().catch(() => ({}));
   const entreprise = await resolveEntreprise(request, body);
   if (!entreprise) return badRequest("Connexion requise.", 401);
+  // Note v3 : fournitures, bibliothèque, Mes prix et dépenses ne sont pas
+  // inclus dans Start (verrou serveur, en plus du menu).
+  const refusGestion = await exigerGestion(entreprise.userId);
+  if (refusGestion) return refusGestion;
   const db = await readDb();
   let catalogue;
   try { catalogue = await chargerCatalogue(entreprise, db); } catch (e) { return badRequest(e.message, 500); }
@@ -160,6 +165,10 @@ export async function PATCH(request) {
   const body = await request.json().catch(() => ({}));
   const entreprise = await resolveEntreprise(request, body);
   if (!entreprise) return badRequest("Connexion requise.", 401);
+  // Note v3 : fournitures, bibliothèque, Mes prix et dépenses ne sont pas
+  // inclus dans Start (verrou serveur, en plus du menu).
+  const refusGestion = await exigerGestion(entreprise.userId);
+  if (refusGestion) return refusGestion;
   const db = await readDb();
   const bon = (db.bonsCommande || []).find((b) => b.id === body.id && b.userId === entreprise.userId);
   if (!bon) return badRequest("Bon introuvable.", 404);

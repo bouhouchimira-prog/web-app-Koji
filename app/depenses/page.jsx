@@ -224,7 +224,7 @@ export default function Depenses() {
             </section>
             <section className="card" style={{ padding: "4px 20px" }}>
               <button type="button" className={`dp-tg${r.envoiAuto ? " on" : ""}`} aria-pressed={Boolean(r.envoiAuto)} disabled={!data.business || !r.comptableEmail} onClick={() => reglages({ envoiAuto: !r.envoiAuto }, r.envoiAuto ? "Envoi automatique arrêté." : "Envoi automatique activé, le 5 de chaque mois.")}>
-                <span>Envoyer chaque mois mes pièces rangées à mon comptable<small>{!data.business ? "offre Business · " : ""}le 5 du mois · {r.comptableEmail || "adresse à indiquer"} · journaux, relevé par chantier et justificatifs</small></span><i><b /></i>
+                <span>Envoyer chaque mois mes pièces rangées à mon comptable<small>{!data.business ? "offre Pro · " : ""}le 5 du mois · {r.comptableEmail || "adresse à indiquer"} · journaux, relevé par chantier et justificatifs</small></span><i><b /></i>
               </button>
               {data.business && !r.comptableEmail ? (
                 <form className="dp-f2" style={{ paddingBottom: 12 }} onSubmit={(e) => { e.preventDefault(); reglages({ comptableEmail: email }, "Adresse du comptable enregistrée."); }}>
@@ -232,7 +232,7 @@ export default function Depenses() {
                   <button type="submit" className="btn btn-sec" style={{ alignSelf: "end" }} disabled={!email}>Enregistrer</button>
                 </form>
               ) : null}
-              {!data.business ? <p className="fx-note" style={{ paddingBottom: 12 }}>L'envoi au comptable fait partie de l'offre Business. <Link className="link" href="/parametres/abonnement">Voir les offres</Link></p> : null}
+              {!data.business ? <p className="fx-note" style={{ paddingBottom: 12 }}>L'envoi au comptable fait partie de l'offre Pro. <Link className="link" href="/parametres/abonnement">Voir les offres</Link></p> : null}
             </section>
           </div>
           {sel ? <Panneau key={sel} piece={sel === "manuel" ? null : piece} data={{ ...data, toutes }} setErreur={setErreur} onFermer={() => setSel("")} onFait={async (m) => { setMessage(m); setSel(""); await charger(); }} /> : (

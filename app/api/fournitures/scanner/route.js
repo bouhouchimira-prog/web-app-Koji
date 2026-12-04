@@ -6,6 +6,7 @@ import { parsePhoto } from "../../../../lib/ai-photo";
 import { achatParUnite, codeInterne, nombre, perteFamille, r2 } from "../../../../lib/fournitures-pro";
 import { chargerCatalogue } from "../../../../lib/fournitures-serveur";
 import { fixText } from "../../../../lib/text";
+import { exigerGestion } from "../../../../lib/droits-serveur";
 
 // Saisie assistée d'un article (maquette PRO-07.2) : photo de l'étiquette,
 // ligne de facture fournisseur ou lien produit → Koji propose les champs.
@@ -38,6 +39,10 @@ export async function POST(request) {
   const body = await request.json().catch(() => ({}));
   const entreprise = await resolveEntreprise(request, body);
   if (!entreprise) return badRequest("Connexion requise.", 401);
+  // Note v3 : fournitures, bibliothèque, Mes prix et dépenses ne sont pas
+  // inclus dans Start (verrou serveur, en plus du menu).
+  const refusGestion = await exigerGestion(entreprise.userId);
+  if (refusGestion) return refusGestion;
   const photo = body.photo ? parsePhoto(body.photo) : null;
   const texte = fixText(String(body.texte || "")).slice(0, 1500).trim();
   if (!photo && !texte) return badRequest("Ajoutez une photo de l'étiquette ou collez la ligne de facture.");

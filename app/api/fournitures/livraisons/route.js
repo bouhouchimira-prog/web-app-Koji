@@ -8,6 +8,7 @@ import { nombre, r2 } from "../../../../lib/fournitures-pro";
 import { companyFromWebUser } from "../../../../lib/document-generator";
 import { sendClientMessageEmail } from "../../../../lib/mailer";
 import { fixText } from "../../../../lib/text";
+import { exigerGestion } from "../../../../lib/droits-serveur";
 
 // Réception d'une livraison (maquette PRO-07.5) : photo du bon de livraison
 // → Koji lit les lignes et les compare au bon de commande ; l'utilisateur
@@ -44,6 +45,10 @@ export async function POST(request) {
   const body = await request.json().catch(() => ({}));
   const entreprise = await resolveEntreprise(request, body);
   if (!entreprise) return badRequest("Connexion requise.", 401);
+  // Note v3 : fournitures, bibliothèque, Mes prix et dépenses ne sont pas
+  // inclus dans Start (verrou serveur, en plus du menu).
+  const refusGestion = await exigerGestion(entreprise.userId);
+  if (refusGestion) return refusGestion;
   const db = await readDb();
   const bon = (db.bonsCommande || []).find((b) => b.id === body.bonId && b.userId === entreprise.userId);
   if (!bon) return badRequest("Bon introuvable.", 404);
@@ -83,6 +88,10 @@ export async function PATCH(request) {
   const body = await request.json().catch(() => ({}));
   const entreprise = await resolveEntreprise(request, body);
   if (!entreprise) return badRequest("Connexion requise.", 401);
+  // Note v3 : fournitures, bibliothèque, Mes prix et dépenses ne sont pas
+  // inclus dans Start (verrou serveur, en plus du menu).
+  const refusGestion = await exigerGestion(entreprise.userId);
+  if (refusGestion) return refusGestion;
   const db = await readDb();
   const bon = (db.bonsCommande || []).find((b) => b.id === body.bonId && b.userId === entreprise.userId);
   if (!bon) return badRequest("Bon introuvable.", 404);
