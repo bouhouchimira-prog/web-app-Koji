@@ -35,8 +35,8 @@ import { ensureClientPortalAccess } from "../../../lib/client-portal-access";
 import { createPaiementEcheancesForQuote } from "../../../lib/chantier-paiements";
 import { recordEstimationAccuracy } from "../../../lib/estimation-accuracy";
 import { recordIaDevisOutcome } from "../../../lib/ia-devis-outcomes";
-import { devisCompte, devisEnvoyesCeMois, premierEnvoi } from "../../../lib/droits";
-import { devisPourCompteur, droitsDuCompte, refus402 } from "../../../lib/droits-serveur";
+import { devisCompte, premierEnvoi } from "../../../lib/droits";
+import { refusDocument } from "../../../lib/droits-serveur";
 import { sendClientMessageEmail, sendQuoteToClientEmail } from "../../../lib/mailer";
 import { cgvPourEnvoi } from "../../../lib/compte-serveur";
 import { compterDevis, messageRelance } from "../../../lib/devis-liste";
@@ -305,15 +305,13 @@ export async function PATCH(request) {
   const quote = mapQuote(existingRow);
   const action = body.action || "update";
 
-  // Limite de Start (note v3, lot 2) : 1 devis envoyé par mois, compté au
-  // premier envoi ; un renvoi et une réponse au Radar ne comptent pas.
-  // Préparer, confirmer et générer restent illimités.
-  if (action === "send" && devisCompte(quote) && !premierEnvoi(quote)) {
-    const { droits: d } = await droitsDuCompte(auth.userId);
-    if (d.limites) {
-      const envoyes = devisEnvoyesCeMois((await devisPourCompteur(auth.userId)).filter((q) => q.id !== quote.id));
-      if (envoyes >= d.limites.devisEnvoyesMois) return refus402("devis");
-    }
+  // Limite de documents de Start et Standard (propositions d'Imed) : un
+  // devis compte à son premier envoi ; un renvoi et une réponse au Radar
+  // (chantier trouvé sur Koji) ne comptent pas. Préparer, confirmer et
+  // générer restent illimités.
+  if (action === "send" && !premierEnvoi(quote)) {
+    const refus = await refusDocument(auth.userId, { sans: { devis: quote.id }, koji: !devisCompte(quote) });
+    if (refus) return refus;
   }
 
   if (action === "ready") {

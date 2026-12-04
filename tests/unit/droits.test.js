@@ -1,6 +1,6 @@
 const assert = require("assert");
 const {
-  formuleSouscrite, essaiPro, droits, moisParis, devisEnvoyesCeMois, facturesEmisesCeMois, chantierActif, blocageStart, refusStart
+  formuleSouscrite, essaiPro, droits, moisParis, devisEnvoyesCeMois, facturesEmisesCeMois, avenantsEmisCeMois, documentsCeMois, chantierActif, blocageStart, refusStart
 } = require("../../lib/droits");
 const { buildWebUser } = require("../../lib/user-profile");
 
@@ -15,6 +15,7 @@ describe("droits des formules (note v3, lot 2)", () => {
     assert.strictEqual(formuleSouscrite({ plan: "pro" }), "pro");
     assert.strictEqual(formuleSouscrite({ plan: "active" }), "pro");
     assert.strictEqual(formuleSouscrite({ plan: "business" }), "business");
+    assert.strictEqual(formuleSouscrite({ plan: "standard" }), "standard");
     assert.strictEqual(formuleSouscrite({ plan: "trial", isAdmin: true }), "business");
   });
 
@@ -30,8 +31,10 @@ describe("droits des formules (note v3, lot 2)", () => {
     const s = droits(ancien, MAINTENANT);
     assert.strictEqual(s.formule, "start");
     assert.strictEqual(s.essai.actif, false);
-    assert.deepStrictEqual(s.limites, { devisEnvoyesMois: 1, facturesMois: 1, chantiersActifs: 3 });
-    assert.deepStrictEqual([s.avenants, s.gestion, s.reseau], [false, false, false]);
+    assert.deepStrictEqual(s.limites, { documentsMois: 3 });
+    assert.deepStrictEqual([s.avenants, s.gestion, s.reseau], [true, false, false]);
+    const std = droits({ plan: "standard" }, MAINTENANT);
+    assert.deepStrictEqual([std.formule, std.limites, std.gestion, std.reseau], ["standard", { documentsMois: 8 }, false, false]);
 
     // Sans première connexion : la date de création compte.
     assert.strictEqual(droits({ plan: "trial", createdAt: "2026-12-10T09:00:00.000Z" }, MAINTENANT).formule, "pro");
@@ -73,14 +76,34 @@ describe("droits des formules (note v3, lot 2)", () => {
     assert.strictEqual(chantierActif({ status: "En cours", archived_at: "2026-12-01" }), false);
   });
 
-  it("propose Pro d'abord, puis le module qui suffit", () => {
-    const f = blocageStart("facture");
-    assert.strictEqual(f.pro.prix, 39);
-    assert.deepStrictEqual([f.module.id, f.module.prix], ["facturation", 15]);
-    assert.strictEqual(blocageStart("devis").module.id, "devis");
-    assert.strictEqual(blocageStart("avenant").module.id, "devis");
-    assert.strictEqual(blocageStart("chantier").module, null);
-    const r = refusStart("devis");
+  it("compte un seul compteur de documents, sans les chantiers trouvés sur Koji", () => {
+    const devis = [
+      { id: "q1", premierEnvoiLe: "2026-12-03T10:00:00Z" },
+      { id: "q2", premierEnvoiLe: "2026-12-04T10:00:00Z", chantierOffreId: "radar-1" }
+    ];
+    const factures = [
+      { userId: "u1", quoteId: "q1", emiseLe: "2026-12-05T10:00:00Z" },
+      { userId: "u1", quoteId: "q2", emiseLe: "2026-12-06T10:00:00Z" }
+    ];
+    const avenants = [
+      { userId: "u1", quoteId: "q1", emisLe: "2026-12-07T10:00:00Z" },
+      { userId: "u1", quoteId: "q2", sentAt: "2026-12-08T10:00:00Z" },
+      { userId: "u1", quoteId: "q1", status: "Brouillon" }
+    ];
+    assert.strictEqual(avenantsEmisCeMois(avenants, "u1", MAINTENANT), 3 - 1);
+    // Devis q1 + sa facture + son avenant ; rien du chantier Koji (q2).
+    assert.strictEqual(documentsCeMois({ devis, factures, avenants, userId: "u1", maintenant: MAINTENANT }), 3);
+  });
+
+  it("propose Pro d'abord, puis Standard à un compte Start à court de documents", () => {
+    const b = blocageStart("document", "start");
+    assert.strictEqual(b.pro.prix, 39);
+    assert.deepStrictEqual(b.standard, { prix: 15, documents: 8 });
+    assert.match(b.message, /Start permet 3 documents par mois/);
+    assert.strictEqual(blocageStart("document", "standard").standard, null);
+    assert.match(blocageStart("document", "standard").message, /Standard permet 8 documents/);
+    assert.strictEqual(blocageStart("reseau").standard, null);
+    const r = refusStart("document");
     assert.deepStrictEqual([r.code, r.upgradeRequired], ["limite_start", true]);
   });
 

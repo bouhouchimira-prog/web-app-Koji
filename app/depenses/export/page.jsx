@@ -69,7 +69,7 @@ export default function ExportComptable() {
       {message ? <p className="notice" role="status">{message}</p> : null}
       {erreur ? <p className="err" role="alert">{erreur}</p> : null}
       {!data ? <p className="muted">Chargement…</p> : !data.business ? (
-        <section className="card"><div className="card-h"><h2>Export pour le comptable</h2></div><p className="fx-note" style={{ margin: 0 }}>Journaux des ventes, des achats et des encaissements, relevé par chantier et justificatifs envoyés à votre comptable chaque mois : c'est dans l'offre Pro, ou dans le module Gestion avec Start.</p><div className="dp-foot"><Link className="btn btn-main" href="/parametres/abonnement">Voir les offres</Link></div></section>
+        <section className="card"><div className="card-h"><h2>Export pour le comptable</h2></div><p className="fx-note" style={{ margin: 0 }}>Journaux des ventes, des achats et des encaissements, relevé par chantier et justificatifs envoyés à votre comptable chaque mois : c'est dans les offres Pro et Business.</p><div className="dp-foot"><Link className="btn btn-main" href="/parametres/abonnement">Voir les offres</Link></div></section>
       ) : (
         <>
           <section className="card">

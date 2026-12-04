@@ -1,4 +1,4 @@
-import { badRequest, ok } from "../../../lib/http";
+﻿import { badRequest, ok } from "../../../lib/http";
 import { ADMIN_SCOPE, addHistory, findScopedIndex, getUserScope, readDb, resolveUserId, scopedItems, writeDb } from "../../../lib/db";
 import { fixObjectText, fixText } from "../../../lib/text";
 import { getSupabaseAdmin } from "../../../lib/supabase";
@@ -15,8 +15,7 @@ import { notifFactureEmise, notifPaiementRecu } from "../../../lib/notifications
 import { blocageAcompte, estRetracte } from "../../../lib/signature-lieu";
 import { programmation, refusProgrammation } from "../../../lib/acompte-programme";
 import { notifierParticuliersDuDevis } from "../../../lib/notifications-particulier-serveur";
-import { facturesEmisesCeMois } from "../../../lib/droits";
-import { droitsDuCompte, refus402 } from "../../../lib/droits-serveur";
+import { estDevisKoji, refusDocument } from "../../../lib/droits-serveur";
 
 // Quotes/chantiers now live in Supabase; invoices stay local for now (not yet
 // shared with the mobile app), so this fetches the two via the service_role
@@ -35,12 +34,11 @@ function mapChantierLite(row) {
 const ACTIVE_INVOICE_STATUSES = new Set(["Brouillon", "Emise", "Payee"]);
 const EMISES = new Set(["Emise", "Payee"]);
 
-// Limite de Start (note v3, lot 2) : refus 402 si le compte a déjà émis sa
-// facture du mois ; null sinon.
-async function refusFactureStart(db, ownerId, now) {
-  const { droits: d } = await droitsDuCompte(ownerId, now);
-  if (!d.limites) return null;
-  return facturesEmisesCeMois(db.invoices || [], ownerId, now) >= d.limites.facturesMois ? refus402("facture") : null;
+// Limite de documents de Start et Standard (propositions d'Imed) : une
+// facture compte à son émission, acompte compris ; celle d'un chantier
+// trouvé sur Koji jamais. Refus 402 ou null.
+async function refusFactureStart(db, ownerId, { factureId = "", quoteId = "" } = {}) {
+  return refusDocument(ownerId, { db, sans: { facture: factureId }, koji: await estDevisKoji(quoteId) });
 }
 const CREDIT_REASONS = new Set(["erreur", "retractation", "geste", "annulation"]);
 const REMINDER_LEVELS = new Set(["aimable", "ferme", "demeure"]);
@@ -201,7 +199,7 @@ export async function POST(request) {
     const amountTtc = toAmount(body.amountTtc);
     if (amountTtc <= 0) return badRequest("Le montant de la facture doit être supérieur à zéro.", 400);
     if (EMISES.has(body.status)) {
-      const refus = await refusFactureStart(db, intervention.userId || userId, now);
+      const refus = await refusFactureStart(db, intervention.userId || userId);
       if (refus) return refus;
     }
 
@@ -375,7 +373,7 @@ export async function POST(request) {
     : before.remaining;
   if (amountTtc > plafond + 0.01) return badRequest("Le montant dépasse le solde restant à facturer.");
   if (EMISES.has(body.status)) {
-    const refus = await refusFactureStart(db, quote.userId || project.userId || userId, now);
+    const refus = await refusFactureStart(db, quote.userId || project.userId || userId, { quoteId: quote.id });
     if (refus) return refus;
   }
 
@@ -445,7 +443,7 @@ export async function PATCH(request) {
   const vaEmettre = etaitBrouillon && invoice.kind !== "avoir" && !invoice.archived
     && (["send", "issue", "pay", "programmer"].includes(action) || (action === "update" && EMISES.has(body.status)));
   if (vaEmettre) {
-    const refus = await refusFactureStart(db, invoice.userId || userId, now);
+    const refus = await refusFactureStart(db, invoice.userId || userId, { factureId: invoice.id, quoteId: invoice.quoteId });
     if (refus) return refus;
   }
 

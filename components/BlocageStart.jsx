@@ -3,14 +3,14 @@
 import Link from "next/link";
 import { euros, ht } from "../lib/offres";
 
-// Écran de blocage de Start (note v3, parties 3 et 6 ; lot 2) : ouvert dès
-// qu'une action dépasse une limite de Start (2e devis du mois, 2e facture,
-// avenant, 4e chantier actif, Réseau pro). Pro d'abord, mis en avant ; puis
-// le module qui suffit, quand il en existe un. Le contenu vient du serveur
+// Écran de blocage de Start et Standard (note v3 revue par les propositions
+// d'Imed) : ouvert dès qu'une action dépasse une limite (documents du mois,
+// Réseau pro, fournitures…). Pro d'abord, mis en avant ; puis Standard pour
+// un compte Start à court de documents. Le contenu vient du serveur
 // (lib/droits.js blocageStart), reçu par lib/client-api.js.
 export function BlocageStart({ blocage, onClose }) {
   if (!blocage) return null;
-  const { message, pro, module } = blocage;
+  const { message, pro, standard } = blocage;
   return (
     <>
       <div className="env-scrim" onClick={onClose} />
@@ -25,19 +25,19 @@ export function BlocageStart({ blocage, onClose }) {
             <span className="ic"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12l5 5L19 7" /></svg></span>
             <div>
               <strong>Pro · {euros(pro.prix)} TTC par mois ({euros(ht(pro.prix))} HT)</strong>
-              <small>Devis et factures illimités, avenants, fournitures, bibliothèque, Mes prix, dépenses, Réseau pro. Ou {euros(pro.an)} TTC par an, 10 mois payés pour 12.</small>
+              <small>Tous les outils sans limite : devis, factures, avenants, fournitures, bibliothèque, Mes prix, dépenses, Réseau pro, packs de jetons. Ou {euros(pro.an)} TTC par an, 10 mois payés pour 12.</small>
             </div>
           </div>
         </div>
-        {module ? (
+        {standard ? (
           <div className="env-ch">
-            <span className="lab">Ou seulement ce qu'il vous faut</span>
-            <p className="rx-p"><b>Module {module.nom} · {euros(module.prix)} TTC par mois</b><br />{module.contenu}. Au mois, sans engagement.</p>
+            <span className="lab">Ou une marche plus petite</span>
+            <p className="rx-p"><b>Standard · {euros(standard.prix)} TTC par mois</b><br />{standard.documents} documents par mois pour vos clients (devis, facture ou avenant). Sans engagement.</p>
           </div>
         ) : null}
         <div className="env-act">
-          {module ? <Link className="btn btn-sec" href="/entreprise/tarifs#lp-modules" onClick={onClose}>Voir les modules</Link> : <button type="button" className="btn btn-sec" onClick={onClose}>Plus tard</button>}
-          <Link className="btn btn-main" href="/parametres/abonnement" onClick={onClose}>Passer en Pro</Link>
+          <button type="button" className="btn btn-sec" onClick={onClose}>Plus tard</button>
+          <Link className="btn btn-main" href="/parametres/abonnement" onClick={onClose}>Voir les offres</Link>
         </div>
       </section>
     </>

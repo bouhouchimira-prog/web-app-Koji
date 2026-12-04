@@ -69,7 +69,7 @@ export async function POST(request) {
           price_data: {
             currency: "eur",
             unit_amount: Math.round(achat.prixTtc * 100),
-            product_data: { name: `Pack de ${achat.quantite} jetons Radar des chantiers`, description: `${achat.prixTtc} € TTC (${virgule(ht(achat.prixTtc))} € HT, TVA 20 %) · ${virgule(prixJetonTtc)} € TTC le jeton · valables 12 mois` }
+            product_data: { name: `Pack de ${achat.quantite} jetons Radar des chantiers`, description: `${achat.prixTtc} € TTC (${virgule(ht(achat.prixTtc))} € HT, TVA 20 %) · ${virgule(prixJetonTtc)} € TTC le jeton · sans date limite` }
           }
         }
       : {
@@ -77,7 +77,7 @@ export async function POST(request) {
           price_data: {
             currency: "eur",
             unit_amount: Math.round(prixJetonTtc * 100),
-            product_data: { name: "Jeton Radar des chantiers", description: `${virgule(prixJetonTtc)} € TTC le jeton (${virgule(prixJetonHt)} € HT, TVA 20 %) · valable 12 mois` }
+            product_data: { name: "Jeton Radar des chantiers", description: `${virgule(prixJetonTtc)} € TTC le jeton (${virgule(prixJetonHt)} € HT, TVA 20 %) · sans date limite` }
           }
         };
     const session = await stripe.checkout.sessions.create({

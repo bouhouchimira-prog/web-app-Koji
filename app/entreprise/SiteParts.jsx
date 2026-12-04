@@ -21,19 +21,21 @@ export function Check() {
   );
 }
 
-// Prix et contenu : note d'ABL v3 du 2 déc. (lib/offres.js). Prix TTC en
-// gros, HT en petit dessous. Annuel = 10 mois payés pour 12.
+// Prix et contenu : note d'ABL v3 revue par les propositions d'Imed
+// (lib/offres.js). Prix TTC en gros, HT en petit dessous. Annuel = 10 mois
+// payés pour 12 ; Standard n'existe qu'au mois.
 export const PLANS = CARTES.map((c) => {
   const p = PRIX[c.id];
   const gratuit = p.mois === 0;
+  const mensuelSeul = !gratuit && !p.an;
   return {
     name: c.nom,
     badge: c.badge,
     subtitle: c.pour,
     monthly: gratuit ? '0 €' : `${euros(p.mois)} TTC`,
     monthlyNote: gratuit ? 'pour commencer' : `par mois · ${euros(ht(p.mois))} HT`,
-    annual: gratuit ? '0 €' : `${euros(p.an)} TTC`,
-    annualNote: gratuit ? 'pour commencer' : `par an · ${euros(ht(p.an))} HT · 10 mois payés pour 12`,
+    annual: gratuit ? '0 €' : mensuelSeul ? `${euros(p.mois)} TTC` : `${euros(p.an)} TTC`,
+    annualNote: gratuit ? 'pour commencer' : mensuelSeul ? `par mois, au mois seulement · ${euros(ht(p.mois))} HT` : `par an · ${euros(ht(p.an))} HT · 10 mois payés pour 12`,
     table: gratuit ? '0 €' : `${euros(p.mois)} TTC / mois`,
     features: c.points,
     cta: c.cta,

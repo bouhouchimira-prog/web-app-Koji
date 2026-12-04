@@ -1,6 +1,6 @@
 import { badRequest, ok } from "../../../lib/http";
 import { ADMIN_SCOPE, addHistory, findScopedIndex, getUserScope, readDb, resolveUserId, scopedItems, writeDb } from "../../../lib/db";
-import { droitsDuCompte, refus402 } from "../../../lib/droits-serveur";
+import { estDevisKoji, refusDocument } from "../../../lib/droits-serveur";
 import { fixObjectText, fixText } from "../../../lib/text";
 import { getSupabaseAdmin } from "../../../lib/supabase";
 import { mapQuote } from "../../../lib/quote-mapping";
@@ -47,8 +47,6 @@ export async function POST(request) {
   const userId = await resolveUserId(request, body, db);
   if (!userId) return badRequest("Session expirée. Reconnectez-vous.", 401);
   if (!body.quoteId) return badRequest("Devis parent manquant.");
-  // Note v3 (lot 2) : pas d'avenant en Start.
-  if (!(await droitsDuCompte(userId)).droits.avenants) return refus402("avenant");
 
   const supabase = getSupabaseAdmin();
   const { data: quoteRow } = await supabase.from("quotes").select("*").eq("id", body.quoteId).maybeSingle();
@@ -129,6 +127,15 @@ export async function PATCH(request) {
   const now = new Date().toISOString();
   const avenant = db.avenants[index];
   const action = body.action || "update";
+
+  // Limite de documents de Start et Standard (propositions d'Imed) : un
+  // avenant compte quand il est émis (envoyé ou signé sur place), une seule
+  // fois ; celui d'un chantier trouvé sur Koji jamais.
+  if ((action === "send" || action === "accept-manually") && !avenant.emisLe && !avenant.sentAt && !avenant.signedAt) {
+    const refus = await refusDocument(avenant.userId || userId, { db, sans: { avenant: avenant.id }, koji: await estDevisKoji(avenant.quoteId) });
+    if (refus) return refus;
+    avenant.emisLe = now;
+  }
 
   if (action === "delete") {
     if (avenant.status !== "Brouillon") return badRequest("Seul un avenant en brouillon peut être supprimé.");

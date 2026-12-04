@@ -35,7 +35,7 @@ export function AbonnementDetails({ plan }) {
             <div className="kv"><span>Prix</span><b>7 € TTC le jeton{plan === "start" ? " · packs en Pro et Business" : " · packs 10, 30, 100 jusqu'à 5,40 €"}</b></div>
             <div className="kv"><span>Réservés</span><b>{jetons.reserves} · rendus si aucun rendez-vous</b></div>
             <div className="kv"><span>Utilisés ce mois</span><b>{jetons.debitesMois}</b></div>
-            <div className="kv"><span>Achetés ou offerts (valables 12 mois)</span><b>{jetons.achetes}</b></div>
+            <div className="kv"><span>Achetés (sans date limite) ou offerts</span><b>{jetons.achetes}</b></div>
           </>
         ) : <p className="muted">Chargement…</p>}
         <div className="ed-act ab-act"><Link className="btn btn-sec" href="/marketplace/positions">Historique et recharge</Link></div>

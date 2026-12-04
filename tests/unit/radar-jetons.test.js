@@ -3,24 +3,18 @@ const {
   palierJetons, jetonsPourMontant, etatPosition, soldeJetons, creneauxProposes, creneauCourt, creneauLong, messagePositionnement, offreExpiree, placesPrises
 } = require("../../lib/radar-jetons");
 const { achatJetons, categorieChantier, tarifJetons, ht } = require("../../lib/jetons-tarifs");
-const { PRIX, PRIX_PIONNIER, MODULES, plafondModules, ht: htOffre, TABLEAU_FORMULES } = require("../../lib/offres");
+const { PRIX, PRIX_PIONNIER, DOCUMENTS_MOIS, CARTES, ht: htOffre, TABLEAU_FORMULES } = require("../../lib/offres");
 
-describe("formules et modules (note v3 du 2 déc.)", () => {
-  it("affiche les prix TTC de la note, HT déduit", () => {
+describe("formules (note v3 revue par les propositions d'Imed)", () => {
+  it("affiche les prix TTC, HT déduit, et quatre formules", () => {
     assert.deepStrictEqual([PRIX.pro.mois, PRIX.pro.an, PRIX.business.mois, PRIX.business.an], [39, 390, 89, 890]);
+    assert.deepStrictEqual([PRIX.standard.mois, PRIX.standard.an], [15, null]);
     assert.deepStrictEqual([PRIX_PIONNIER.pro.mois, PRIX_PIONNIER.business.an], [29, 690]);
     assert.strictEqual(htOffre(39), 32.5);
     assert.strictEqual(htOffre(89), 74.17);
-    assert.strictEqual(TABLEAU_FORMULES.length, 14);
-  });
-
-  it("propose la formule supérieure dès que les modules atteignent son prix", () => {
-    assert.strictEqual(plafondModules("start", ["devis", "facturation"]), null);
-    assert.deepStrictEqual(plafondModules("start", ["devis", "facturation", "achats"]), { formule: "pro", total: 40, prix: 39 });
-    assert.strictEqual(plafondModules("pro", ["equipe"]), null);
-    assert.deepStrictEqual(plafondModules("pro", ["equipe", "stock", "compte-bureau"]), { formule: "business", total: 90, prix: 89 });
-    assert.strictEqual(plafondModules("business", []), null);
-    assert.strictEqual(MODULES.start.length + MODULES.pro.length, 7);
+    assert.deepStrictEqual(DOCUMENTS_MOIS, { start: 3, standard: 8 });
+    assert.deepStrictEqual(CARTES.map((c) => c.id), ["start", "standard", "pro", "business"]);
+    assert.ok(TABLEAU_FORMULES.every((l) => l.length === 5));
   });
 });
 
@@ -31,21 +25,21 @@ const proposition = { id: "m1", offerId: "radar-1", entrepriseUserId: "e1", send
 const accepte = { id: "m2", offerId: "radar-1", entrepriseUserId: "e1", senderType: "particulier", kind: "rdv_response", respondsToId: "m1", rdvStatus: "accepted", createdAt: "2026-11-13T08:00:00Z" };
 
 describe("jetons du Radar (PRO-04)", () => {
-  it("applique les catégories de chantier de la note v3", () => {
+  it("applique les quatre catégories et l'enchère au-delà de 60 000 €", () => {
     assert.strictEqual(jetonsPourMontant(300), 1);
     assert.strictEqual(jetonsPourMontant(1200), 1);
     assert.strictEqual(jetonsPourMontant(1999), 1);
     assert.strictEqual(jetonsPourMontant(2000), 3);
     assert.strictEqual(jetonsPourMontant(5000), 3);
-    assert.strictEqual(jetonsPourMontant(6000), 6);
-    assert.strictEqual(jetonsPourMontant(10000), 6);
-    assert.strictEqual(jetonsPourMontant(13500), 10);
+    assert.strictEqual(jetonsPourMontant(6000), 8);
+    assert.strictEqual(jetonsPourMontant(10000), 8);
+    assert.strictEqual(jetonsPourMontant(25000), 8);
     assert.strictEqual(jetonsPourMontant(40000), 15);
     assert.strictEqual(jetonsPourMontant(60000), 15);
     assert.strictEqual(jetonsPourMontant(75000), 25);
     assert.strictEqual(jetonsPourMontant(0), 3);
     assert.strictEqual(categorieChantier(7000).nom, "Or");
-    assert.strictEqual(categorieChantier(90000).nom, "");
+    assert.strictEqual(categorieChantier(90000).enchere, true);
     assert.strictEqual(palierJetons("trial"), "start");
     assert.strictEqual(palierJetons("active"), "pro");
     assert.strictEqual(palierJetons("business"), "business");

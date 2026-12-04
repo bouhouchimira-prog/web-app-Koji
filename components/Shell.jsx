@@ -55,9 +55,9 @@ function getNavItems(L) {
 // "/bibliotheque-ouvrages" y entrent a l'inverse, devenues premium.
 // "/comptabilite" et "/corbeille" (nouvelles pages) suivent la meme regle
 // que le reste du groupe premium.
-// Note v3 (lot 2) : Factures sort de la liste, Start émet 1 facture par mois
-// (limite tenue par le serveur, app/api/invoices).
-const PREMIUM_PATHS = ["/calendrier", "/planning", "/archives", "/bibliotheque-ouvrages", "/comptabilite", "/depenses", "/corbeille", "/contacts", "/clients", "/equipe", "/fournitures", "/interventions", "/avenant"];
+// Factures et avenants sortent de la liste : Start et Standard en émettent
+// dans leur limite de documents (tenue par le serveur).
+const PREMIUM_PATHS = ["/calendrier", "/planning", "/archives", "/bibliotheque-ouvrages", "/comptabilite", "/depenses", "/corbeille", "/contacts", "/clients", "/equipe", "/fournitures", "/interventions"];
 
 const NOTIF_TYPE_ICONS = {
   "quote.draft": "✏️",
@@ -802,8 +802,11 @@ export function Shell({ children, variant, assistantWindowOpen, hideAssistantWid
     : essai
       ? `Essai Pro · ${essai.joursRestants} j restant${essai.joursRestants > 1 ? "s" : ""}`
       : limites && cpt
-        ? `Start · ${Math.max(0, limites.devisEnvoyesMois - cpt.devisEnvoyes)} devis et ${Math.max(0, limites.facturesMois - cpt.facturesEmises)} facture à envoyer ce mois`
-        : formule === "business" ? "Koji Business" : formule === "pro" ? "Koji Pro" : formule === "start" ? "Koji Start" : "Koji Pro";
+        ? (() => {
+          const reste = Math.max(0, limites.documentsMois - (cpt.documents || 0));
+          return `${formule === "standard" ? "Standard" : "Start"} · ${reste} document${reste > 1 ? "s" : ""} restant${reste > 1 ? "s" : ""} ce mois`;
+        })()
+        : formule === "business" ? "Koji Business" : formule === "pro" ? "Koji Pro" : formule === "standard" ? "Koji Standard" : formule === "start" ? "Koji Start" : "Koji Pro";
 
   return (
     <div className={isPro ? `pro ${dmSans.variable}` : "web-shell"}>

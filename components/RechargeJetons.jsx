@@ -76,7 +76,7 @@ export function RechargeJetons({ jetons, manque = 0, retour = "/marketplace", on
           <span className="ic"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="8" /><path d="M9 12h6M12 9v6" /></svg></span>
           <div>
             <strong>{quantite} jeton{quantite > 1 ? "s" : ""} · {prix(totalTtc)} TTC · {prix(ht(totalTtc))} HT</strong>
-            <small>{prix(parJeton)} TTC le jeton, valables 12 mois. Débités seulement quand un client accepte un rendez-vous avec vous ; sinon rendus. Jamais remboursés en argent.</small>
+            <small>{prix(parJeton)} TTC le jeton, sans date limite. Débités seulement quand un client accepte un rendez-vous avec vous ; sinon rendus. Jamais remboursés en argent.</small>
           </div>
         </div>
         {erreur ? <p className="err" role="alert">{erreur}</p> : null}

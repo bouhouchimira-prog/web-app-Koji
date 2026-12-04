@@ -10,16 +10,17 @@ import { getSupabaseAdmin } from "../../../../lib/supabase";
 // clean 401 here instead of being able to trigger a real charge for a plan
 // that has no meaning on their account.
 const VALID_INTERVALS = new Set(["month", "year"]);
-// Start (gratuit) ne passe jamais par cette route — pas de Stripe.
-const VALID_PLANS = new Set(["pro", "business"]);
+// Start (gratuit) ne passe jamais par cette route — pas de Stripe. Standard
+// (propositions d'Imed) : au mois seulement.
+const VALID_PLANS = new Set(["standard", "pro", "business"]);
 
 export async function POST(request) {
   const body = await request.json().catch(() => ({}));
   const auth = await getVerifiedAuth(request, body);
   if (!auth) return badRequest("Session expirée. Reconnectez-vous.", 401);
 
-  const interval = VALID_INTERVALS.has(body.interval) ? body.interval : "month";
   const plan = VALID_PLANS.has(body.plan) ? body.plan : "pro";
+  const interval = plan === "standard" ? "month" : VALID_INTERVALS.has(body.interval) ? body.interval : "month";
 
   const priceId = priceIdFor(plan, interval);
   if (!priceId) {

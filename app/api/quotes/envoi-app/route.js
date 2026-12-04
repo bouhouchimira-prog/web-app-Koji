@@ -3,8 +3,8 @@ import { getAuth, getVerifiedUserId } from "../../../../lib/server-auth";
 import { fixText } from "../../../../lib/text";
 import { sendQuoteToClientEmail } from "../../../../lib/mailer";
 import { nomFichierDevis } from "../../../../lib/devis-envoi";
-import { devisCompte, devisEnvoyesCeMois, premierEnvoi } from "../../../../lib/droits";
-import { devisPourCompteur, droitsDuCompte, refus402 } from "../../../../lib/droits-serveur";
+import { devisCompte, premierEnvoi } from "../../../../lib/droits";
+import { refusDocument } from "../../../../lib/droits-serveur";
 import { pdfDevisServeur } from "../../../../lib/devis-pdf-serveur";
 import { creerAccesSignature, origineDeRequete } from "../../../../lib/acces-signature";
 import { figerVersion } from "../../../../lib/devis-fige.js";
@@ -57,15 +57,13 @@ export async function POST(request) {
   }
 
   const { data: profil } = await auth.supabase.from("users").select("email, business_info").eq("id", userId).maybeSingle();
-  // Limite de Start (note v3, lot 2) : 1 devis envoyé par mois, compté au
-  // premier envoi ; un renvoi et une réponse au Radar ne comptent pas.
+  // Limite de documents de Start et Standard (propositions d'Imed) : un
+  // devis compte à son premier envoi ; un renvoi et une réponse au Radar ne
+  // comptent pas.
   const devisCourant = { id, sentAt: extras.sentAt, premierEnvoiLe: extras.premierEnvoiLe, chantierOffreId: extras.chantierOffreId, internalOnly: extras.internalOnly };
-  if (devisCompte(devisCourant) && !premierEnvoi(devisCourant)) {
-    const { droits: d } = await droitsDuCompte(userId);
-    if (d.limites) {
-      const envoyes = devisEnvoyesCeMois((await devisPourCompteur(userId)).filter((q) => q.id !== id));
-      if (envoyes >= d.limites.devisEnvoyesMois) return refus402("devis");
-    }
+  if (!premierEnvoi(devisCourant)) {
+    const refus = await refusDocument(userId, { sans: { devis: id }, koji: !devisCompte(devisCourant) });
+    if (refus) return refus;
   }
 
   // eslint-disable-next-line no-unused-vars

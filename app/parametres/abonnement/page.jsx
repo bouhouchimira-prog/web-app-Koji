@@ -119,8 +119,8 @@ function ParametresAbonnementContent() {
     }
   }
 
-  const PLAN_NAMES = { start: "Start", pro: "Pro", business: "Business" };
-  const currentPlan = plan === "pro" || plan === "business" ? plan : "start";
+  const PLAN_NAMES = { start: "Start", standard: "Standard", pro: "Pro", business: "Business" };
+  const currentPlan = ["standard", "pro", "business"].includes(plan) ? plan : "start";
   const connectLabel = connectStatus.onboarded ? "Configuré" : connectStatus.hasAccount ? "À finaliser" : "Non configuré";
 
   return (

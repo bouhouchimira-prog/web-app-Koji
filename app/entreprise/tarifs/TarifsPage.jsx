@@ -1,26 +1,28 @@
 import { DM_Sans } from '../../fonts';
 import { Check, CONTACT, EndCta, PLANS, PlansBlock, PlansFine, SiteFooter, SiteHeader } from '../SiteParts';
 import '../landing.css';
-import { CATEGORIES_CHANTIER, PACKS_JETONS, PRIX_JETON_TTC } from '../../../lib/jetons-tarifs';
-import { ESSAI_PRO_JOURS, euros, ht, MODULES, PRIX, TABLEAU_FORMULES } from '../../../lib/offres';
+import { CATEGORIES_CHANTIER, MISE_MINIMALE_ENCHERE, PACKS_JETONS, PRIX_JETON_TTC } from '../../../lib/jetons-tarifs';
+import { DOCUMENTS_MOIS, ESSAI_PRO_JOURS, euros, ht, PRIX, TABLEAU_FORMULES } from '../../../lib/offres';
 
 // SITE-03 (maquette « KOJI Pro pages ») : page Tarifs, getkoji.io/entreprise/
-// tarifs. Mise en page de la maquette ; contenu de la note d'ABL v3 du
-// 2 décembre (lib/offres.js pour les formules et les modules,
-// lib/jetons-tarifs.js pour les jetons). Prix TTC, HT indiqué à côté.
+// tarifs. Mise en page de la maquette ; contenu de la note d'ABL v3 revue
+// par les propositions d'Imed (4 déc.) : lib/offres.js pour les formules,
+// lib/jetons-tarifs.js pour les jetons. Prix TTC, HT indiqué à côté.
 //
 // Rendue côté serveur, sans JavaScript.
 
-// Le tableau de la note, rangé en trois familles.
+// Le tableau des formules, rangé en trois familles.
 const TABLE = [
-  ['Devis et factures', TABLEAU_FORMULES.slice(0, 5)],
-  ['Chantiers et gestion', TABLEAU_FORMULES.slice(5, 9)],
-  ['Compte, Radar et documents', TABLEAU_FORMULES.slice(9)],
+  ['Chantiers et documents', TABLEAU_FORMULES.slice(0, 3)],
+  ['Gestion et équipe', TABLEAU_FORMULES.slice(3, 7)],
+  ['Compte, Radar et documents', TABLEAU_FORMULES.slice(7)],
 ];
 
 const TIERS = CATEGORIES_CHANTIER.map((c) => [
-  c.nom ? `${c.nom} · ${c.tranche}` : 'Plus de 60 000 €',
-  `${c.jetons} jeton${c.jetons > 1 ? 's' : ''} · ${euros(c.jetons * PRIX_JETON_TTC)}`,
+  `${c.nom} · ${c.tranche}`,
+  c.enchere
+    ? `enchère 48 h, dès ${c.jetons} jetons`
+    : `${c.jetons} jeton${c.jetons > 1 ? 's' : ''} · ${euros(c.jetons * PRIX_JETON_TTC)}`,
 ]);
 
 const PRIX_JETON = [
@@ -31,11 +33,12 @@ const PRIX_JETON = [
 const FAQ = [
   ["Puis-je changer d'offre ou arrêter ?", "À tout moment, depuis Paramètres › Abonnement. Un passage à l'offre inférieure prend effet à la fin de la période payée ; vos devis, factures et chantiers restent consultables et exportables."],
   ['Les prix sont-ils TTC ?', `Oui, les prix affichés sont TTC, TVA à 20 % comprise ; le montant HT est indiqué dessous (Pro : ${euros(PRIX.pro.mois)} TTC, soit ${euros(ht(PRIX.pro.mois))} HT par mois). Vous recevez une facture Koji à chaque paiement.`],
-  ["Que se passe-t-il quand j'atteins la limite de Start ?", "Start permet d'envoyer 1 devis et d'émettre 1 facture par mois (acompte compris). Au 2e devis, à la 2e facture ou pour un avenant, Koji vous propose Pro, ou seulement le module dont vous avez besoin."],
-  ['Puis-je prendre un seul module plutôt que Pro ?', "Oui. Les modules s'ajoutent à Start ou à Pro, au mois, sans engagement. Dès que votre formule et vos modules atteignent le prix de la formule supérieure, Koji vous la propose au même prix ou moins."],
-  ['Y a-t-il un engagement ?', "Non. L'offre annuelle est payée d'avance : 10 mois payés pour 12. Elle n'est pas remboursée en cours d'année."],
-  ['Combien coûte un chantier trouvé sur le Radar ?', `De 1 à 25 jetons selon la catégorie du chantier, soit ${euros(PRIX_JETON_TTC)} à ${euros(25 * PRIX_JETON_TTC)} TTC à l'unité (moins en pack Pro). La catégorie et le nombre de jetons sont affichés avant de vous positionner. Ils ne sont débités que si le client accepte un rendez-vous avec vous ; sinon ils vous sont rendus. Aucune commission sur vos travaux.`],
-  ['Comment marche l’essai de Pro ?', `À l'inscription, vous avez Pro gratuitement pendant ${ESSAI_PRO_JOURS} jours. Ensuite, vous choisissez : rester en Start gratuit, prendre un module ou passer en Pro.`],
+  ['Les chantiers trouvés sur Koji sont-ils limités ?', "Non, dans aucune offre. Vous avez déjà payé ce chantier en jetons : devis, factures et avenants de ce chantier ne comptent jamais dans votre limite de documents."],
+  ["Que se passe-t-il quand j'atteins ma limite de documents ?", `Start permet ${DOCUMENTS_MOIS.start} documents par mois pour vos propres clients, au choix : devis, facture ou avenant. Standard en permet ${DOCUMENTS_MOIS.standard}. Au-delà, Koji vous propose Pro, ou Standard si vous êtes en Start.`],
+  ['Y a-t-il un engagement ?', "Non. L'offre annuelle est payée d'avance : 10 mois payés pour 12. Elle n'est pas remboursée en cours d'année. Standard se paie au mois."],
+  ['Combien coûte un chantier trouvé sur le Radar ?', `De 1 à 15 jetons selon la catégorie du chantier, soit ${euros(PRIX_JETON_TTC)} à ${euros(15 * PRIX_JETON_TTC)} TTC à l'unité (moins en pack Pro). Au-delà de 60 000 €, la place au rendez-vous se gagne aux enchères pendant 48 h, à partir de ${MISE_MINIMALE_ENCHERE} jetons : les 3 meilleures offres l'emportent. Les jetons ne sont débités que si le client accepte un rendez-vous avec vous ; sinon ils vous sont rendus. Aucune commission sur vos travaux.`],
+  ['Mes jetons ont-ils une date limite ?', "Un jeton acheté n'expire jamais. Seuls les jetons offerts ont une date limite. Les jetons ne sont jamais remboursés en argent."],
+  ['Comment marche l’essai de Pro ?', `À l'inscription, vous avez Pro gratuitement pendant ${ESSAI_PRO_JOURS} jours. Ensuite, vous choisissez : rester en Start gratuit, passer en Standard ou en Pro.`],
 ];
 
 const valeur = (v) => (v === true ? YES : v === false ? NO : v);
@@ -58,7 +61,7 @@ export function TarifsPage() {
         <div>
           <span className="lp-ey">Tarifs</span>
           <h1>Des offres simples, sans engagement</h1>
-          <p>Commencez gratuitement. Passez à Pro le jour où vous facturez avec Koji, à Business quand vous avez une équipe. Besoin d'une seule fonction ? Prenez un module.</p>
+          <p>Commencez gratuitement : les chantiers que Koji vous apporte ne sont jamais limités. Les offres servent à gérer vos propres clients : Standard pour quelques chantiers par mois, Pro pour tout faire avec Koji, Business pour une équipe.</p>
         </div>
       </section>
 
@@ -71,7 +74,7 @@ export function TarifsPage() {
       <section className="lp-tc" id="lp-outils">
         <div className="lp-sh">
           <h2>Outil par outil</h2>
-          <p>Le menu est le même dans les trois offres : ce qui n'est pas inclus reste visible, grisé, et vous mène vers Pro ou le module correspondant.</p>
+          <p>Le menu est le même dans toutes les offres : ce qui n'est pas inclus reste visible, grisé, et vous mène vers l'offre qui le contient.</p>
         </div>
         <div className="lp-ttw">
           <table className="lp-tt">
@@ -92,26 +95,6 @@ export function TarifsPage() {
         </div>
       </section>
 
-      <section className="lp-jet" id="lp-modules">
-        <div className="lp-sh">
-          <h2>Modules à la carte</h2>
-          <p>Pour ne prendre que la fonction dont vous avez besoin. Au mois, sans engagement. Dès que votre formule et vos modules atteignent le prix de la formule supérieure, Koji vous la propose au même prix ou moins.</p>
-        </div>
-        <div className="lp-jg">
-          {[['start', 'Avec Start'], ['pro', 'Avec Pro']].map(([formule, titre]) => (
-            <div className="lp-card lp-jt" key={formule}>
-              <b>{titre}</b>
-              {MODULES[formule].map((m) => (
-                <div className="r" key={m.id}><span>{m.nom}<small className="lp-fine" style={{ display: 'block' }}>{m.contenu}</small></span><b>{euros(m.ttc)} TTC / mois</b></div>
-              ))}
-              <small className="lp-fine">{formule === 'start'
-                ? `Exemple : Start + Devis + Facturation = ${euros(MODULES.start[0].ttc + MODULES.start[1].ttc)} par mois ; ajouter Achats ferait ${euros(MODULES.start[0].ttc + MODULES.start[1].ttc + MODULES.start[2].ttc)}, Koji propose alors Pro à ${euros(PRIX.pro.mois)} avec tout inclus.`
-                : 'Le compte bureau supplémentaire existe aussi en Business, au-delà de 5 comptes.'}</small>
-            </div>
-          ))}
-        </div>
-      </section>
-
       <section className="lp-jet" id="lp-jetons">
         <div className="lp-sh">
           <h2>Les jetons du Radar</h2>
@@ -123,14 +106,14 @@ export function TarifsPage() {
             {TIERS.map(([label, jetons]) => (
               <div className="r" key={label}><span>{label}</span><b>{jetons}</b></div>
             ))}
-            <small className="lp-fine">Catégorie fixée par le prix recommandé Koji (TTC) à l'annonce, affichée avant de vous positionner ; elle ne change pas après la visite. Exemple : un chantier Or à 7 000 € = 6 jetons, {euros(6 * PRIX_JETON_TTC)} TTC à l'unité ou {euros(6 * PACKS_JETONS[2].prixTtc / PACKS_JETONS[2].quantite)} en pack 100.</small>
+            <small className="lp-fine">Catégorie fixée par le prix recommandé Koji (TTC) à l'annonce, affichée avant de vous positionner ; elle ne change pas après la visite. Exemple : un chantier Or à 7 000 € = 8 jetons, {euros(8 * PRIX_JETON_TTC)} TTC à l'unité ou {euros(8 * PACKS_JETONS[2].prixTtc / PACKS_JETONS[2].quantite)} en pack 100. Enchère : on ne mise que les jetons qu'on a ; les perdants récupèrent tout ; Koji ne mise jamais.</small>
           </div>
           <div className="lp-card lp-jt">
             <b>Acheter des jetons</b>
             {PRIX_JETON.map(([plan, detail]) => (
               <div className="r" key={plan}><span>{plan}</span><b>{detail}</b></div>
             ))}
-            <small className="lp-fine">Aucun jeton inclus dans les abonnements ; 10 jetons offerts à l'activation de Pro. Jetons valables 12 mois, jamais remboursés en argent. Les demandes reçues par votre KojiPage ne coûtent jamais de jeton.</small>
+            <small className="lp-fine">Aucun jeton inclus dans les abonnements ; 10 jetons offerts en passant à Pro. Un jeton acheté n'expire jamais ; seuls les jetons offerts ont une date limite. Jamais remboursés en argent. Les demandes reçues par votre KojiPage ne coûtent jamais de jeton.</small>
           </div>
         </div>
       </section>
@@ -159,11 +142,12 @@ export function TarifsPage() {
 function FamilyRows({ group, rows }) {
   return (
     <>
-      <tr className="g"><td colSpan={4}>{group}</td></tr>
-      {rows.map(([label, start, pro, business]) => (
+      <tr className="g"><td colSpan={5}>{group}</td></tr>
+      {rows.map(([label, start, standard, pro, business]) => (
         <tr key={label}>
           <td>{label}</td>
           <Cell value={valeur(start)} plan="Start" />
+          <Cell value={valeur(standard)} plan="Standard" />
           <Cell value={valeur(pro)} plan="Pro" />
           <Cell value={valeur(business)} plan="Business" />
         </tr>

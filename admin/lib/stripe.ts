@@ -16,6 +16,11 @@ export function getStripe() {
 // Stripe "Koji Pro"/"Koji Business" crees par scripts/stripe-setup-3-tiers.js)
 // — coller les memes valeurs dans .env.local ici que celles deja en place
 // cote koji-web.
+// Standard (propositions d'Imed, 4 déc.) : au mois seulement.
+export const STANDARD_PRICE_IDS = {
+  month: process.env.STRIPE_PRICE_STANDARD_MONTHLY || '',
+  year: ''
+}
 export const PRO_PRICE_IDS = {
   month: process.env.STRIPE_PRICE_PRO_MONTHLY || '',
   year: process.env.STRIPE_PRICE_PRO_YEARLY || ''

@@ -212,7 +212,7 @@ export default function MarketplacePage() {
         </>
       )}
 
-      <p className="foot-note">Le nombre de jetons dépend de la catégorie du chantier : Bronze 1, Argent 3, Or 6, Platine 10, Diamant 15, plus de 60 000 € 25 (7 € TTC le jeton, moins en pack Pro). Jetons réservés au positionnement, débités seulement si le client confirme un rendez-vous, rendus sinon. Trois entreprises au plus par chantier. L'adresse exacte et les coordonnées du client restent masquées jusqu'au rendez-vous confirmé.</p>
+      <p className="foot-note">Le nombre de jetons dépend de la catégorie du chantier : Bronze 1, Argent 3, Or 8, Diamant 15 ; au-delà de 60 000 €, enchère à partir de 25 (7 € TTC le jeton, moins en pack Pro). Jetons réservés au positionnement, débités seulement si le client confirme un rendez-vous, rendus sinon. Trois entreprises au plus par chantier. L'adresse exacte et les coordonnées du client restent masquées jusqu'au rendez-vous confirmé.</p>
 
       {recharge ? <RechargeJetons jetons={data?.jetons} onClose={() => setRecharge(false)} /> : null}
     </Shell>

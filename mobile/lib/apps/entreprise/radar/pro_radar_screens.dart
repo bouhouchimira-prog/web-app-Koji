@@ -229,7 +229,7 @@ class ProRadarFicheView extends StatelessWidget {
     final prises = (places['prises'] as num?)?.toInt() ?? 0;
     final max = (places['max'] as num?)?.toInt() ?? 3;
     final jetons = (offre['jetons'] as num?)?.toInt() ?? 0;
-    // Catégorie du chantier (note v2) : Bronze, Argent, Or, Platine,
+    // Catégorie du chantier : Bronze, Argent, Or,
     // Diamant ; au-delà de 60 000 € la tranche, le nom n'étant pas choisi.
     final cat = offre['categorie'] is Map ? offre['categorie'] as Map : const {};
     final categorie = _s(cat['nom']).isNotEmpty ? _s(cat['nom']) : _s(cat['tranche']);

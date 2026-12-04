@@ -7,8 +7,7 @@ import { buildReleveComptablePdf, companyFromWebUser, releveFilename } from "../
 import { fixText } from "../../../../lib/text";
 import { refus402 } from "../../../../lib/droits-serveur";
 
-// Export pour le comptable (maquette PRO-09.4 ; note v3 : Pro et Business,
-// module Gestion pour Start) : journaux du
+// Export pour le comptable (maquette PRO-09.4 ; Pro et Business) : journaux du
 // mois ou du trimestre (ventes, achats, encaissements), TVA indicative,
 // contrôles avant envoi, téléchargement CSV / PDF, envoi par e-mail.
 // Koji ne tient pas la comptabilité : ni liasse ni FEC.
