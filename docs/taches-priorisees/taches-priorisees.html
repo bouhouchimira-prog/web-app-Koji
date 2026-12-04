@@ -187,9 +187,9 @@ h2 { font-family: var(--titre); font-weight: 700; font-size: 1.5rem; line-height
 
 <div class="page">
 <header class="entete">
-  <p class="sur">Koji et Koji Pro · liste établie le 20 novembre 2026, mise à jour le 4 décembre</p>
+  <p class="sur">Koji et Koji Pro · liste établie le 20 novembre 2026, mise à jour le 5 décembre</p>
   <h1>Tâches priorisées</h1>
-  <p class="chapo">Tout ce qui reste à faire après la refonte, classé de la tâche la plus urgente à la moins prioritaire. 64 tâches, quatre niveaux de priorité. Les points de décision détaillés restent dans le document des points à valider.</p>
+  <p class="chapo">Tout ce qui reste à faire après la refonte, classé de la tâche la plus urgente à la moins prioritaire. 66 tâches, quatre niveaux de priorité. Les points de décision détaillés restent dans le document des points à valider.</p>
   <p class="etat" id="etat-db" role="status" hidden></p>
 </header>
 
@@ -235,7 +235,7 @@ h2 { font-family: var(--titre); font-weight: 700; font-size: 1.5rem; line-height
     <tbody>
 <tr><td><a class="prio p0" href="#P0">P0</a></td><th scope="row">Critique</th><td>Échéance légale ou sécurité.</td><td>À traiter tout de suite.</td><td class="nb">5</td></tr>
 <tr><td><a class="prio p1" href="#P1">P1</a></td><th scope="row">Important</th><td>Nécessaire pour livrer aux utilisateurs.</td><td>Sprint en cours.</td><td class="nb">25</td></tr>
-<tr><td><a class="prio p2" href="#P2">P2</a></td><th scope="row">À planifier</th><td>Solidité et qualité du service.</td><td>Sprint suivant.</td><td class="nb">22</td></tr>
+<tr><td><a class="prio p2" href="#P2">P2</a></td><th scope="row">À planifier</th><td>Solidité et qualité du service.</td><td>Sprint suivant.</td><td class="nb">24</td></tr>
 <tr><td><a class="prio p3" href="#P3">P3</a></td><th scope="row">Plus tard</th><td>Confort, contenu, évolutions.</td><td>Quand le reste est fait.</td><td class="nb">12</td></tr>
     </tbody>
   </table>
@@ -260,7 +260,7 @@ h2 { font-family: var(--titre); font-weight: 700; font-size: 1.5rem; line-height
     <div><dt>Android</dt><dd><a class="ref" href="#T-06" data-dep="T-06">T-06</a>, puis <a class="ref" href="#T-07" data-dep="T-07">T-07</a>, puis <a class="ref" href="#T-08" data-dep="T-08">T-08</a></dd></div>
     <div><dt>Urgences</dt><dd><a class="ref" href="#T-17" data-dep="T-17">T-17</a> et <a class="ref" href="#T-07" data-dep="T-07">T-07</a>, puis <a class="ref" href="#T-18" data-dep="T-18">T-18</a></dd></div>
     <div><dt>Décisions de la réunion</dt><dd><a class="ref" href="#T-02" data-dep="T-02">T-02</a>, puis <a class="ref" href="#T-19" data-dep="T-19">T-19</a>, <a class="ref" href="#T-20" data-dep="T-20">T-20</a>, <a class="ref" href="#T-21" data-dep="T-21">T-21</a> et <a class="ref" href="#T-25" data-dep="T-25">T-25</a></dd></div>
-    <div><dt>Offres v3</dt><dd><a class="ref" href="#T-61" data-dep="T-61">T-61</a>, puis <a class="ref" href="#T-63" data-dep="T-63">T-63</a> ; <a class="ref" href="#T-61" data-dep="T-61">T-61</a> et <a class="ref" href="#T-62" data-dep="T-62">T-62</a>, puis <a class="ref" href="#T-64" data-dep="T-64">T-64</a></dd></div>
+    <div><dt>Offres (v3 et Imed)</dt><dd><a class="ref" href="#T-61" data-dep="T-61">T-61</a> (prix Standard et pionniers), puis la vente au prix pionnier de <a class="ref" href="#T-63" data-dep="T-63">T-63</a> ; <a class="ref" href="#T-65" data-dep="T-65">T-65</a> et <a class="ref" href="#T-66" data-dep="T-66">T-66</a> faites</dd></div>
     <div><dt>Clés</dt><dd><a class="ref" href="#T-03" data-dep="T-03">T-03</a>, puis <a class="ref" href="#T-04" data-dep="T-04">T-04</a>, puis <a class="ref" href="#T-32" data-dep="T-32">T-32</a></dd></div>
   </dl>
 </section>
@@ -751,13 +751,13 @@ h2 { font-family: var(--titre); font-weight: 700; font-size: 1.5rem; line-height
     <span class="prio p1">P1</span>
     <label class="coche" hidden><input type="checkbox" id="fait-T-61" data-fait="T-61"><span>Fait</span></label>
   </header>
-  <p class="desc">Décision du 2 décembre : la responsable technique crée les prix dans le tableau de bord Stripe, en mode réel, et transmet les identifiants (price_…, txr_…) au développement, qui les pose dans Vercel. Pour chaque prix : devise EUR, montant TTC, « Inclut les taxes : oui ». <b>Taux de TVA</b> (Catalogue de produits › Taux de taxe) : « TVA 20 % », France, 20 %, <b>inclus</b> dans le prix → STRIPE_TAX_RATE_TVA. <b>Formules</b> (remplacent les prix actuels) : Pro mensuel 39 € → STRIPE_PRICE_PRO_MONTHLY ; Pro annuel 390 € → STRIPE_PRICE_PRO_YEARLY ; Business mensuel 89 € → STRIPE_PRICE_BUSINESS_MONTHLY ; Business annuel 890 € → STRIPE_PRICE_BUSINESS_YEARLY. <b>Pionniers</b> (pour T-63) : Pro pionnier 29 € par mois et 290 € par an ; Business pionnier 69 € par mois et 690 € par an. <b>Modules</b> (pour T-64), mensuels : Devis illimités 15 €, Facturation 15 €, Achats 10 €, Gestion 10 €, Équipe 29 €, Stock 10 €, Compte bureau 12 €. Ne pas supprimer les anciens prix (archiver seulement). <b>Avancement du 4 décembre :</b> le taux de TVA et les quatre prix des formules sont créés dans le compte KOJI, posés dans Vercel (site et back-office) et redéployés. TVA vérifiée : un paiement de 39 € contient 6,50 € de TVA. Les anciens prix sont archivés et le webhook de T-42 est créé. <b>Restent</b> les prix pionniers (T-63) et modules (T-64), à créer quand ces lots seront construits.</p>
+  <p class="desc">Décision du 2 décembre : la responsable technique crée les prix dans le tableau de bord Stripe, en mode réel, et transmet les identifiants (price_…, txr_…) au développement, qui les pose dans Vercel. Pour chaque prix : devise EUR, montant TTC, « Inclut les taxes : oui ». <b>Taux de TVA</b> (Catalogue de produits › Taux de taxe) : « TVA 20 % », France, 20 %, <b>inclus</b> dans le prix → STRIPE_TAX_RATE_TVA. <b>Formules</b> (remplacent les prix actuels) : Pro mensuel 39 € → STRIPE_PRICE_PRO_MONTHLY ; Pro annuel 390 € → STRIPE_PRICE_PRO_YEARLY ; Business mensuel 89 € → STRIPE_PRICE_BUSINESS_MONTHLY ; Business annuel 890 € → STRIPE_PRICE_BUSINESS_YEARLY. <b>Pionniers</b> (pour T-63) : Pro pionnier 29 € par mois et 290 € par an ; Business pionnier 69 € par mois et 690 € par an. <b>Modules</b> (pour T-64), mensuels : Devis illimités 15 €, Facturation 15 €, Achats 10 €, Gestion 10 €, Équipe 29 €, Stock 10 €, Compte bureau 12 €. Ne pas supprimer les anciens prix (archiver seulement). <b>Avancement du 4 décembre :</b> le taux de TVA et les quatre prix des formules sont créés dans le compte KOJI, posés dans Vercel (site et back-office) et redéployés. TVA vérifiée : un paiement de 39 € contient 6,50 € de TVA. Les anciens prix sont archivés et le webhook de T-42 est créé. <b>Mise à jour du 5 décembre :</b> les propositions d'Imed retirent les modules (T-64 annulée) et ajoutent la formule Standard. <b>Restent cinq prix à créer</b>, mensuels sauf mention, en EUR, TTC, « Inclut les taxes : oui », puis à transmettre au développement qui les pose dans Vercel (site et back-office) : Standard 15 € par mois → STRIPE_PRICE_STANDARD_MONTHLY ; Pro pionnier 29 € par mois → STRIPE_PRICE_PRO_PIONNIER_MONTHLY et 290 € par an → STRIPE_PRICE_PRO_PIONNIER_YEARLY ; Business pionnier 69 € par mois → STRIPE_PRICE_BUSINESS_PIONNIER_MONTHLY et 690 € par an → STRIPE_PRICE_BUSINESS_PIONNIER_YEARLY. Tant qu'ils manquent, Standard répond « pas encore configuré » et le bouton « Devenir pionnier » reste caché.</p>
   <dl class="fiche">
     <div><dt>Qui</dt><dd>Responsable technique (Stripe), puis développement (Vercel).</dd></div>
     <div><dt>Urgence</dt><dd><span class="niv niv3"><span class="points" aria-hidden="true"><i class="plein"></i><i class="plein"></i><i class="plein"></i><i class=""></i></span><b>Haute</b></span> <span class="note">Le site affiche déjà les nouveaux prix.</span></dd></div>
     <div><dt>Importance</dt><dd><span class="niv niv4"><span class="points" aria-hidden="true"><i class="plein"></i><i class="plein"></i><i class="plein"></i><i class="plein"></i></span><b>Très haute</b></span> <span class="note">Sans eux, aucun abonnement ne peut être vendu au bon prix.</span></dd></div>
     <div><dt>Dépend de</dt><dd><span class="rien">Rien, peut commencer tout de suite.</span></dd></div>
-    <div class="resultat"><dt>Résultat attendu</dt><dd>Les 15 prix et le taux de TVA existent dans Stripe ; leurs identifiants sont dans Vercel ; le back-office n'affiche plus d'écart.</dd></div>
+    <div class="resultat"><dt>Résultat attendu</dt><dd>Les prix des formules (Standard compris), les quatre prix pionniers et le taux de TVA existent dans Stripe ; leurs identifiants sont dans Vercel ; le back-office n'affiche plus d'écart.</dd></div>
   </dl>
 </article>
 
@@ -768,7 +768,7 @@ h2 { font-family: var(--titre); font-weight: 700; font-size: 1.5rem; line-height
     <span class="prio p1">P1</span>
     <label class="coche" hidden><input type="checkbox" id="fait-T-62" data-fait="T-62"><span>Fait</span></label>
   </header>
-  <p class="desc"><b>Fait et mis en ligne le 2 décembre (commit a01ac5f).</b> Règle unique des droits (lib/droits.js) ; contrôles côté serveur, valables pour le site et les apps : 1 devis envoyé par mois en Start (compté au premier envoi, hors réponses au Radar), 1 facture émise par mois (acompte compris, y compris l'acompte programmé), pas d'avenant, 3 chantiers actifs ; préparer et générer des devis illimités ; essai de Pro de 30 jours (plus de renvoi vers l'abonnement au bout de 7 jours) ; écran de blocage commun avec Pro d'abord puis le module ; carte du compte avec l'essai restant ou les devis et factures restants du mois ; Factures accessibles en Start ; Réseau pro : Start voit les offres ouvertes, « Postuler » ouvre la proposition Pro ; KojiPage : les demandes arrivent aussi en Start. <b>Reste :</b> article 4 des CGV (7 jours d'essai) à faire valider avant de passer à 30 ; fournitures, bibliothèque et dépenses verrouillées seulement dans le menu (pas encore par le serveur) ; dans l'app mobile, le refus s'affiche en message, sans l'écran de blocage ; règle « demande KojiPage sans réponse sous 48 h envoyée au Radar » pas encore construite ; recette par la responsable technique avec un compte Start de test. Demande d'origine : appliquer côté serveur ce que la page Tarifs annonce depuis T-60 :Start = 1 devis envoyé par mois (plus ceux en réponse au Radar ; ceux de la KojiPage comptent), 1 facture par mois (acompte compris), pas d'avenant, 3 chantiers actifs, Réseau pro en vitrine (le bouton « Postuler » ouvre la proposition Pro) ; compteurs « devis et factures restants ce mois » ; écran de blocage au 2e devis, à la 2e facture, à l'avenant, avec Pro en premier puis le module ; menu identique, ce qui n'est pas inclus grisé. Aujourd'hui Start fonctionne encore comme l'ancien essai de 7 jours (1 seul devis au total, puis redirection vers l'abonnement) et les factures ne sont bloquées que dans le menu. Essai de Pro gratuit 30 jours à l'inscription : les CGV (article 4) disent encore 7 jours, à faire valider avant de les changer.</p>
+  <p class="desc"><b>Fait et mis en ligne le 2 décembre (commit a01ac5f).</b> Règle unique des droits (lib/droits.js) ; contrôles côté serveur, valables pour le site et les apps : 1 devis envoyé par mois en Start (compté au premier envoi, hors réponses au Radar), 1 facture émise par mois (acompte compris, y compris l'acompte programmé), pas d'avenant, 3 chantiers actifs ; préparer et générer des devis illimités ; essai de Pro de 30 jours (plus de renvoi vers l'abonnement au bout de 7 jours) ; écran de blocage commun avec Pro d'abord puis le module ; carte du compte avec l'essai restant ou les devis et factures restants du mois ; Factures accessibles en Start ; Réseau pro : Start voit les offres ouvertes, « Postuler » ouvre la proposition Pro ; KojiPage : les demandes arrivent aussi en Start. <b>Suite faite le 3 décembre</b> (commits 3413cae et 685670a) : article 4 des CGV passé à 30 jours d'essai (validé par la responsable technique) ; fournitures, bibliothèque, Mes prix, dépenses et export verrouillés par le serveur ; feuille de blocage dans l'app, sans prix ni lien (règle 3.1.3(f) d'Apple) ; demande KojiPage sans réponse sous 48 h : Koji propose au particulier de la publier sur le Radar, c'est lui qui confirme. <b>Depuis le 4 décembre (propositions d'Imed, T-65) :</b> Start = 3 documents par mois pour ses propres clients (devis, facture ou avenant, au choix), Standard = 8 ; les chantiers venus de Koji ne comptent pas. <b>Reste :</b> la recette par la responsable technique avec un compte Start de test. Ancien constat : article 4 des CGV (7 jours d'essai) à faire valider avant de passer à 30 ; fournitures, bibliothèque et dépenses verrouillées seulement dans le menu (pas encore par le serveur) ; dans l'app mobile, le refus s'affiche en message, sans l'écran de blocage ; règle « demande KojiPage sans réponse sous 48 h envoyée au Radar » pas encore construite ; recette par la responsable technique avec un compte Start de test. Demande d'origine : appliquer côté serveur ce que la page Tarifs annonce depuis T-60 :Start = 1 devis envoyé par mois (plus ceux en réponse au Radar ; ceux de la KojiPage comptent), 1 facture par mois (acompte compris), pas d'avenant, 3 chantiers actifs, Réseau pro en vitrine (le bouton « Postuler » ouvre la proposition Pro) ; compteurs « devis et factures restants ce mois » ; écran de blocage au 2e devis, à la 2e facture, à l'avenant, avec Pro en premier puis le module ; menu identique, ce qui n'est pas inclus grisé. Aujourd'hui Start fonctionne encore comme l'ancien essai de 7 jours (1 seul devis au total, puis redirection vers l'abonnement) et les factures ne sont bloquées que dans le menu. Essai de Pro gratuit 30 jours à l'inscription : les CGV (article 4) disent encore 7 jours, à faire valider avant de les changer.</p>
   <dl class="fiche">
     <div><dt>Qui</dt><dd>Développement ; la responsable technique valide le texte des CGV.</dd></div>
     <div><dt>Urgence</dt><dd><span class="niv niv3"><span class="points" aria-hidden="true"><i class="plein"></i><i class="plein"></i><i class="plein"></i><i class=""></i></span><b>Haute</b></span> <span class="note">La page Tarifs annonce déjà ces règles.</span></dd></div>
@@ -786,7 +786,7 @@ h2 { font-family: var(--titre); font-weight: 700; font-size: 1.5rem; line-height
       <h2 id="titre-P2">À planifier</h2>
       <p>Solidité et qualité du service. Sprint suivant.</p>
     </div>
-    <p class="compte"><b>22</b> tâches<span class="avance" data-compte="P2" hidden></span></p>
+    <p class="compte"><b>24</b> tâches<span class="avance" data-compte="P2" hidden></span></p>
   </div>
   
 <article class="tache" id="T-22" data-id="T-22" data-prio="P2" data-deps="">
@@ -1079,34 +1079,68 @@ h2 { font-family: var(--titre); font-weight: 700; font-size: 1.5rem; line-height
 <article class="tache" id="T-63" data-id="T-63" data-prio="P2" data-deps="T-61">
   <header class="tete">
     <span class="num">T-63</span>
-    <h3>Note v3, lot 3 : programme pionniers avec compteur par département</h3>
+    <h3>Propositions d'Imed, partie 3c : programme pionniers</h3>
     <span class="prio p2">P2</span>
     <label class="coche" hidden><input type="checkbox" id="fait-T-63" data-fait="T-63"><span>Fait</span></label>
   </header>
-  <p class="desc">150 places, 10 au plus par métier et département (Business : 30, à confirmer) ; compteur réel des places restantes sur la page Tarifs et à l'inscription (« Il reste 12 places pionniers en Seine-Saint-Denis ») ; prix 29 € et 69 € TTC bloqués 24 mois ; annuel avantagé (10 mois pour 12 et 20 jetons de bienvenue au lieu de 10) ; résiliation = statut perdu et place rendue ; compte actif mesuré sur le trimestre (inactif 3 mois = prix public au renouvellement) ; badge Pionnier sur la KojiPage, accès au Radar avant l'ouverture publique ; aucune priorité de classement dans le Radar. Places modifiées seulement par le serveur, avec journal.</p>
+  <p class="desc"><b>Construit et mis en ligne le 5 décembre (commit 0ac242b)</b>, selon le document d'Imed appliqué en entier à la demande de la responsable technique. 150 places en tout, 30 au plus en Business, 10 au plus par métier et par département (vérifié au paiement) ; un seul compteur, affiché en vrai sur la page d'accueil entreprise et la page Tarifs (« il reste 150 places » le 5 décembre). Pro à 29 € (290 € par an) et Business à 69 € (690 € par an) TTC, bloqués 24 mois. Jetons offerts, une seule fois par compte, avec date limite : 10 jetons (60 jours) en mensuel, 30 jetons (90 jours) en annuel ; 10 jetons (60 jours) à tout passage en Pro ou Business hors programme. Aucune condition d'activité ; à la résiliation, le statut est perdu et la place revient au compteur. La place est prise à la confirmation du paiement (webhook). Paramètres › Abonnement affiche « Devenir pionnier » et, une fois pionnier, la date de fin du prix bloqué. <b>Reste :</b> (1) responsable technique : créer les quatre prix pionniers dans Stripe (T-61) ; d'ici là, le bouton « Devenir pionnier » est caché ; (2) développement, pas encore construit : badge Pionnier sur la KojiPage (la page Tarifs l'annonce déjà), accès au Radar avant l'ouverture publique, passage au prix normal au bout des 24 mois.</p>
   <dl class="fiche">
     <div><dt>Qui</dt><dd>Développement.</dd></div>
     <div><dt>Urgence</dt><dd><span class="niv niv2"><span class="points" aria-hidden="true"><i class="plein"></i><i class="plein"></i><i class=""></i><i class=""></i></span><b>Moyenne</b></span></dd></div>
     <div><dt>Importance</dt><dd><span class="niv niv3"><span class="points" aria-hidden="true"><i class="plein"></i><i class="plein"></i><i class="plein"></i><i class=""></i></span><b>Haute</b></span></dd></div>
     <div><dt>Dépend de</dt><dd><a class="ref" href="#T-61" data-dep="T-61">T-61</a> <span class="note">Il faut les prix pionniers dans Stripe.</span></dd></div>
-    <div class="resultat"><dt>Résultat attendu</dt><dd>Un artisan éligible s'abonne au prix pionnier ; le compteur de son département baisse d'une place.</dd></div>
+    <div class="resultat"><dt>Résultat attendu</dt><dd>Un artisan éligible s'abonne au prix pionnier, reçoit ses jetons offerts, et le compteur baisse d'une place.</dd></div>
   </dl>
 </article>
 
 <article class="tache" id="T-64" data-id="T-64" data-prio="P2" data-deps="T-61 T-62">
   <header class="tete">
     <span class="num">T-64</span>
-    <h3>Note v3, lot 4 : modules à la carte et page « Mes modules »</h3>
+    <h3>Note v3, lot 4 : modules à la carte (annulé, remplacé par Standard)</h3>
     <span class="prio p2">P2</span>
     <label class="coche" hidden><input type="checkbox" id="fait-T-64" data-fait="T-64"><span>Fait</span></label>
   </header>
-  <p class="desc">Modules mensuels ajoutés à l'abonnement Stripe (Start : Devis illimités, Facturation, Achats, Gestion ; Pro : Équipe, Stock, Compte bureau) ; droits calculés à partir de la formule et des modules ; page « Mes modules » avec le calcul du plafond (dès que formule + modules atteignent le prix de la formule supérieure, Koji la propose au même prix ou moins) ; modules proposés à l'écran de blocage, après Pro ; 4 modules pour Start, 3 pour Pro, sans remise pionnier. Ensuite : 10 jetons offerts à l'activation de Pro (60 jours), recharge automatique, validité de 12 mois réellement décomptée, journal des mouvements de jetons.</p>
+  <p class="desc"><b>Annulé le 4 décembre :</b> les propositions d'Imed, appliquées en entier, retirent les modules et créent la formule Standard à 15 € TTC par mois (T-65). Les 10 jetons offerts à l'activation de Pro sont faits dans T-63. Il n'y a rien à construire ici ; la case est cochée pour sortir la tâche du backlog. Ancien contenu : modules mensuels ajoutés à l'abonnement Stripe (Start : Devis illimités, Facturation, Achats, Gestion ; Pro : Équipe, Stock, Compte bureau) ; droits calculés à partir de la formule et des modules ; page « Mes modules » avec le calcul du plafond (dès que formule + modules atteignent le prix de la formule supérieure, Koji la propose au même prix ou moins) ; modules proposés à l'écran de blocage, après Pro ; 4 modules pour Start, 3 pour Pro, sans remise pionnier. Ensuite : 10 jetons offerts à l'activation de Pro (60 jours), recharge automatique, validité de 12 mois réellement décomptée, journal des mouvements de jetons.</p>
   <dl class="fiche">
     <div><dt>Qui</dt><dd>Développement.</dd></div>
     <div><dt>Urgence</dt><dd><span class="niv niv2"><span class="points" aria-hidden="true"><i class="plein"></i><i class="plein"></i><i class=""></i><i class=""></i></span><b>Moyenne</b></span></dd></div>
     <div><dt>Importance</dt><dd><span class="niv niv3"><span class="points" aria-hidden="true"><i class="plein"></i><i class="plein"></i><i class="plein"></i><i class=""></i></span><b>Haute</b></span></dd></div>
     <div><dt>Dépend de</dt><dd><a class="ref" href="#T-61" data-dep="T-61">T-61</a> <a class="ref" href="#T-62" data-dep="T-62">T-62</a></dd></div>
     <div class="resultat"><dt>Résultat attendu</dt><dd>Un compte Start achète le module Facturation et émet des factures sans passer en Pro ; au 3e module, Koji propose Pro.</dd></div>
+  </dl>
+</article>
+
+<article class="tache" id="T-65" data-id="T-65" data-prio="P2" data-deps="">
+  <header class="tete">
+    <span class="num">T-65</span>
+    <h3>Propositions d'Imed, partie 3a : Standard, 3 documents, 4 catégories, jetons sans date limite</h3>
+    <span class="prio p2">P2</span>
+    <label class="coche" hidden><input type="checkbox" id="fait-T-65" data-fait="T-65"><span>Fait</span></label>
+  </header>
+  <p class="desc"><b>Fait et mis en ligne le 4 décembre (commit 0677d9e).</b> Document d'Imed appliqué en entier par-dessus la note v3, à la demande de la responsable technique. Formule Standard à 15 € TTC par mois (au mois seulement), entre Start et Pro. Start : 3 documents par mois pour ses propres clients (devis, facture ou avenant, au choix) ; Standard : 8 ; Pro et Business : illimités ; les devis, factures et avenants d'un chantier venu de Koji (Radar) ne comptent jamais. Plus de modules à la carte (T-64 annulée). Jetons : 4 catégories de chantier (Bronze 1 jeton, Argent 3, Or 8 de 5 000 à 25 000 €, Diamant 15 jusqu'à 60 000 €), enchère au-delà (T-66) ; un jeton acheté n'expire plus, seuls les jetons offerts ont une date limite. Page Tarifs, page d'accueil entreprise, Paramètres › Abonnement, écran de blocage et back-office › Prix et offres à jour. <b>Reste :</b> le prix Stripe de Standard (T-61).</p>
+  <dl class="fiche">
+    <div><dt>Qui</dt><dd>Développement.</dd></div>
+    <div><dt>Urgence</dt><dd><span class="niv niv3"><span class="points" aria-hidden="true"><i class="plein"></i><i class="plein"></i><i class="plein"></i><i class=""></i></span><b>Haute</b></span></dd></div>
+    <div><dt>Importance</dt><dd><span class="niv niv3"><span class="points" aria-hidden="true"><i class="plein"></i><i class="plein"></i><i class="plein"></i><i class=""></i></span><b>Haute</b></span> <span class="note">Modèle de revenus de Koji Pro.</span></dd></div>
+    <div><dt>Dépend de</dt><dd><span class="rien">Rien, peut commencer tout de suite.</span></dd></div>
+    <div class="resultat"><dt>Résultat attendu</dt><dd>getkoji.io/entreprise/tarifs montre Start, Standard, Pro et Business, les 3 et 8 documents, les 4 catégories et l'enchère ; un compte Start est bloqué au 4e document du mois.</dd></div>
+  </dl>
+</article>
+
+<article class="tache" id="T-66" data-id="T-66" data-prio="P2" data-deps="">
+  <header class="tete">
+    <span class="num">T-66</span>
+    <h3>Propositions d'Imed, partie 3b : enchère du Radar au-delà de 60 000 €</h3>
+    <span class="prio p2">P2</span>
+    <label class="coche" hidden><input type="checkbox" id="fait-T-66" data-fait="T-66"><span>Fait</span></label>
+  </header>
+  <p class="desc"><b>Fait et mis en ligne le 5 décembre (commit 0ac242b), sur le site et dans le code de l'app Koji Pro.</b> Un chantier dont le prix recommandé Koji dépasse 60 000 € se gagne aux enchères pendant 48 heures après sa publication : mise minimale 25 jetons, on ne mise que les jetons qu'on a, on peut monter sa mise ou la retirer ; les 3 meilleures mises gagnent (à égalité, la plus ancienne). À la clôture, le message et les créneaux des 3 gagnants partent au particulier, et toutes les mises perdantes sont rendues. Pendant l'enchère, les entreprises voient le nombre de mises et les montants, sans les noms, et leur propre rang ; le particulier ne voit rien avant la clôture. La clôture se fait à l'ouverture du Radar et chaque matin par la tâche quotidienne. Koji ne mise jamais. <b>Reste :</b> l'écran de l'app arrive avec le prochain build de Koji Pro ; recette avec deux comptes entreprise de test sur un chantier de plus de 60 000 €.</p>
+  <dl class="fiche">
+    <div><dt>Qui</dt><dd>Développement ; la responsable technique fait la recette.</dd></div>
+    <div><dt>Urgence</dt><dd><span class="niv niv2"><span class="points" aria-hidden="true"><i class="plein"></i><i class="plein"></i><i class=""></i><i class=""></i></span><b>Moyenne</b></span></dd></div>
+    <div><dt>Importance</dt><dd><span class="niv niv3"><span class="points" aria-hidden="true"><i class="plein"></i><i class="plein"></i><i class="plein"></i><i class=""></i></span><b>Haute</b></span> <span class="note">Les plus gros chantiers du Radar.</span></dd></div>
+    <div><dt>Dépend de</dt><dd><span class="rien">Rien, peut commencer tout de suite.</span></dd></div>
+    <div class="resultat"><dt>Résultat attendu</dt><dd>Sur un chantier de plus de 60 000 €, trois entreprises qui misent le plus obtiennent la place au bout de 48 heures ; les autres récupèrent leurs jetons.</dd></div>
   </dl>
 </article>
 </section>

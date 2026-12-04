@@ -2,7 +2,7 @@
   "meta": {
     "title": "Koji Web — Récapitulatif technique",
     "subtitle": "Développement produit — Frontend, Backend & Base de données",
-    "periodLabel": "Juin - Novembre 2026",
+    "periodLabel": "Juin - Décembre 2026",
     "preparedFor": "Management",
     "preparedBy": "Équipe développement Koji Web"
   },
@@ -1524,6 +1524,24 @@
       "theme": "Koji Pro (décembre 2026)",
       "title": "Offre Start gratuite et limitée, essai de Pro de 30 jours, écran pour passer en Pro",
       "detail": "Les règles de la page Tarifs s’appliquent maintenant pour de vrai, sur le site comme dans les applications. Un compte Start peut préparer autant de devis qu’il veut, mais en envoie 1 par mois (les réponses au Radar ne comptent pas), émet 1 facture par mois (acompte compris), n’a pas d’avenant et garde au plus 3 chantiers actifs. À l’inscription, il a Pro gratuitement pendant 30 jours ; l’ancien essai de 7 jours, qui bloquait ensuite tout le compte, disparaît. Quand une limite est atteinte, un écran propose Pro en premier, puis le module qui suffit (par exemple Facturation à 15 € par mois). La carte du compte affiche les jours d’essai restants ou ce qu’il reste à envoyer ce mois. Le Réseau pro montre ses offres aux comptes Start, et « Postuler » propose Pro. La KojiPage reçoit les demandes dans toutes les offres."
+    },
+    {
+      "category": "backend",
+      "theme": "Koji Pro (décembre 2026)",
+      "title": "Propositions d’Imed : formule Standard à 15 €, 3 documents par mois en Start, jetons achetés sans date limite",
+      "detail": "Le document d’Imed est appliqué en entier par-dessus la note du 2 décembre. Une formule Standard à 15 € TTC par mois s’ajoute entre Start et Pro ; les modules à la carte sont retirés. Start permet 3 documents par mois pour ses propres clients (devis, facture ou avenant, au choix), Standard 8, Pro et Business sans limite ; les documents d’un chantier trouvé sur le Radar ne comptent jamais. Les chantiers du Radar sont classés en 4 catégories (Bronze 1 jeton, Argent 3, Or 8, Diamant 15). Un jeton acheté n’expire plus ; seuls les jetons offerts ont une date limite et partent en premier. Les CGV passent à 30 jours d’essai, la gestion (fournitures, bibliothèque, Mes prix, dépenses) est verrouillée par le serveur, et une demande KojiPage sans réponse sous 48 h peut être publiée sur le Radar si le particulier le confirme."
+    },
+    {
+      "category": "backend",
+      "theme": "Koji Pro (décembre 2026)",
+      "title": "Radar : enchère de 48 heures pour les chantiers de plus de 60 000 €",
+      "detail": "Pour les plus gros chantiers, la place se gagne aux enchères pendant 48 heures, à partir de 25 jetons. Une entreprise ne mise que les jetons qu’elle a, peut monter ou retirer sa mise, et voit les mises des autres sans leur nom ainsi que son rang. Les 3 meilleures mises gagnent : leur message et leurs créneaux partent au particulier à la clôture ; les autres entreprises récupèrent tous leurs jetons. Koji ne mise jamais. Disponible sur le site, et dans l’app Koji Pro au prochain build."
+    },
+    {
+      "category": "backend",
+      "theme": "Koji Pro (décembre 2026)",
+      "title": "Programme pionniers : 150 places, prix bloqué 24 mois, jetons offerts",
+      "detail": "Les 150 premiers abonnés paient Pro 29 € (290 € par an) ou Business 69 € (690 € par an) TTC, prix bloqué pendant 24 mois, avec au plus 30 places en Business et 10 par métier et par département. Le nombre de places restantes s’affiche en vrai sur le site. Un pionnier reçoit 10 jetons offerts en mensuel (30 en annuel) ; tout passage en Pro ou Business donne 10 jetons. À la résiliation, le statut est perdu et la place revient au compteur. Le bouton « Devenir pionnier » apparaîtra dès que les prix pionniers seront créés dans Stripe."
     }
   ]
 }
