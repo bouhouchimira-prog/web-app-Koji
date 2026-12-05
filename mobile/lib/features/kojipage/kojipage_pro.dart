@@ -134,6 +134,19 @@ class _KojiPageScreenState extends ConsumerState<KojiPageScreen> {
           KojiKpi(label: 'Réponse', value: delaiTexte(d['delai'])),
           KojiKpi(label: 'Avis', value: num2(av['nombre']) > 0 ? _note(av['moyenne']) : '—'),
         ]),
+        // Programme pionniers : badge affiché sur la page publique.
+        if (d['pionnier'] == true)
+          KojiCard(
+            padding: const EdgeInsets.all(14),
+            child: Row(children: [
+              const Icon(Icons.auto_awesome, size: 18, color: Color(0xFFC9A227)),
+              const SizedBox(width: 10),
+              Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                Text('Pionnier Koji', style: TextStyle(fontWeight: FontWeight.w700, color: p.heading)),
+                Text('Badge affiché sur votre KojiPage', style: TextStyle(fontSize: 12.5, color: p.muted)),
+              ])),
+            ]),
+          ),
         if (nouvelles.isNotEmpty) ...[
           KojiSectionTitle('${nouvelles.length} nouvelle${nouvelles.length > 1 ? 's' : ''} demande${nouvelles.length > 1 ? 's' : ''}', action: 'Toutes', onAction: () => context.push(demandesKojiPageRoute)),
           for (final x in nouvelles.take(2))

@@ -61,6 +61,7 @@ export function Badges({ site }) {
   return (
     <div className="kps-badges">
       {site.verifie ? <span>Vérifié par Koji</span> : null}
+      {site.pionnier ? <span className="pio" title="Parmi les 150 premières entreprises abonnées à Koji Pro"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3l2.2 5.8L20 11l-5.8 2.2L12 19l-2.2-5.8L4 11l5.8-2.2z" /></svg>Pionnier Koji</span> : null}
       {site.decennale ? <span>Décennale vérifiée</span> : null}
       {site.chantiersLivres ? <span>{site.chantiersLivres} chantier{site.chantiersLivres > 1 ? "s" : ""} livré{site.chantiersLivres > 1 ? "s" : ""} avec PV</span> : null}
       {site.avisStats?.nombre ? <span>{fmtNote(site.avisStats.moyenne)} · {site.avisStats.nombre} avis</span> : null}

@@ -31,6 +31,8 @@
 .kps-who p{font-size:15px}
 .kps-badges{display:flex;flex-wrap:wrap;gap:8px}
 .kps-badges span{padding:5px 10px;background:#fff;border:1px solid var(--ln);border-radius:4px;font-size:13px;font-weight:600}
+.kps-badges span.pio{display:inline-flex;align-items:center;gap:5px}
+.kps-badges span.pio svg{width:13px;height:13px;fill:#C9A227}
 .kps-acts{display:flex;flex-wrap:wrap;align-items:center;gap:12px;margin-top:6px}
 
 .kps-sec{padding:64px var(--g);border-top:1px solid var(--ln)}

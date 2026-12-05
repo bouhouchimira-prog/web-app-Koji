@@ -79,6 +79,15 @@ void main() {
     await tester.tap(find.text('Publier les modifications (2)'));
     await tester.pumpAndSettle();
     expect(repo.appels, contains('action publier'));
+    expect(_contient('Pionnier Koji'), findsNothing);
+  });
+
+  testWidgets('programme pionniers : badge rappelé sur l\'écran KojiPage', (tester) async {
+    page['pionnier'] = true;
+    addTearDown(() => page.remove('pionnier'));
+    await _pump(tester, const KojiPageScreen(), _FakeRepo());
+    expect(_contient('Pionnier Koji'), findsWidgets);
+    expect(_contient('Badge affiché sur votre KojiPage'), findsWidgets);
   });
 
   testWidgets('demande : projet, base préparée par Koji', (tester) async {

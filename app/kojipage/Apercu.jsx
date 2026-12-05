@@ -11,7 +11,7 @@ export function libellePrixCourt(p = {}) {
   return p.prixType === "m2" ? `à partir de ${n} € TTC / m²` : `à partir de ${n} € TTC`;
 }
 
-export function Apercu({ site = {}, urls = {}, couleur = "#0B1530", logo = "", avisStats = {}, verifie = false, decennale = false, mode = "tel" }) {
+export function Apercu({ site = {}, urls = {}, couleur = "#0B1530", logo = "", avisStats = {}, verifie = false, decennale = false, pionnier = false, mode = "tel" }) {
   const reals = (site.realisations || []).filter((r) => !r.statut || r.statut === "publiee").slice(0, mode === "tel" ? 2 : 3);
   const sections = site.sections || {};
   const photo = (r, phase) => {
@@ -35,6 +35,7 @@ export function Apercu({ site = {}, urls = {}, couleur = "#0B1530", logo = "", a
         ) : null}
         <div className="kj2-pv-badges">
           {verifie ? <em>Vérifié par Koji</em> : null}
+          {pionnier ? <em>Pionnier Koji</em> : null}
           {avisStats.nombre ? <em>{fmtNote(avisStats.moyenne)} · {avisStats.nombre} avis</em> : null}
           {decennale ? <em>Décennale vérifiée</em> : null}
         </div>

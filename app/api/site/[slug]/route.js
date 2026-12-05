@@ -9,6 +9,7 @@ import { couleurDe, delaiReponseMoyen, libellePrix, offreKojiPage, photosRealisa
 import { compterVisite, demandesDe, refsDuSite, urlsPhotos, urlPublique } from "../../../../lib/kojipage-serveur";
 import { contenuCarte } from "../../../../lib/kojipage-carte";
 import { plaquePublique } from "../../../../lib/parcours-serveur";
+import { estPionnier } from "../../../../lib/pionniers";
 
 // KojiPage publique (maquette PRO-13.2) — route PUBLIQUE, aucune session
 // pour une page en ligne. Sert la version PUBLIÉE (« Publier les
@@ -53,6 +54,12 @@ export async function GET(request, context) {
   // Compagnon, chiffres de preuve, trois distinctions ; jamais de niveau,
   // de points ni de talents.
   const plaque = await plaquePublique(db, site.userId, { supabase, webUser, avecAvis: offre.avis }).catch(() => null);
+  // Programme pionniers (propositions d'Imed) : badge tant que le statut
+  // est actif, perdu à la résiliation.
+  const pionnier = estPionnier(db.pionniers || [], site.userId);
+  // Le haut fait « Pionnier » de Mon parcours (inscrit la première année)
+  // porte le même nom : pas deux fois « Pionnier » sur la même page.
+  if (pionnier && plaque?.distinctions) plaque.distinctions = plaque.distinctions.filter((t) => t !== "Pionnier");
   return ok({
     site: {
       ...vue,
@@ -75,6 +82,7 @@ export async function GET(request, context) {
       chantiersLivres: (db.clotures || []).filter((c) => c.userId === site.userId && c.pv?.signeLe).length,
       delaiReponse: delai,
       plaque,
+      pionnier,
       carte: offre.carte ? (({ adresseTexte, adresse, ...k }) => ({ ...k, adresse: adresse ? adresseTexte : "" }))(contenuCarte(contenu, webUser)) : null,
       verifie: verif.sceau,
       decennale: verif.items.find((i) => i.id === "decennale")?.ok ? { assureur: b.documents?.decennale?.insurer || b.decennaleInsurer || "", jusqua: verif.decennaleJusqua } : null,
