@@ -1,13 +1,16 @@
 import { ok, badRequest } from "../../../../lib/http";
 import { readDb, writeDb } from "../../../../lib/db";
-import { issuePortalToken } from "../../../../lib/portal-session";
-import { hashPassword as hashClientPassword, verifyHashedPassword } from "../../../../lib/password-hash";
+import { jetonPortailPour } from "../../../../lib/portal-session";
+import { hashPassword as hashClientPassword } from "../../../../lib/password-hash";
+import { accesSupabaseMotDePasse, motDePasseCompteValide } from "../../../../lib/mot-de-passe-compte";
+import { getSupabase, getSupabaseAdmin } from "../../../../lib/supabase";
 import { hashPassword as hashWorkerPassword, publicWorker, verifyWorkerPassword, workerPasswordNeedsRehash } from "../../../../lib/worker-auth";
 import { issueWorkerToken } from "../../../../lib/worker-session";
 import { setSessionCookie } from "../../../../lib/session-cookies";
 import { checkRateLimit, clearRateLimit, rateLimitMessage, recordFailedAttempt } from "../../../../lib/rate-limit";
 import { requestLogger } from "../../../../lib/logger";
 import { MESSAGE_SUSPENDU, compteSuspendu } from "../../../../lib/moderation";
+import { CODE_COMPTE_NON_ACTIVE } from "../../../../lib/activation-particulier";
 
 const SCOPE = "particulier-login";
 const GENERIC_ERROR = "Identifiant ou mot de passe incorrect.";
@@ -41,8 +44,11 @@ export async function POST(request) {
   try {
   const body = await request.json();
   const identifier = String(body.identifier || "").trim();
-  const password = String(body.password || "").trim();
-  if (!identifier || !password) return badRequest("Identifiant et mot de passe obligatoires.");
+  // Le mot de passe n'est plus rogné (audit n° 20) : celui qui finit par une
+  // espace ne marchait jamais. L'ancien rognage reste essayé ensuite
+  // (lib/mot-de-passe-compte.js).
+  const password = String(body.password || "");
+  if (!identifier || !password.trim()) return badRequest("Identifiant et mot de passe obligatoires.");
 
   const limit = await checkRateLimit(SCOPE, identifier);
   if (!limit.allowed) return ok({ error: rateLimitMessage(limit.retryAfterSeconds) }, 429);
@@ -53,9 +59,12 @@ export async function POST(request) {
   const clientUser = findClientUser(db, value);
   if (clientUser) {
     const hasHash = Boolean(clientUser.passwordHash && clientUser.passwordSalt);
-    const validHash = hasHash && verifyHashedPassword(password, clientUser.passwordSalt, clientUser.passwordHash);
-    const validLegacyPlaintext = !hasHash && clientUser.password === password;
-    if (!validHash && !validLegacyPlaintext) {
+    const validLegacyPlaintext = !hasHash && Boolean(clientUser.password) && clientUser.password === password;
+    // Un seul mot de passe (lot E) : un espace relié à l'app accepte aussi
+    // le mot de passe de l'app (Supabase).
+    const valid = validLegacyPlaintext || await motDePasseCompteValide(clientUser, password,
+      clientUser.supabaseUserId ? accesSupabaseMotDePasse(getSupabaseAdmin(), getSupabase()) : {});
+    if (!valid) {
       await recordFailedAttempt(SCOPE, identifier);
       return badRequest(GENERIC_ERROR, 401);
     }
@@ -64,7 +73,8 @@ export async function POST(request) {
     if (compteSuspendu(clientUser)) return badRequest(MESSAGE_SUSPENDU, 403);
 
     if (clientUser.isActive === false) {
-      return badRequest("Confirmez votre e-mail avant de vous connecter (lien envoyé à l'inscription).", 403);
+      // code : la page propose « Renvoyer l'e-mail d'activation » (audit n° 16).
+      return ok({ error: "Confirmez votre e-mail avant de vous connecter (lien envoyé à l'inscription).", code: CODE_COMPTE_NON_ACTIVE }, 403);
     }
 
     if (validLegacyPlaintext) {
@@ -86,19 +96,19 @@ export async function POST(request) {
         clientAccess: clientUser.clientAccess || {}
       }
     });
-    setSessionCookie(response, "portal", issuePortalToken(clientUser.id));
+    setSessionCookie(response, "portal", jetonPortailPour(clientUser));
     return response;
   }
 
   const worker = findWorker(db, value);
-  if (worker && verifyWorkerPassword(worker, password)) {
+  if (worker && verifyWorkerPassword(worker, password.trim())) {
     if (worker.active === false) {
       return ok({ error: "Acces desactive. Contactez votre entreprise." }, 403);
     }
     await clearRateLimit(SCOPE, identifier);
 
     if (workerPasswordNeedsRehash(worker)) {
-      const { passwordHash, passwordSalt } = hashWorkerPassword(password);
+      const { passwordHash, passwordSalt } = hashWorkerPassword(password.trim());
       worker.passwordHash = passwordHash;
       worker.passwordSalt = passwordSalt;
       delete worker.password;

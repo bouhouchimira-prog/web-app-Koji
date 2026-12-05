@@ -5,6 +5,8 @@ import { DM_Sans, Shippori } from "../../../fonts";
 import { fichierPourEnvoi } from "../../../../lib/fichier-client";
 import { ACCES, BUDGETS, PIECES, QUAND, TRAVAUX_PAR_PIECE, etapesAssistant } from "../../../../lib/kojipage";
 import { useSitePublic, Badges } from "../SitePublic";
+import { confirmationDemande } from "../../../../lib/compte-particulier-demande";
+import { ajouterDictee, useDictee } from "../../../../components/useDictee";
 import "../../../particulier/landing.css";
 import "../site-public.css";
 
@@ -49,6 +51,8 @@ export function AssistantDemande({ slug }) {
   const [voirProjet, setVoirProjet] = useState(false);
   const fin = useRef(null);
   const [source, setSource] = useState("assistant");
+  // Dictée des précisions (audit messagerie n° 47), comme l'assistant du Radar.
+  const dictee = useDictee((texte) => setP((x) => ({ ...x, precisions: ajouterDictee(x.precisions, texte) })));
   useEffect(() => {
     try {
       const p0 = new URLSearchParams(window.location.search);
@@ -81,7 +85,7 @@ export function AssistantDemande({ slug }) {
       const r = await fetch(`/api/site/${slug}/lead`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ ...contact, projet: p, budgetChoix: p.budgetChoix, photos, consentement, source }) });
       const d = await r.json();
       if (!r.ok) throw new Error(d.error || "Envoi impossible.");
-      setEnvoye(true);
+      setEnvoye(d);
       try { localStorage.removeItem(`koji-demande-${slug}`); } catch { /* rien */ }
     } catch (er) { setErr(er.message); }
     setBusy(false);
@@ -91,9 +95,11 @@ export function AssistantDemande({ slug }) {
   const reponse = (texte) => (texte ? <div className="kpa-moi"><p>{texte}</p></div> : null);
   const choix = (options, onPick, actif = []) => <div className="kpa-chips">{options.map((o) => <button type="button" key={o} className={actif.includes(o) ? "on" : ""} onClick={() => onPick(o)}>{o}</button>)}</div>;
 
+  // Lot C : la réponse arrive dans l'espace Koji du client (créé ou relié à l'envoi).
+  const confirmation = envoye ? confirmationDemande(envoye, nom) : null;
   if (envoye) return (
     <div className={`lc kps ${DM_Sans.variable} ${Shippori.variable}`} style={{ "--bandeau": site.couleur }}>
-      <main className="kps-vide"><h1>Demande envoyée</h1><p>{nom} a reçu votre projet et vous répond par e-mail ou par téléphone{site.delaiReponse != null ? `, en ${delaiTexte(site.delaiReponse)} en moyenne` : ""}.</p><a className="kps-btn" href={`/site/${slug}`}>Retour à la page de {nom}</a></main>
+      <main className="kps-vide"><h1>Demande envoyée</h1><p>{nom} a reçu votre projet.{site.delaiReponse != null ? ` Réponse en ${delaiTexte(site.delaiReponse)} en moyenne.` : ""} {confirmation.texte}</p>{confirmation.lien ? <a className="kps-btn" href={confirmation.lien}>{confirmation.libelle}</a> : null}<a className={confirmation.lien ? "kps-lien" : "kps-btn"} href={`/site/${slug}`}>Retour à la page de {nom}</a></main>
     </div>
   );
 
@@ -113,7 +119,8 @@ export function AssistantDemande({ slug }) {
             {cle === "surface" ? <form className="kpa-in" onSubmit={(e) => { e.preventDefault(); suivant(); }}><input type="number" min="1" inputMode="decimal" value={p.surface} onChange={(e) => setP({ ...p, surface: e.target.value })} placeholder="5" aria-label="Surface en m²" /><span>m²</span><button type="submit" className="kps-btn">{p.surface ? "Continuer" : "Je ne sais pas"}</button></form> : reponse(p.surface ? `${p.surface} m²` : "Je ne sais pas")}</> : null}
           {etape >= 2 ? <>{bulle("Que souhaitez-vous faire ? Plusieurs choix possibles.")}
             {cle === "travaux" ? <>{choix(travauxProposes, (o) => setP({ ...p, travaux: p.travaux.includes(o) ? p.travaux.filter((x) => x !== o) : [...p.travaux, o] }), p.travaux)}
-              <textarea className="kpa-libre" rows={2} value={p.precisions} onChange={(e) => setP({ ...p, precisions: e.target.value })} placeholder="Précisez si besoin : ce que vous gardez, ce qui vous gêne…" aria-label="Précisions" />
+              <textarea className="kpa-libre" rows={2} value={p.precisions} onChange={(e) => setP({ ...p, precisions: e.target.value })} placeholder={dictee.dispo ? "Précisez si besoin, à l'écrit ou à la voix : ce que vous gardez, ce qui vous gêne…" : "Précisez si besoin : ce que vous gardez, ce qui vous gêne…"} aria-label="Précisions" />
+              {dictee.dispo ? <div style={{ paddingLeft: 40 }}><button type="button" className="kps-lien" onClick={dictee.basculer} aria-pressed={dictee.actif}>{dictee.actif ? "Arrêter la dictée" : "Dicter mes précisions"}</button>{dictee.erreur ? <p className="kps-err" role="alert">{dictee.erreur}</p> : null}</div> : null}
               <button type="button" className="kps-btn" disabled={!p.travaux.length && !p.precisions.trim()} onClick={suivant}>Continuer</button></> : reponse([p.travaux.join(", "), p.precisions].filter(Boolean).join(". "))}</> : null}
           {etape >= 3 ? <>{bulle(`Avez-vous un budget en tête ? C'est facultatif ; il aide ${nom} à vous proposer des variantes.`)}
             {cle === "budget" ? <>{choix(BUDGETS, (o) => { setP({ ...p, budgetChoix: o === "Je ne sais pas" ? "" : o }); suivant(); })}<form className="kpa-in" onSubmit={(e) => { e.preventDefault(); if (libre.trim()) { setP({ ...p, budgetChoix: `Autour de ${libre.trim()} €` }); setLibre(""); suivant(); } }}><input inputMode="numeric" value={libre} onChange={(e) => setLibre(e.target.value.replace(/[^\d ]/g, ""))} placeholder="ou un montant" aria-label="Budget en euros" /><span>€</span><button type="submit" className="kps-btn sec">OK</button></form></> : reponse(p.budgetChoix || "Je ne sais pas")}</> : null}
@@ -133,6 +140,8 @@ export function AssistantDemande({ slug }) {
                 <label>E-mail<input type="email" value={contact.email} onChange={(e) => setContact({ ...contact, email: e.target.value })} autoComplete="email" /></label>
               </div>
               <label className="kps-check"><input type="checkbox" checked={consentement} onChange={(e) => setConsentement(e.target.checked)} /> J'accepte que mes coordonnées soient transmises à {nom} pour cette demande.</label>
+              {/* Note v3 : le client est prévenu ; rien ne part sans son accord. */}
+              <p className="kps-note">Sans réponse sous 48 h, Koji vous proposera de soumettre votre demande à d'autres entreprises vérifiées du Radar des chantiers. Rien ne part sans votre accord.</p>
               {err ? <p className="kps-err" role="alert">{err}</p> : null}
               <button type="button" className="kps-btn" disabled={busy || !consentement || !contact.name.trim() || !(contact.phone.trim() || contact.email.trim())} onClick={envoyer}>{busy ? "Envoi…" : `Envoyer ma demande à ${nom}`}</button>
               <small className="kps-mut">Adressée à cette entreprise seulement. Votre projet est gardé sur cet appareil si vous quittez.</small>

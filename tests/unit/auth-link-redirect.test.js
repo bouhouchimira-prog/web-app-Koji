@@ -20,9 +20,10 @@ describe("lib/auth-link-redirect", () => {
     assert.strictEqual(cibleLienAuth("/set-password", RECOVERY), null);
   });
 
-  it("lien expiré ou déjà utilisé sur l'accueil → Mot de passe oublié", () => {
+  it("lien expiré ou déjà utilisé sur l'accueil → « Ce lien ne fonctionne plus », sans l'écran Koji Pro", () => {
     const erreur = "#error=access_denied&error_code=otp_expired&error_description=Email+link+is+invalid+or+has+expired";
-    assert.strictEqual(cibleLienAuth("/", erreur), "/forgot-password?type=entreprise");
+    assert.strictEqual(cibleLienAuth("/", erreur), "/forgot-password?lien=expire");
+    assert.ok(!cibleLienAuth("/", erreur).includes("type=entreprise"));
     assert.strictEqual(cibleLienAuth("/entreprise", erreur), null);
   });
 

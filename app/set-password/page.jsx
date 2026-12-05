@@ -9,6 +9,7 @@ import { useLocale } from "../../lib/i18n";
 import { EntrepriseAuthLayout } from "../../components/EntrepriseAuthLayout";
 import { NouveauMotDePasse } from "../../components/EntrepriseAccountScreens";
 import { NOM_APP, appDepuisJeton } from "../../lib/reset-app";
+import { NouveauMotDePasseClient } from "../../components/MotDePasseClient";
 
 // Espace particulier, liens d'activation des anciens comptes et liens
 // Supabase (#access_token) : écran d'origine.
@@ -132,10 +133,20 @@ function SetPasswordLegacy() {
 function SetPasswordScreen() {
   const params = useSearchParams();
   const app = params.get("app");
-  const entrepriseReset = params.get("type") !== "particulier" && params.get("mode") === "reset" && params.get("token");
-  // Demande venue de l'app Koji (particulier) : écran aux couleurs de Koji,
-  // pas la maquette Koji Pro (même jeton, même route côté serveur).
-  if (!entrepriseReset || app === "koji") return <SetPasswordLegacy />;
+  const reset = params.get("mode") === "reset" && params.get("token");
+  // Particulier (lien « Mot de passe oublié » du site ou de l'app Koji) :
+  // même écran PRO-00.1 dans la charte Koji Client (audit n° 36 et 37).
+  if (reset && params.get("type") === "particulier") {
+    return <NouveauMotDePasseClient token={params.get("token")} app={app === "koji" ? "koji" : null} />;
+  }
+  const entrepriseReset = reset && params.get("type") !== "particulier";
+  // Demande venue de l'app Koji (compte de l'app, lien type=entreprise) :
+  // même écran Client que le particulier, avec le jeton de la table Supabase
+  // `users` (5 déc., audit n° 36 et 37 ; avant : SetPasswordLegacy).
+  if (entrepriseReset && app === "koji") {
+    return <NouveauMotDePasseClient token={params.get("token")} app="koji" accountType="entreprise" />;
+  }
+  if (!entrepriseReset) return <SetPasswordLegacy />;
   return (
     <EntrepriseAuthLayout>
       <NouveauMotDePasse token={params.get("token")} app={app === "pro" ? "pro" : null} />

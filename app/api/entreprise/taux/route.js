@@ -1,6 +1,7 @@
 import { badRequest, ok } from "../../../../lib/http";
 import { readDb, writeDb } from "../../../../lib/db";
 import { getVerifiedUserId } from "../../../../lib/server-auth";
+import { exigerGestion } from "../../../../lib/droits-serveur";
 import { METIERS_DEMARRAGE, tauxParFamille, tauxParMetier } from "../../../../lib/demarrage";
 import { getSupabaseAdmin } from "../../../../lib/supabase";
 import { buildWebUser } from "../../../../lib/user-profile";
@@ -52,6 +53,10 @@ export async function PUT(request) {
   }
   const userId = await getVerifiedUserId(request, body);
   if (!userId) return badRequest("Session expirée. Reconnectez-vous.", 401);
+  // Note v3 : Mes prix n'est pas inclus dans Start (lecture laissée : les
+  // devis gardent les taux déjà enregistrés).
+  const refusGestion = await exigerGestion(userId);
+  if (refusGestion) return refusGestion;
 
   const saisis = body?.taux && typeof body.taux === "object" ? body.taux : {};
   for (const valeur of Object.values(saisis)) {

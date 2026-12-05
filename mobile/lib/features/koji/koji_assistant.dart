@@ -42,6 +42,18 @@ String? routeApp(String href) {
   if (u.path == '/depenses/chantier' && (u.queryParameters['projet'] ?? '').isNotEmpty) return '/depenses/chantier/${u.queryParameters['projet']}';
   if (u.path == '/calendrier') return '/calendrier';
   if (u.path.startsWith('/interventions/rapide/')) return '/intervention-rapide/suivi/${u.pathSegments.last}';
+  // Radar, messages et demandes KojiPage (notifications et push de Koji Pro).
+  final morceaux = u.pathSegments.where((m) => m.isNotEmpty).toList();
+  if (morceaux.length == 2 && morceaux[0] == 'marketplace' && morceaux[1] != 'positions') return '/marketplace/${Uri.encodeComponent(morceaux[1])}';
+  if (u.path == '/messages') {
+    final fil = u.queryParameters['fil'] ?? '';
+    return fil.isEmpty ? '/messages' : '/messages/fil/${Uri.encodeComponent(fil)}';
+  }
+  if (u.path == '/kojipage/demandes') {
+    final id = u.queryParameters['id'] ?? '';
+    return id.isEmpty ? '/kojipage/demandes' : '/kojipage/demandes/${Uri.encodeComponent(id)}';
+  }
+  if (morceaux.length == 3 && morceaux[0] == 'kojipage' && morceaux[1] == 'demandes') return '/kojipage/demandes/${Uri.encodeComponent(morceaux[2])}';
   return null;
 }
 

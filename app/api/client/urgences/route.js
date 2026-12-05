@@ -7,8 +7,9 @@ import { buildInvoicePdf, invoiceDocumentFilename } from "../../../../lib/docume
 import { avecProfil } from "../../../../lib/document-profil.js";
 import { fixText } from "../../../../lib/text";
 import {
-  candidats, CATEGORIES, categorieDe, fourchette, nettoyerReponses, NUMERO_GAZ, positionQuartier, quartierDe, relancer, sansExif, textePrix, TEXTE_GAZ, titreUrgence
+  avisUrgence, candidats, CATEGORIES, categorieDe, fourchette, nettoyerReponses, nouvelAvisUrgence, NUMERO_GAZ, positionQuartier, quartierDe, relancer, sansExif, textePrix, TEXTE_GAZ, titreUrgence
 } from "../../../../lib/urgences";
+import { auteurPublic, noteValide } from "../../../../lib/avis";
 import {
   avancerRecherches, creerIntervention, ecrire, enregistrerPhoto, geocoder, lancerPushs, modifierUrgence, notifierArtisan, ouvrirUrgences, vueClient
 } from "../../../../lib/urgences-serveur";
@@ -18,7 +19,8 @@ import {
 // téléphone du profil, urgences en cours ; GET ?prix=1&categorie&adresse →
 // prix des artisans disponibles (fourchette) ; GET ?id= → une urgence ;
 // GET ?id=&facture=1 → PDF de la facture. POST JSON actions : commander,
-// confirmer, annuler, relancer.
+// confirmer, annuler, relancer, noter (note de 1 à 5 et texte, une fois
+// l'intervention terminée, audit du 1er déc., n° 39).
 // Les urgences sont lues et écrites dans leur table, une ligne à la fois
 // (lib/urgences-stock.js) : chaque action est rejouée sur la ligne à jour si
 // elle a changé entre la lecture et l'écriture.
@@ -179,6 +181,17 @@ export async function POST(request) {
     const i = interventionDe(u);
     if (i) Object.assign(i, { annuleeLe: maintenant, status: "annulee", updatedAt: maintenant });
     if (artisanId) notifierArtisan(db, artisanId, { type: "urgence.annulee", titre: "Urgence annulée par le client", texte: `${c?.label || "Urgence"} · ${u.quartier}${confirmee ? " : inutile de vous déplacer." : "."}`, lien: i ? `/interventions/rapide/${i.id}` : "/urgences" }, pushs);
+  } else if (action === "noter") {
+    const i = interventionDe(vue);
+    const etat = avisUrgence(vue, i, db.avis);
+    if (!etat) return badRequest("Vous pourrez noter l'intervention une fois terminée.");
+    if (etat.donne) return badRequest("Vous avez déjà noté cette intervention.", 409);
+    if (!noteValide(body.note)) return badRequest("Choisissez une note de 1 à 5 étoiles.");
+    const facture = i?.invoiceId ? (db.invoices || []).find((f) => f.id === i.invoiceId) : null;
+    const avis = nouvelAvisUrgence({ u: vue, i, clientId: user.id, auteur: auteurPublic(nomDu(user)), note: body.note, texte: s(body.texte, 1500), verifie: Boolean(facture), maintenant });
+    if (!avis.userId) return badRequest("Artisan introuvable pour cette urgence.", 409);
+    db.avis = [...(db.avis || []), avis];
+    addHistory(db, { userId: avis.userId, type: "urgence.avis_recu", label: `Avis reçu sur une urgence : ${avis.note} sur 5`, entityId: vue.id, entityType: "urgence" });
   } else if (action === "relancer") {
     const r = await modifierUrgence(stock, db, id, (x) => {
       if (!["sans_artisan", "expiree"].includes(x.statut)) return "La recherche est déjà en cours.";

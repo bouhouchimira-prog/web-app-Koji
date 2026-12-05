@@ -13,6 +13,7 @@ import "./shell-layout.css";
 import { KojiReponse } from "./KojiReponse";
 import { HorsLigne } from "./HorsLigne";
 import { AnnulerSuppression } from "./AnnulerSuppression";
+import { BlocageStart } from "./BlocageStart";
 import "./koji-panneau.css";
 import "../app/home-pro.css";
 
@@ -54,11 +55,9 @@ function getNavItems(L) {
 // "/bibliotheque-ouvrages" y entrent a l'inverse, devenues premium.
 // "/comptabilite" et "/corbeille" (nouvelles pages) suivent la meme regle
 // que le reste du groupe premium.
-const PREMIUM_PATHS = ["/calendrier", "/planning", "/archives", "/bibliotheque-ouvrages", "/comptabilite", "/depenses", "/corbeille", "/contacts", "/clients", "/equipe", "/facturation", "/fournitures", "/interventions", "/avenant"];
-
-// « Abonnement et jetons » (PRO-15.3) reste ouvert quand l'essai est terminé :
-// /abonnement y renvoie une entreprise connectée.
-const FREE_PATHS = ["/login", "/activate", "/set-password", "/abonnement", "/parametres/abonnement"];
+// Factures et avenants sortent de la liste : Start et Standard en émettent
+// dans leur limite de documents (tenue par le serveur).
+const PREMIUM_PATHS = ["/calendrier", "/planning", "/archives", "/bibliotheque-ouvrages", "/comptabilite", "/depenses", "/corbeille", "/contacts", "/clients", "/equipe", "/fournitures", "/interventions"];
 
 const NOTIF_TYPE_ICONS = {
   "quote.draft": "✏️",
@@ -101,18 +100,6 @@ function formatRelativeTime(value) {
   if (diff < 86400) return `${Math.floor(diff / 3600)} h`;
   if (diff < 172800) return "Hier";
   return new Intl.DateTimeFormat("fr-FR", { day: "2-digit", month: "2-digit" }).format(date);
-}
-
-function getTrialInfo(user) {
-  if (!user) return { daysLeft: 0, expired: true, subscribed: false };
-  if (user.isAdmin || user.plan === "active" || user.plan === "subscribed" || !user.trialStartedAt) {
-    return { daysLeft: Infinity, expired: false, subscribed: true };
-  }
-  const start = new Date(user.trialStartedAt);
-  const now = new Date();
-  const daysUsed = Math.floor((now - start) / (1000 * 60 * 60 * 24));
-  const daysLeft = Math.max(0, 7 - daysUsed);
-  return { daysLeft, expired: daysLeft === 0, subscribed: false };
 }
 
 // Symbole koji (meme forme que public/koji-logo.svg) rendu inline en
@@ -651,7 +638,29 @@ export function Shell({ children, variant, assistantWindowOpen, hideAssistantWid
   const [kojiUserName, setKojiUserName] = useState("");
   const [isAdmin, setIsAdmin] = useState(false);
   const [premiumTools, setPremiumTools] = useState(false);
-  const [trial, setTrial] = useState({ daysLeft: Infinity, expired: false, subscribed: true });
+  // Droits à jour (note v3, lot 2) et écran de blocage de Start.
+  const [droitsCompte, setDroitsCompte] = useState(null);
+  const [blocage, setBlocage] = useState(null);
+  useEffect(() => {
+    let vivant = true;
+    apiGet("/api/compte/droits")
+      .then((d) => {
+        if (!vivant || !d?.droits) return;
+        setDroitsCompte(d);
+        setPremiumTools((v) => v || Boolean(d.droits.gestion));
+      })
+      .catch(() => {});
+    return () => { vivant = false; };
+  }, [pathname]);
+  useEffect(() => {
+    const ouvrir = (e) => {
+      setBlocage(e.detail || null);
+      // Les compteurs ont pu changer : on les relit.
+      apiGet("/api/compte/droits").then((d) => { if (d?.droits) setDroitsCompte(d); }).catch(() => {});
+    };
+    window.addEventListener("koji:blocage", ouvrir);
+    return () => window.removeEventListener("koji:blocage", ouvrir);
+  }, []);
   // Photo de profil dans la barre du haut (29 septembre) : logo de
   // l'entreprise si renseigne (profile.logo_url, voir lib/user-profile.js),
   // sinon les initiales de la raison sociale ou du nom du compte.
@@ -756,17 +765,16 @@ export function Shell({ children, variant, assistantWindowOpen, hideAssistantWid
       const isAdminNow = Boolean(parsed?.isAdmin);
       if (isAdminNow) setIsAdmin(true);
       setPremiumTools(Boolean(parsed?.premiumTools));
-      const trialInfo = getTrialInfo(parsed);
-      setTrial(trialInfo);
-      if (trialInfo.expired && !FREE_PATHS.some((p) => pathname.startsWith(p))) {
-        router.replace("/abonnement");
-      }
-      // Koji Premium (23 septembre) : abonnement distinct de Koji Pro,
-      // gratuit pour les admins — verrouille les outils Calendrier/
-      // Chantiers/Contacts/Equipe/Facturation/Fournitures tant qu'il n'est
-      // pas pris, meme mecanisme de redirection que le trial expire ci-dessus.
+      // Note v3 (lot 2) : plus d'essai de 7 jours qui renvoie vers
+      // l'abonnement ; Start reste utilisable, avec ses limites. Les droits à
+      // jour (essai de Pro de 30 jours, compteurs du mois) viennent de
+      // /api/compte/droits, lu juste en dessous.
+      // Outils non inclus (fournitures, bibliothèque, dépenses…) : visibles,
+      // grisés, et la page mène à l'abonnement.
       if (!isAdminNow && !parsed?.premiumTools && PREMIUM_PATHS.some((p) => pathname.startsWith(p))) {
-        router.replace("/abonnement");
+        apiGet("/api/compte/droits")
+          .then((d) => { if (!d?.droits?.gestion) router.replace("/parametres/abonnement"); })
+          .catch(() => router.replace("/parametres/abonnement"));
       }
     } catch {
       window.localStorage.removeItem("koji-user");
@@ -783,12 +791,28 @@ export function Shell({ children, variant, assistantWindowOpen, hideAssistantWid
   }
 
   const premiumLocked = !isAdmin && !premiumTools;
-  const onTrial = !trial.subscribed && trial.daysLeft !== Infinity;
+  // Carte du compte (note v3) : formule, jours d'essai de Pro restants, ou
+  // devis et factures restants ce mois en Start.
+  const essai = droitsCompte?.droits?.essai?.actif ? droitsCompte.droits.essai : null;
+  const formule = droitsCompte?.droits?.formule || "";
+  const limites = droitsCompte?.droits?.limites;
+  const cpt = droitsCompte?.compteurs;
+  const libelleFormule = isAdmin
+    ? "Administrateur"
+    : essai
+      ? `Essai Pro · ${essai.joursRestants} j restant${essai.joursRestants > 1 ? "s" : ""}`
+      : limites && cpt
+        ? (() => {
+          const reste = Math.max(0, limites.documentsMois - (cpt.documents || 0));
+          return `${formule === "standard" ? "Standard" : "Start"} · ${reste} document${reste > 1 ? "s" : ""} restant${reste > 1 ? "s" : ""} ce mois`;
+        })()
+        : formule === "business" ? "Koji Business" : formule === "pro" ? "Koji Pro" : formule === "standard" ? "Koji Standard" : formule === "start" ? "Koji Start" : "Koji Pro";
 
   return (
     <div className={isPro ? `pro ${dmSans.variable}` : "web-shell"}>
       <HorsLigne />
       <AnnulerSuppression />
+      <BlocageStart blocage={blocage} onClose={() => setBlocage(null)} />
       {isFocus ? (
         <div className="app dv">{children}</div>
       ) : (
@@ -815,8 +839,8 @@ export function Shell({ children, variant, assistantWindowOpen, hideAssistantWid
               initials: initialsFrom(avatarLabel),
               logo: avatarLoadError ? "" : avatarLogo,
               onLogoError: () => setAvatarLoadError(true),
-              plan: isAdmin ? "Administrateur" : premiumTools ? "Koji Premium" : onTrial ? `Essai · ${trial.daysLeft} j restant${trial.daysLeft > 1 ? "s" : ""}` : "Koji Pro",
-              trialDaysLeft: onTrial ? trial.daysLeft : null
+              plan: libelleFormule,
+              trialDaysLeft: !isAdmin && (essai || limites) ? (essai?.joursRestants ?? 0) : null
             }}
             menuOpen={avatarMenuOpen}
             onToggleMenu={() => setAvatarMenuOpen((v) => !v)}

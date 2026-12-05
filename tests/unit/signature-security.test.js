@@ -39,10 +39,15 @@ describe("sécurité du parcours de signature", () => {
     assert.strictEqual((code.match(/p_email/g) || []).length, 2);
   });
 
-  it("le mobile transmet l'e-mail réel du client à la RPC", () => {
-    const repository = read("mobile/lib/features/quote/repositories/chantier_client_repository.dart");
-    const screen = read("mobile/lib/features/quote/chantier_client_screen.dart");
-    assert.ok(repository.includes("'p_email': clientEmail"));
-    assert.ok(screen.includes("clientEmail: widget.clientEmail"));
+  // Lot B (audit n° 69) : l'ancien parcours « Identifiant chantier » de
+  // l'app Koji (RPC login_with_access_code, signature sans information de
+  // rétractation) est retiré ; reste « J'ai reçu un lien de signature ».
+  it("l'app Koji n'a plus l'ancien parcours « Identifiant chantier »", () => {
+    assert.strictEqual(fs.existsSync(path.join(ROOT, "mobile/lib/features/quote/chantier_client_screen.dart")), false);
+    assert.strictEqual(fs.existsSync(path.join(ROOT, "mobile/lib/features/quote/repositories/chantier_client_repository.dart")), false);
+    const auth = read("mobile/lib/features/auth/koji_auth_screen.dart");
+    assert.strictEqual(auth.includes("ChantierClientScreen"), false);
+    assert.ok(auth.includes("J'ai reçu un lien de signature"));
+    assert.strictEqual(read("mobile/lib/features/auth/repository/auth_repository.dart").includes("login_with_access_code"), false);
   });
 });

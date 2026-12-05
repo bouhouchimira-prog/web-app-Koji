@@ -1,5 +1,6 @@
 import KojiWordmark from '../../components/KojiWordmark';
 import { metierHref } from './metiers/metiers-data';
+import { CARTES, euros, ht, PRIX, PRIX_PIONNIER } from '../../lib/offres';
 
 // Morceaux communs du site entreprises : SITE-01 (/entreprise) et SITE-03
 // (/entreprise/tarifs) — même en-tête, même bloc d'offres, même pied de
@@ -20,48 +21,28 @@ export function Check() {
   );
 }
 
-// Prix : ceux de Stripe (components/PricingPlans.jsx, page Tarifs du 24 oct.),
-// pas la grille d'hypothèse de la maquette (0 / 29 / 59 €). `annual` =
-// montant facturé une fois par an, `annualNote` = son équivalent mensuel.
-export const PLANS = [
-  {
-    name: 'Start',
-    subtitle: "Pour l'artisan qui démarre ou veut essayer",
-    monthly: '0 €',
-    monthlyNote: 'pour commencer',
-    annual: '0 €',
-    annualNote: 'pour commencer',
-    table: '0 €',
-    // « Chantiers et calendrier » dans la maquette : le calendrier est réservé
-    // à Pro (PREMIUM_PATHS de components/Shell.jsx, tableau de /entreprise/tarifs).
-    features: ["5 devis avec l'IA par mois", "Chantiers et suivi d'avancement", 'Votre page Koji', 'Radar des chantiers avec jetons'],
-    cta: 'Créer mon compte gratuit',
-    primary: true,
-  },
-  {
-    name: 'Pro',
-    badge: 'Conseillé',
-    subtitle: "Pour l'artisan qui devise et facture chaque semaine",
-    monthly: '29 € HT',
-    monthlyNote: 'par mois',
-    annual: '276 € HT',
-    annualNote: 'par an, soit 23 € par mois',
-    table: '29 € HT / mois',
-    features: ['Tout Start', 'Factures, situations, avoirs', 'Facture électronique', 'Fournitures et bibliothèque', 'Réseau pro entre entreprises'],
-    cta: 'Essayer Pro',
-  },
-  {
-    name: 'Business',
-    subtitle: "Pour l'entreprise avec une équipe",
-    monthly: '69 € HT',
-    monthlyNote: 'par mois',
-    annual: '660 € HT',
-    annualNote: 'par an, soit 55 € par mois',
-    table: '69 € HT / mois',
-    features: ['Tout Pro', 'Dépenses par chantier', 'Équipe, planning et heures', '5 comptes'],
-    cta: 'Essayer Business',
-  },
-];
+// Prix et contenu : note d'ABL v3 revue par les propositions d'Imed
+// (lib/offres.js). Prix TTC en gros, HT en petit dessous. Annuel = 10 mois
+// payés pour 12 ; Standard n'existe qu'au mois.
+export const PLANS = CARTES.map((c) => {
+  const p = PRIX[c.id];
+  const gratuit = p.mois === 0;
+  const mensuelSeul = !gratuit && !p.an;
+  return {
+    name: c.nom,
+    badge: c.badge,
+    subtitle: c.pour,
+    monthly: gratuit ? '0 €' : `${euros(p.mois)} TTC`,
+    monthlyNote: gratuit ? 'pour commencer' : `par mois · ${euros(ht(p.mois))} HT`,
+    annual: gratuit ? '0 €' : mensuelSeul ? `${euros(p.mois)} TTC` : `${euros(p.an)} TTC`,
+    annualNote: gratuit ? 'pour commencer' : mensuelSeul ? `par mois, au mois seulement · ${euros(ht(p.mois))} HT` : `par an · ${euros(ht(p.an))} HT · 10 mois payés pour 12`,
+    table: gratuit ? '0 €' : `${euros(p.mois)} TTC / mois`,
+    pionnier: PRIX_PIONNIER[c.id] ? `${euros(PRIX_PIONNIER[c.id].mois)} TTC par mois (${euros(PRIX_PIONNIER[c.id].an)} par an)` : '',
+    features: c.points,
+    cta: c.cta,
+    primary: c.id === 'start',
+  };
+});
 
 // En-tête collant. `page` : 'accueil' (ancres de la page), 'tarifs' ou
 // 'metier'. « Questions » vise la FAQ de la page quand elle en a une.
@@ -87,7 +68,8 @@ export function SiteHeader({ page = 'accueil' }) {
 
 // Choix Mensuel / Annuel en boutons radio + CSS (landing.css) : fonctionne
 // sans JavaScript.
-export function PlansBlock() {
+// [placesPionniers] : places pionniers restantes (chiffre réel), ou null.
+export function PlansBlock({ placesPionniers = null } = {}) {
   return (
     <div className="lp-bill">
       <input type="radio" name="lpb" id="lpb0" defaultChecked aria-label="Prix mensuel" />
@@ -106,6 +88,9 @@ export function PlansBlock() {
             <span className="lp-pw">{plan.subtitle}</span>
             <div className="pr m">{plan.monthly}<small>{plan.monthlyNote}</small></div>
             <div className="pr a">{plan.annual}<small>{plan.annualNote}</small></div>
+            {plan.pionnier && placesPionniers > 0 ? (
+              <p className="lp-pio-px">Prix pionnier {plan.pionnier} · bloqué 24 mois · il reste {placesPionniers} place{placesPionniers > 1 ? 's' : ''}</p>
+            ) : null}
             <ul>
               {plan.features.map((feature) => (
                 <li key={feature}><Check />{feature}</li>
@@ -122,7 +107,7 @@ export function PlansBlock() {
 export function PlansFine() {
   return (
     <p className="lp-fine c">
-      Radar des chantiers : des jetons, débités seulement quand un client confirme un rendez-vous avec vous. Prix hors taxes. Changez d'offre ou arrêtez à tout moment.
+      Prix TTC (TVA 20 %), HT indiqué dessous. Radar des chantiers : des jetons, débités seulement quand un client accepte un rendez-vous avec vous, jamais de commission. Changez d'offre ou arrêtez à tout moment.
     </p>
   );
 }

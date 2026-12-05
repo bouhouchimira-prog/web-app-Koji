@@ -5,6 +5,7 @@ import { normalizeOuvrage, mergedOuvrages, mergedOuvragesAsync } from "../../../
 import { upsertSharedOuvrage, deleteSharedOuvrage } from "../../../lib/koji-ouvrages";
 import { isVerifiedUserAdmin } from "../../../lib/admin-account";
 import { resolveEntreprise } from "../../../lib/entreprise-auth";
+import { exigerGestion } from "../../../lib/droits-serveur";
 import { chargerCatalogue } from "../../../lib/fournitures-serveur";
 import { fixText } from "../../../lib/text";
 
@@ -91,6 +92,10 @@ export async function POST(request) {
   const db = await readDb();
   const { userId, isAdmin } = await resolveCaller(request, body, db);
   if (!userId) return badRequest("Session expirée. Reconnectez-vous.", 401);
+  // Note v3 : vos propres ouvrages (bibliothèque) ne sont pas inclus dans
+  // Start ; la bibliothèque Koji reste lisible pour préparer les devis.
+  const refusGestion = await exigerGestion(userId);
+  if (refusGestion) return refusGestion;
 
   const now = new Date().toISOString();
   // Un admin peut publier directement dans le socle commun Koji
@@ -155,6 +160,10 @@ export async function PATCH(request) {
   const db = await readDb();
   const { userId, isAdmin } = await resolveCaller(request, body, db);
   if (!userId) return badRequest("Session expirée. Reconnectez-vous.", 401);
+  // Note v3 : vos propres ouvrages (bibliothèque) ne sont pas inclus dans
+  // Start ; la bibliothèque Koji reste lisible pour préparer les devis.
+  const refusGestion = await exigerGestion(userId);
+  if (refusGestion) return refusGestion;
   const now = new Date().toISOString();
 
   const fiche = champsFiche(body);
@@ -223,6 +232,10 @@ export async function DELETE(request) {
   const db = await readDb();
   const { userId, isAdmin } = await resolveCaller(request, null, db);
   if (!userId) return badRequest("Session expirée. Reconnectez-vous.", 401);
+  // Note v3 : vos propres ouvrages (bibliothèque) ne sont pas inclus dans
+  // Start ; la bibliothèque Koji reste lisible pour préparer les devis.
+  const refusGestion = await exigerGestion(userId);
+  if (refusGestion) return refusGestion;
 
   const kojiIndex = db.kojiOuvrages.findIndex((item) => item.id === id);
   if (kojiIndex !== -1) {

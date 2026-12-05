@@ -1,7 +1,9 @@
 import { NextResponse } from "next/server";
 import { badRequest, ok } from "../../../../lib/http";
 import { getVerifiedAuth } from "../../../../lib/server-auth";
-import { getStripe, priceIdFor } from "../../../../lib/stripe";
+import { avecTva, getStripe, pionnierPriceIdFor, priceIdFor } from "../../../../lib/stripe";
+import { readDb } from "../../../../lib/db";
+import { departementDe, eligibilitePionnier, metierDe } from "../../../../lib/pionniers";
 import { getSupabaseAdmin } from "../../../../lib/supabase";
 
 // Uses getVerifiedAuth (Supabase Auth session cookie) on purpose: only entreprise
@@ -10,21 +12,17 @@ import { getSupabaseAdmin } from "../../../../lib/supabase";
 // clean 401 here instead of being able to trigger a real charge for a plan
 // that has no meaning on their account.
 const VALID_INTERVALS = new Set(["month", "year"]);
-// Start (gratuit) ne passe jamais par cette route — pas de Stripe.
-const VALID_PLANS = new Set(["pro", "business"]);
+// Start (gratuit) ne passe jamais par cette route — pas de Stripe. Standard
+// (propositions d'Imed) : au mois seulement.
+const VALID_PLANS = new Set(["standard", "pro", "business"]);
 
 export async function POST(request) {
   const body = await request.json().catch(() => ({}));
   const auth = await getVerifiedAuth(request, body);
   if (!auth) return badRequest("Session expirée. Reconnectez-vous.", 401);
 
-  const interval = VALID_INTERVALS.has(body.interval) ? body.interval : "month";
   const plan = VALID_PLANS.has(body.plan) ? body.plan : "pro";
-
-  const priceId = priceIdFor(plan, interval);
-  if (!priceId) {
-    return badRequest("L'abonnement n'est pas encore configuré côté paiement. Réessayez plus tard.", 500);
-  }
+  const interval = plan === "standard" ? "month" : VALID_INTERVALS.has(body.interval) ? body.interval : "month";
 
   let stripe;
   try {
@@ -35,10 +33,30 @@ export async function POST(request) {
 
   const { data: profile, error: profileError } = await auth.supabase
     .from("users")
-    .select("email, business_info")
+    .select("email, business_info, profession")
     .eq("id", auth.userId)
     .maybeSingle();
   if (profileError) return badRequest(`Lecture du profil impossible: ${profileError.message}`, 500);
+
+  // Programme pionniers (lib/pionniers.js) : place vérifiée ici (150 places,
+  // 30 en Business, 10 par métier et département), prise à la confirmation
+  // du paiement (webhook). Sans place, le paiement se fait au prix normal
+  // seulement si le client le redemande.
+  let pionnier = null;
+  if (body.pionnier === true && (plan === "pro" || plan === "business")) {
+    const info = profile?.business_info || {};
+    const metier = metierDe(Array.isArray(info._professions) && info._professions.length ? info._professions : [profile?.profession]);
+    const departement = departementDe(info.postalCode);
+    const db = await readDb();
+    const eligible = eligibilitePionnier({ pionniers: db.pionniers || [], userId: auth.userId, formule: plan, metier, departement });
+    if (!eligible.ok) return Response.json({ error: eligible.message, code: `pionnier_${eligible.raison}` }, { status: 409 });
+    pionnier = { metier, departement };
+  }
+
+  const priceId = pionnier ? pionnierPriceIdFor(plan, interval) : priceIdFor(plan, interval);
+  if (!priceId) {
+    return badRequest("L'abonnement n'est pas encore configuré côté paiement. Réessayez plus tard.", 500);
+  }
 
   const businessInfo = profile?.business_info || {};
   let customerId = businessInfo._stripeCustomerId || "";
@@ -88,9 +106,14 @@ export async function POST(request) {
       if (saveError) return badRequest(`Enregistrement du client de paiement impossible: ${saveError.message}`, 500);
     }
 
-    const lineItems = [{ price: priceId, quantity: 1 }];
+    // Prix TTC (note v3) : la TVA 20 % incluse s'affiche sur la facture
+    // quand STRIPE_TAX_RATE_TVA est posé (lib/stripe.js).
+    const lineItems = [avecTva({ price: priceId, quantity: 1 })];
 
-    const metadata = { kojiUserId: auth.userId, interval, plan, cgvAcceptedAt: businessInfo._cgvAcceptedAt };
+    const metadata = {
+      kojiUserId: auth.userId, interval, plan, cgvAcceptedAt: businessInfo._cgvAcceptedAt,
+      ...(pionnier ? { pionnier: "1", metier: pionnier.metier, departement: pionnier.departement } : {})
+    };
     const appUrl = process.env.NEXT_PUBLIC_APP_URL || new URL(request.url).origin;
     const session = await stripe.checkout.sessions.create({
       mode: "subscription",

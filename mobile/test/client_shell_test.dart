@@ -85,11 +85,11 @@ void main() {
     },
   );
 
-  testWidgets('pages hors onglets (devis, chantiers…) : plein écran, sans barre',
+  testWidgets('pages hors onglets (devis, propositions) : plein écran, sans barre',
       (tester) async {
     await tester.binding.setSurfaceSize(const Size(400, 800));
     addTearDown(() => tester.binding.setSurfaceSize(null));
-    for (final location in ['/client/devis', '/client/chantiers']) {
+    for (final location in ['/client/devis/q1', '/client/projet/o1']) {
       await tester.pumpWidget(
         _wrapClientShell(
           ClientShell(
@@ -160,7 +160,7 @@ void main() {
     expect(tester.takeException(), isNull);
   });
 
-  testWidgets('grand écran : menu latéral inchangé, « Vos projets » sans bandeau',
+  testWidgets('tablette : même barre du bas que le téléphone, plus de menu latéral',
       (tester) async {
     await tester.binding.setSurfaceSize(const Size(1280, 800));
     addTearDown(() => tester.binding.setSurfaceSize(null));
@@ -175,12 +175,14 @@ void main() {
     );
     await tester.pumpAndSettle();
 
-    expect(find.byType(ClientBottomBar), findsNothing);
-    expect(find.text('Devis reçus'), findsOneWidget);
-    expect(find.text('Mes chantiers'), findsOneWidget);
+    // Revue du 30 nov. : l'ancien menu latéral menait à des écrans
+    // remplacés (« Devis reçus », « Mes chantiers », ancien Radar).
+    expect(find.byType(ClientBottomBar), findsOneWidget);
+    expect(find.text('Devis reçus'), findsNothing);
+    expect(find.text('Mes chantiers'), findsNothing);
     expect(find.text('Vos projets'), findsOneWidget);
     expect(find.text('Nouveau projet'), findsOneWidget);
-    expect(find.byType(ClBandeau), findsNothing);
+    expect(find.byType(ClBandeau), findsOneWidget);
     expect(tester.takeException(), isNull);
   });
 }

@@ -202,6 +202,45 @@ void main() {
       expect(relance.isLoggedIn, isTrue);
     });
 
+    test('401 sur plusieurs écrans à la fois : un seul renouvellement (audit n° 31)', () async {
+      var renouvellements = 0;
+      var valide = false;
+      final api = KojiWebApiClient(
+        httpClient: MockClient((_) async => valide
+            ? http.Response(jsonEncode({'ok': true}), 200)
+            : http.Response(jsonEncode({'error': 'Session expirée.'}), 401)),
+        storage: const FlutterSecureStorage(),
+      );
+      api.renouvelerSession = () async {
+        renouvellements++;
+        await Future<void>.delayed(const Duration(milliseconds: 5));
+        valide = true;
+        return true;
+      };
+      final r = await Future.wait([
+        api.get('/api/chantier-offres'),
+        api.postJson('/api/client/notifications', {}),
+        api.patchJson('/api/client/profile', {}),
+      ]);
+      expect(r, [
+        {'ok': true},
+        {'ok': true},
+        {'ok': true},
+      ]);
+      expect(renouvellements, 1);
+    });
+
+    test("sans renouvellement branché, un 401 reste l'erreur du site", () async {
+      final api = KojiWebApiClient(
+        httpClient: MockClient((_) async => http.Response(jsonEncode({'error': 'Session expirée.'}), 401)),
+        storage: const FlutterSecureStorage(),
+      );
+      await expectLater(
+        api.get('/api/chantier-offres'),
+        throwsA(isA<KojiWebApiException>().having((e) => e.message, 'message', 'Session expirée.')),
+      );
+    });
+
     test('code faux : le message du site, pas de session', () async {
       final api = KojiWebApiClient(
         httpClient: MockClient((_) async => http.Response(
@@ -215,6 +254,37 @@ void main() {
             .having((e) => e.message, 'message', 'Code incorrect ou expiré.')),
       );
       expect(api.isLoggedIn, isFalse);
+    });
+  });
+
+  // Lot du 5 déc. (audit A6) : un envoi trop lourd (413 de l'hébergeur,
+  // corps en texte, pas en JSON) donne un message clair, jamais « Erreur
+  // serveur (413). » ni une erreur de lecture JSON.
+  group('envoi trop lourd (413)', () {
+    test('postJson et postSse : message clair, statut gardé', () async {
+      final api = KojiWebApiClient(
+        httpClient: MockClient((_) async =>
+            http.Response('Request Entity Too Large', 413)),
+        storage: const FlutterSecureStorage(),
+      );
+      await expectLater(
+        api.postJson('/api/expertise-koji', const {}),
+        throwsA(isA<KojiWebApiException>()
+            .having((e) => e.statusCode, 'statusCode', 413)
+            .having((e) => e.message, 'message', messageEnvoiTropLourd)),
+      );
+      await expectLater(
+        api.postSse('/api/radar-chat', const {}).toList(),
+        throwsA(isA<KojiWebApiException>()
+            .having((e) => e.message, 'message', messageEnvoiTropLourd)),
+      );
+    });
+
+    test("le message du site reste prioritaire ; autre code : l'ancien texte", () {
+      expect(messageErreurHttp(413, {'error': 'Trop lourd.'}), 'Trop lourd.');
+      expect(messageErreurHttp(413, null), messageEnvoiTropLourd);
+      expect(messageErreurHttp(500, 'texte'), 'Erreur serveur (500).');
+      expect(messageEnvoiTropLourd, isNot(contains('413')));
     });
   });
 }

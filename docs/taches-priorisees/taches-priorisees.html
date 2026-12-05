@@ -187,9 +187,9 @@ h2 { font-family: var(--titre); font-weight: 700; font-size: 1.5rem; line-height
 
 <div class="page">
 <header class="entete">
-  <p class="sur">Koji et Koji Pro · liste établie le 20 novembre 2026, mise à jour le 27 novembre</p>
+  <p class="sur">Koji et Koji Pro · liste établie le 20 novembre 2026, mise à jour le 5 décembre</p>
   <h1>Tâches priorisées</h1>
-  <p class="chapo">Tout ce qui reste à faire après la refonte, classé de la tâche la plus urgente à la moins prioritaire. 55 tâches, quatre niveaux de priorité. Les points de décision détaillés restent dans le document des points à valider.</p>
+  <p class="chapo">Tout ce qui reste à faire après la refonte, classé de la tâche la plus urgente à la moins prioritaire. 68 tâches, quatre niveaux de priorité. Les points de décision détaillés restent dans le document des points à valider.</p>
   <p class="etat" id="etat-db" role="status" hidden></p>
 </header>
 
@@ -234,8 +234,8 @@ h2 { font-family: var(--titre); font-weight: 700; font-size: 1.5rem; line-height
     <thead><tr><th scope="col">Niveau</th><th scope="col">Nom</th><th scope="col">Ce qu'on y range</th><th scope="col">Quand</th><th scope="col" class="nb">Tâches</th></tr></thead>
     <tbody>
 <tr><td><a class="prio p0" href="#P0">P0</a></td><th scope="row">Critique</th><td>Échéance légale ou sécurité.</td><td>À traiter tout de suite.</td><td class="nb">5</td></tr>
-<tr><td><a class="prio p1" href="#P1">P1</a></td><th scope="row">Important</th><td>Nécessaire pour livrer aux utilisateurs.</td><td>Sprint en cours.</td><td class="nb">22</td></tr>
-<tr><td><a class="prio p2" href="#P2">P2</a></td><th scope="row">À planifier</th><td>Solidité et qualité du service.</td><td>Sprint suivant.</td><td class="nb">16</td></tr>
+<tr><td><a class="prio p1" href="#P1">P1</a></td><th scope="row">Important</th><td>Nécessaire pour livrer aux utilisateurs.</td><td>Sprint en cours.</td><td class="nb">26</td></tr>
+<tr><td><a class="prio p2" href="#P2">P2</a></td><th scope="row">À planifier</th><td>Solidité et qualité du service.</td><td>Sprint suivant.</td><td class="nb">25</td></tr>
 <tr><td><a class="prio p3" href="#P3">P3</a></td><th scope="row">Plus tard</th><td>Confort, contenu, évolutions.</td><td>Quand le reste est fait.</td><td class="nb">12</td></tr>
     </tbody>
   </table>
@@ -251,7 +251,7 @@ h2 { font-family: var(--titre); font-weight: 700; font-size: 1.5rem; line-height
 
 <section class="bloc" aria-labelledby="t-ordre">
   <h2 id="t-ordre">Par où commencer</h2>
-  <p><b>Sprint 1, cette semaine.</b> Les cinq tâches P0, puis les tâches P1 qui ne dépendent de rien : <a class="ref" href="#T-06" data-dep="T-06">T-06</a> <a class="ref" href="#T-09" data-dep="T-09">T-09</a> <a class="ref" href="#T-13" data-dep="T-13">T-13</a> <a class="ref" href="#T-16" data-dep="T-16">T-16</a> <a class="ref" href="#T-17" data-dep="T-17">T-17</a> <a class="ref" href="#T-41" data-dep="T-41">T-41</a> <a class="ref" href="#T-42" data-dep="T-42">T-42</a> <a class="ref" href="#T-47" data-dep="T-47">T-47</a> <a class="ref" href="#T-48" data-dep="T-48">T-48</a> <a class="ref" href="#T-49" data-dep="T-49">T-49</a>. La direction est attendue en premier sur <a class="ref" href="#T-01" data-dep="T-01">T-01</a>, <a class="ref" href="#T-02" data-dep="T-02">T-02</a> et <a class="ref" href="#T-09" data-dep="T-09">T-09</a>.</p>
+  <p><b>Sprint 1, cette semaine.</b> Les cinq tâches P0, puis les tâches P1 qui ne dépendent de rien : <a class="ref" href="#T-06" data-dep="T-06">T-06</a> <a class="ref" href="#T-09" data-dep="T-09">T-09</a> <a class="ref" href="#T-13" data-dep="T-13">T-13</a> <a class="ref" href="#T-16" data-dep="T-16">T-16</a> <a class="ref" href="#T-17" data-dep="T-17">T-17</a> <a class="ref" href="#T-41" data-dep="T-41">T-41</a> <a class="ref" href="#T-42" data-dep="T-42">T-42</a> <a class="ref" href="#T-47" data-dep="T-47">T-47</a> <a class="ref" href="#T-48" data-dep="T-48">T-48</a> <a class="ref" href="#T-49" data-dep="T-49">T-49</a> <a class="ref" href="#T-58" data-dep="T-58">T-58</a> <a class="ref" href="#T-61" data-dep="T-61">T-61</a> <a class="ref" href="#T-62" data-dep="T-62">T-62</a>. La direction est attendue en premier sur <a class="ref" href="#T-01" data-dep="T-01">T-01</a>, <a class="ref" href="#T-02" data-dep="T-02">T-02</a> et <a class="ref" href="#T-09" data-dep="T-09">T-09</a>.</p>
   <p><b>Sprint 2.</b> Le reste des P1, dans l'ordre des enchaînements ci-dessous. Les P2 et les P3 viennent ensuite.</p>
   <h3 class="sous">Enchaînements à respecter</h3>
   <dl class="chaines">
@@ -260,6 +260,7 @@ h2 { font-family: var(--titre); font-weight: 700; font-size: 1.5rem; line-height
     <div><dt>Android</dt><dd><a class="ref" href="#T-06" data-dep="T-06">T-06</a>, puis <a class="ref" href="#T-07" data-dep="T-07">T-07</a>, puis <a class="ref" href="#T-08" data-dep="T-08">T-08</a></dd></div>
     <div><dt>Urgences</dt><dd><a class="ref" href="#T-17" data-dep="T-17">T-17</a> et <a class="ref" href="#T-07" data-dep="T-07">T-07</a>, puis <a class="ref" href="#T-18" data-dep="T-18">T-18</a></dd></div>
     <div><dt>Décisions de la réunion</dt><dd><a class="ref" href="#T-02" data-dep="T-02">T-02</a>, puis <a class="ref" href="#T-19" data-dep="T-19">T-19</a>, <a class="ref" href="#T-20" data-dep="T-20">T-20</a>, <a class="ref" href="#T-21" data-dep="T-21">T-21</a> et <a class="ref" href="#T-25" data-dep="T-25">T-25</a></dd></div>
+    <div><dt>Offres (v3 et Imed)</dt><dd><a class="ref" href="#T-61" data-dep="T-61">T-61</a> (prix Standard et pionniers), puis la vente au prix pionnier de <a class="ref" href="#T-63" data-dep="T-63">T-63</a> ; <a class="ref" href="#T-65" data-dep="T-65">T-65</a> et <a class="ref" href="#T-66" data-dep="T-66">T-66</a> faites</dd></div>
     <div><dt>Clés</dt><dd><a class="ref" href="#T-03" data-dep="T-03">T-03</a>, puis <a class="ref" href="#T-04" data-dep="T-04">T-04</a>, puis <a class="ref" href="#T-32" data-dep="T-32">T-32</a></dd></div>
   </dl>
 </section>
@@ -368,7 +369,7 @@ h2 { font-family: var(--titre); font-weight: 700; font-size: 1.5rem; line-height
       <h2 id="titre-P1">Important</h2>
       <p>Nécessaire pour livrer aux utilisateurs. Sprint en cours.</p>
     </div>
-    <p class="compte"><b>22</b> tâches<span class="avance" data-compte="P1" hidden></span></p>
+    <p class="compte"><b>26</b> tâches<span class="avance" data-compte="P1" hidden></span></p>
   </div>
   
 <article class="tache" id="T-06" data-id="T-06" data-prio="P1" data-deps="">
@@ -378,7 +379,7 @@ h2 { font-family: var(--titre); font-weight: 700; font-size: 1.5rem; line-height
     <span class="prio p1">P1</span>
     <label class="coche" hidden><input type="checkbox" id="fait-T-06" data-fait="T-06"><span>Fait</span></label>
   </header>
-  <p class="desc"><b>Déployée le 30 novembre :</b> Koji Pro version 91 en test interne, depuis la Play Console. Mise à jour du 30 novembre : la version la plus récente de Koji Pro est la version 91 (compagnons des événements pris dans la page Équipe, ancien système d'ouvriers retiré ; avant cela : corrections des retours du build 64, sprints 1 à 4, logo KOJI PRO, fiche chantier en une seule requête, signatures du PDF, et depuis le 29 novembre les frais du devis réglés par chaque entreprise et les derniers écrans au design du site). Celle de Koji est la version 82 (22 novembre). Elles sont en brouillon dans le test interne. Les déployer depuis la Play Console, puis les passer en test fermé. Les versions plus anciennes restées en brouillon n'ont plus besoin d'être déployées.</p>
+  <p class="desc"><b>Déployée le 30 novembre :</b> Koji Pro version 91 en test interne, depuis la Play Console. <b>Nouvelle version le 30 novembre :</b> Koji Pro et Koji version 93 (un seul compte Koji, exigences d'Apple, assistant), en brouillon, à déployer. Mise à jour du 30 novembre : la version la plus récente de Koji Pro est la version 91 (compagnons des événements pris dans la page Équipe, ancien système d'ouvriers retiré ; avant cela : corrections des retours du build 64, sprints 1 à 4, logo KOJI PRO, fiche chantier en une seule requête, signatures du PDF, et depuis le 29 novembre les frais du devis réglés par chaque entreprise et les derniers écrans au design du site). Celle de Koji est la version 82 (22 novembre). Elles sont en brouillon dans le test interne. Les déployer depuis la Play Console, puis les passer en test fermé. Les versions plus anciennes restées en brouillon n'ont plus besoin d'être déployées.</p>
   <dl class="fiche">
     <div><dt>Qui</dt><dd>Responsable technique.</dd></div>
     <div><dt>Urgence</dt><dd><span class="niv niv3"><span class="points" aria-hidden="true"><i class="plein"></i><i class="plein"></i><i class="plein"></i><i class=""></i></span><b>Haute</b></span></dd></div>
@@ -667,13 +668,13 @@ h2 { font-family: var(--titre); font-weight: 700; font-size: 1.5rem; line-height
     <span class="prio p1">P1</span>
     <label class="coche" hidden><input type="checkbox" id="fait-T-42" data-fait="T-42"><span>Fait</span></label>
   </header>
-  <p class="desc">Constat du 23 novembre : le site getkoji.io n'a jamais reçu les identifiants de prix Stripe ni le secret du webhook. Les boutons « Essayer Pro » et « Essayer Business » ne peuvent donc pas ouvrir le paiement, et Stripe ne compte encore aucun client. Déjà fait le 23 novembre : prix Business alignés sur le site (69 € par mois, 660 € par an), portail client « Gérer mon abonnement » créé, back-office à jour. Il reste une étape dans Stripe, en mode réel : Développeurs › Webhooks › Ajouter une destination, adresse https://getkoji.io/api/webhooks/stripe, version d'API 2026-07-29.dahlia, événements checkout.session.completed, customer.subscription.updated et customer.subscription.deleted. Supprimer l'ancienne destination vers kojibuild.com s'il y en a une. Poser ensuite le secret de signature dans le fichier .env.local du projet, sous le nom STRIPE_WEBHOOK_SECRET. Le développement pose alors le secret et les quatre identifiants de prix dans Vercel, redéploie et contrôle.</p>
+  <p class="desc">Constat du 23 novembre : le site getkoji.io n'avait jamais reçu les identifiants de prix Stripe ni le secret du webhook, donc aucun abonnement ne pouvait être payé. <b>Fait le 4 décembre, sauf l'achat d'essai.</b> Dans le compte Stripe KOJI (pas le compte Odoo de l'organisation), le responsable du compte a créé le webhook : https://getkoji.io/api/webhooks/stripe, version d'API 2026-08-26.dahlia, événements checkout.session.completed, customer.subscription.updated et customer.subscription.deleted. Le développement a posé dans Vercel le secret du webhook, puis les quatre prix et la TVA (T-61), et redéployé le site. Contrôlé en ligne : un événement signé avec le secret est accepté (200), un événement mal signé est refusé (400). Le portail client « Gérer mon abonnement » propose Pro et Business aux nouveaux prix. <b>Reste, responsable technique :</b> (1) faire un achat réel de la formule Pro à 39 € depuis un compte entreprise, vérifier que la formule passe à Pro, puis rembourser et annuler dans Stripe ; (2) le secret du webhook a été transmis par la conversation de développement : pour être strict, le faire tourner dans Stripe (destination › Faire tourner le secret) et poser le nouveau dans Vercel (STRIPE_WEBHOOK_SECRET) et dans .env.local.</p>
   <dl class="fiche">
     <div><dt>Qui</dt><dd>Responsable technique (Stripe), puis développement (Vercel et contrôle).</dd></div>
-    <div><dt>Urgence</dt><dd><span class="niv niv3"><span class="points" aria-hidden="true"><i class="plein"></i><i class="plein"></i><i class="plein"></i><i class=""></i></span><b>Haute</b></span> <span class="note">Prévu le 24 novembre.</span></dd></div>
+    <div><dt>Urgence</dt><dd><span class="niv niv3"><span class="points" aria-hidden="true"><i class="plein"></i><i class="plein"></i><i class="plein"></i><i class=""></i></span><b>Haute</b></span> <span class="note">Il ne reste que l'achat d'essai.</span></dd></div>
     <div><dt>Importance</dt><dd><span class="niv niv4"><span class="points" aria-hidden="true"><i class="plein"></i><i class="plein"></i><i class="plein"></i><i class="plein"></i></span><b>Très haute</b></span> <span class="note">Aucun abonnement ne peut être vendu avant.</span></dd></div>
     <div><dt>Dépend de</dt><dd><span class="rien">Rien, peut commencer tout de suite.</span></dd></div>
-    <div class="resultat"><dt>Résultat attendu</dt><dd>Un achat réel de la formule Pro à 29 € active la formule sur le compte, puis il est remboursé et annulé. « Gérer mon abonnement » ouvre le portail.</dd></div>
+    <div class="resultat"><dt>Résultat attendu</dt><dd>Un achat réel de la formule Pro à 39 € active la formule sur le compte, puis il est remboursé et annulé. « Gérer mon abonnement » ouvre le portail.</dd></div>
   </dl>
 </article>
 
@@ -727,6 +728,72 @@ h2 { font-family: var(--titre); font-weight: 700; font-size: 1.5rem; line-height
     <div class="resultat"><dt>Résultat attendu</dt><dd>Les deux apps déclarent un compte de démonstration qui se connecte et montre des données.</dd></div>
   </dl>
 </article>
+<article class="tache" id="T-58" data-id="T-58" data-prio="P1" data-deps="T-57">
+  <header class="tete">
+    <span class="num">T-58</span>
+    <h3>Relire les nouveaux prix des jetons, puis les mettre en ligne</h3>
+    <span class="prio p1">P1</span>
+    <label class="coche" hidden><input type="checkbox" id="fait-T-58" data-fait="T-58"><span>Fait</span></label>
+  </header>
+  <p class="desc">Les prix de T-57 sont prêts sur le poste, pas encore en ligne. 1) Relire la page Tarifs (site et app), la fenêtre « Recharger des jetons » en Start et en Pro, et une fiche de chantier du Radar. 2) Donner le feu vert : le développement commite et pousse (un envoi sur main met en ligne le site, l'espace entreprise et le back-office). Plusieurs fichiers du Radar portaient déjà d'autres modifications non commitées : elles partiront dans le même envoi, à vérifier avant. 3) Les écrans de l'app Koji Pro (catégorie sur la fiche d'un chantier, prix dans Abonnement et jetons) arrivent avec le prochain build. Ne jamais faire d'achat réel d'essai sans accord : les paiements Stripe sont réels.</p>
+  <dl class="fiche">
+    <div><dt>Qui</dt><dd>Responsable technique, puis développement pour l'envoi.</dd></div>
+    <div><dt>Urgence</dt><dd><span class="niv niv3"><span class="points" aria-hidden="true"><i class="plein"></i><i class="plein"></i><i class="plein"></i><i class=""></i></span><b>Haute</b></span> <span class="note">Le site affiche encore les anciens prix (15, 10, 8 €).</span></dd></div>
+    <div><dt>Importance</dt><dd><span class="niv niv3"><span class="points" aria-hidden="true"><i class="plein"></i><i class="plein"></i><i class="plein"></i><i class=""></i></span><b>Haute</b></span></dd></div>
+    <div><dt>Dépend de</dt><dd><a class="ref" href="#T-57" data-dep="T-57">T-57</a></dd></div>
+    <div class="resultat"><dt>Résultat attendu</dt><dd>getkoji.io/entreprise/tarifs montre 6 € HT le jeton, les packs et les six catégories ; la recharge ouvre Stripe au bon montant.</dd></div>
+  </dl>
+</article>
+<article class="tache" id="T-61" data-id="T-61" data-prio="P1" data-deps="">
+  <header class="tete">
+    <span class="num">T-61</span>
+    <h3>Stripe : créer les prix de la note v3 et le taux de TVA</h3>
+    <span class="prio p1">P1</span>
+    <label class="coche" hidden><input type="checkbox" id="fait-T-61" data-fait="T-61"><span>Fait</span></label>
+  </header>
+  <p class="desc">Décision du 2 décembre : la responsable technique crée les prix dans le tableau de bord Stripe, en mode réel, et transmet les identifiants (price_…, txr_…) au développement, qui les pose dans Vercel. Pour chaque prix : devise EUR, montant TTC, « Inclut les taxes : oui ». <b>Taux de TVA</b> (Catalogue de produits › Taux de taxe) : « TVA 20 % », France, 20 %, <b>inclus</b> dans le prix → STRIPE_TAX_RATE_TVA. <b>Formules</b> (remplacent les prix actuels) : Pro mensuel 39 € → STRIPE_PRICE_PRO_MONTHLY ; Pro annuel 390 € → STRIPE_PRICE_PRO_YEARLY ; Business mensuel 89 € → STRIPE_PRICE_BUSINESS_MONTHLY ; Business annuel 890 € → STRIPE_PRICE_BUSINESS_YEARLY. <b>Pionniers</b> (pour T-63) : Pro pionnier 29 € par mois et 290 € par an ; Business pionnier 69 € par mois et 690 € par an. <b>Modules</b> (pour T-64), mensuels : Devis illimités 15 €, Facturation 15 €, Achats 10 €, Gestion 10 €, Équipe 29 €, Stock 10 €, Compte bureau 12 €. Ne pas supprimer les anciens prix (archiver seulement). <b>Avancement du 4 décembre :</b> le taux de TVA et les quatre prix des formules sont créés dans le compte KOJI, posés dans Vercel (site et back-office) et redéployés. TVA vérifiée : un paiement de 39 € contient 6,50 € de TVA. Les anciens prix sont archivés et le webhook de T-42 est créé. <b>Mise à jour du 5 décembre :</b> les propositions d'Imed retirent les modules (T-64 annulée) et ajoutent la formule Standard. <b>Restent cinq prix à créer</b>, mensuels sauf mention, en EUR, TTC, « Inclut les taxes : oui », puis à transmettre au développement qui les pose dans Vercel (site et back-office) : Standard 15 € par mois → STRIPE_PRICE_STANDARD_MONTHLY ; Pro pionnier 29 € par mois → STRIPE_PRICE_PRO_PIONNIER_MONTHLY et 290 € par an → STRIPE_PRICE_PRO_PIONNIER_YEARLY ; Business pionnier 69 € par mois → STRIPE_PRICE_BUSINESS_PIONNIER_MONTHLY et 690 € par an → STRIPE_PRICE_BUSINESS_PIONNIER_YEARLY. Tant qu'ils manquent, Standard répond « pas encore configuré » et le bouton « Devenir pionnier » reste caché.</p>
+  <dl class="fiche">
+    <div><dt>Qui</dt><dd>Responsable technique (Stripe), puis développement (Vercel).</dd></div>
+    <div><dt>Urgence</dt><dd><span class="niv niv3"><span class="points" aria-hidden="true"><i class="plein"></i><i class="plein"></i><i class="plein"></i><i class=""></i></span><b>Haute</b></span> <span class="note">Le site affiche déjà les nouveaux prix.</span></dd></div>
+    <div><dt>Importance</dt><dd><span class="niv niv4"><span class="points" aria-hidden="true"><i class="plein"></i><i class="plein"></i><i class="plein"></i><i class="plein"></i></span><b>Très haute</b></span> <span class="note">Sans eux, aucun abonnement ne peut être vendu au bon prix.</span></dd></div>
+    <div><dt>Dépend de</dt><dd><span class="rien">Rien, peut commencer tout de suite.</span></dd></div>
+    <div class="resultat"><dt>Résultat attendu</dt><dd>Les prix des formules (Standard compris), les quatre prix pionniers et le taux de TVA existent dans Stripe ; leurs identifiants sont dans Vercel ; le back-office n'affiche plus d'écart.</dd></div>
+  </dl>
+</article>
+
+<article class="tache" id="T-62" data-id="T-62" data-prio="P1" data-deps="">
+  <header class="tete">
+    <span class="num">T-62</span>
+    <h3>Note v3, lot 2 : limites de Start et écran de blocage</h3>
+    <span class="prio p1">P1</span>
+    <label class="coche" hidden><input type="checkbox" id="fait-T-62" data-fait="T-62"><span>Fait</span></label>
+  </header>
+  <p class="desc"><b>Fait et mis en ligne le 2 décembre (commit a01ac5f).</b> Règle unique des droits (lib/droits.js) ; contrôles côté serveur, valables pour le site et les apps : 1 devis envoyé par mois en Start (compté au premier envoi, hors réponses au Radar), 1 facture émise par mois (acompte compris, y compris l'acompte programmé), pas d'avenant, 3 chantiers actifs ; préparer et générer des devis illimités ; essai de Pro de 30 jours (plus de renvoi vers l'abonnement au bout de 7 jours) ; écran de blocage commun avec Pro d'abord puis le module ; carte du compte avec l'essai restant ou les devis et factures restants du mois ; Factures accessibles en Start ; Réseau pro : Start voit les offres ouvertes, « Postuler » ouvre la proposition Pro ; KojiPage : les demandes arrivent aussi en Start. <b>Suite faite le 3 décembre</b> (commits 3413cae et 685670a) : article 4 des CGV passé à 30 jours d'essai (validé par la responsable technique) ; fournitures, bibliothèque, Mes prix, dépenses et export verrouillés par le serveur ; feuille de blocage dans l'app, sans prix ni lien (règle 3.1.3(f) d'Apple) ; demande KojiPage sans réponse sous 48 h : Koji propose au particulier de la publier sur le Radar, c'est lui qui confirme. <b>Depuis le 4 décembre (propositions d'Imed, T-65) :</b> Start = 3 documents par mois pour ses propres clients (devis, facture ou avenant, au choix), Standard = 8 ; les chantiers venus de Koji ne comptent pas. <b>Reste :</b> la recette par la responsable technique avec un compte Start de test. Ancien constat : article 4 des CGV (7 jours d'essai) à faire valider avant de passer à 30 ; fournitures, bibliothèque et dépenses verrouillées seulement dans le menu (pas encore par le serveur) ; dans l'app mobile, le refus s'affiche en message, sans l'écran de blocage ; règle « demande KojiPage sans réponse sous 48 h envoyée au Radar » pas encore construite ; recette par la responsable technique avec un compte Start de test. Demande d'origine : appliquer côté serveur ce que la page Tarifs annonce depuis T-60 :Start = 1 devis envoyé par mois (plus ceux en réponse au Radar ; ceux de la KojiPage comptent), 1 facture par mois (acompte compris), pas d'avenant, 3 chantiers actifs, Réseau pro en vitrine (le bouton « Postuler » ouvre la proposition Pro) ; compteurs « devis et factures restants ce mois » ; écran de blocage au 2e devis, à la 2e facture, à l'avenant, avec Pro en premier puis le module ; menu identique, ce qui n'est pas inclus grisé. Aujourd'hui Start fonctionne encore comme l'ancien essai de 7 jours (1 seul devis au total, puis redirection vers l'abonnement) et les factures ne sont bloquées que dans le menu. Essai de Pro gratuit 30 jours à l'inscription : les CGV (article 4) disent encore 7 jours, à faire valider avant de les changer.</p>
+  <dl class="fiche">
+    <div><dt>Qui</dt><dd>Développement ; la responsable technique valide le texte des CGV.</dd></div>
+    <div><dt>Urgence</dt><dd><span class="niv niv3"><span class="points" aria-hidden="true"><i class="plein"></i><i class="plein"></i><i class="plein"></i><i class=""></i></span><b>Haute</b></span> <span class="note">La page Tarifs annonce déjà ces règles.</span></dd></div>
+    <div><dt>Importance</dt><dd><span class="niv niv4"><span class="points" aria-hidden="true"><i class="plein"></i><i class="plein"></i><i class="plein"></i><i class="plein"></i></span><b>Très haute</b></span></dd></div>
+    <div><dt>Dépend de</dt><dd><span class="rien">Rien, peut commencer tout de suite.</span></dd></div>
+    <div class="resultat"><dt>Résultat attendu</dt><dd>Un compte Start envoie 1 devis et 1 facture par mois, voit l'écran de blocage au-delà, et garde l'accès à ses données.</dd></div>
+  </dl>
+</article>
+
+<article class="tache" id="T-67" data-id="T-67" data-prio="P1" data-deps="">
+  <header class="tete">
+    <span class="num">T-67</span>
+    <h3>App Koji : après la connexion, un nouveau compte retombait sur « Retrouver mon projet »</h3>
+    <span class="prio p1">P1</span>
+    <label class="coche" hidden><input type="checkbox" id="fait-T-67" data-fait="T-67"><span>Fait</span></label>
+  </header>
+  <p class="desc"><b>Corrigé et mis en ligne le 5 décembre (commit d7c32ad), côté site : aucune mise à jour de l'app n'est nécessaire.</b> Panne signalée le 5 décembre : après la connexion dans l'app Koji, l'écran « Retrouver mon projet » redemandait un code, et ce code n'arrivait pas. Cause : depuis le 2 décembre, le site refuse de créer l'espace d'un nouveau compte tant que l'accord aux conditions ne lui est pas transmis. L'app installée (iPhone build 80, Android 93) est plus ancienne : elle n'envoie pas cet accord et ne comprend pas le refus. Aucun espace n'existant pour l'adresse, aucun code ne partait. Deux comptes étaient touchés le 5 décembre au matin ; les comptes qui avaient déjà leur espace ne l'étaient pas. Correction : le site crée de nouveau l'espace quand l'appel vient d'une app installée, sans y inscrire d'accord (le compte porte une trace, voir <a class="ref" href="#T-68" data-dep="T-68">T-68</a>). La prochaine version de l'app transmet toujours l'accord. Contrôlé : tests du site et de l'app verts, correctif en ligne sur getkoji.io. <b>Reste à la responsable technique :</b> se reconnecter dans l'app avec un des comptes touchés et confirmer que l'accueil s'ouvre.</p>
+  <dl class="fiche">
+    <div><dt>Qui</dt><dd>Développement ; la responsable technique confirme sur son téléphone.</dd></div>
+    <div><dt>Urgence</dt><dd><span class="niv niv4"><span class="points" aria-hidden="true"><i class="plein"></i><i class="plein"></i><i class="plein"></i><i class="plein"></i></span><b>Très haute</b></span> <span class="note">Bloquait tout nouveau compte de l'app.</span></dd></div>
+    <div><dt>Importance</dt><dd><span class="niv niv4"><span class="points" aria-hidden="true"><i class="plein"></i><i class="plein"></i><i class="plein"></i><i class="plein"></i></span><b>Très haute</b></span></dd></div>
+    <div><dt>Dépend de</dt><dd><span class="rien">Rien, peut commencer tout de suite.</span></dd></div>
+    <div class="resultat"><dt>Résultat attendu</dt><dd>Un compte créé dans l'app Koji installée arrive sur l'accueil après la connexion, sans écran de code.</dd></div>
+  </dl>
+</article>
 </section>
 
 <section class="niveau" id="P2" aria-labelledby="titre-P2">
@@ -736,7 +803,7 @@ h2 { font-family: var(--titre); font-weight: 700; font-size: 1.5rem; line-height
       <h2 id="titre-P2">À planifier</h2>
       <p>Solidité et qualité du service. Sprint suivant.</p>
     </div>
-    <p class="compte"><b>16</b> tâches<span class="avance" data-compte="P2" hidden></span></p>
+    <p class="compte"><b>25</b> tâches<span class="avance" data-compte="P2" hidden></span></p>
   </div>
   
 <article class="tache" id="T-22" data-id="T-22" data-prio="P2" data-deps="">
@@ -974,6 +1041,140 @@ h2 { font-family: var(--titre); font-weight: 700; font-size: 1.5rem; line-height
     <div><dt>Importance</dt><dd><span class="niv niv3"><span class="points" aria-hidden="true"><i class="plein"></i><i class="plein"></i><i class="plein"></i><i class=""></i></span><b>Haute</b></span> <span class="note">Sans lui, Apple refusera les envois.</span></dd></div>
     <div><dt>Dépend de</dt><dd><span class="rien">Rien, peut commencer tout de suite.</span></dd></div>
     <div class="resultat"><dt>Résultat attendu</dt><dd>Le prochain build iPhone de Koji Pro passe, et l'e-mail d'Apple après l'envoi ne contient plus l'avertissement ITMS-90068.</dd></div>
+  </dl>
+</article>
+<article class="tache" id="T-57" data-id="T-57" data-prio="P2" data-deps="">
+  <header class="tete">
+    <span class="num">T-57</span>
+    <h3>Jetons du Radar : appliquer les prix de la note v2 du 10 novembre</h3>
+    <span class="prio p2">P2</span>
+    <label class="coche" hidden><input type="checkbox" id="fait-T-57" data-fait="T-57"><span>Fait</span></label>
+  </header>
+  <p class="desc">Fait le 2 décembre, demandé par la responsable technique à partir de la note « KOJI · Jetons, formules et pionniers » (v2). <b>Prix :</b> un seul jeton à 6 € HT dans toutes les offres ; packs de 10 (55 €), 30 (150 €) et 100 jetons (450 €) réservés à Pro et Business, visibles et grisés en Start ; aucun jeton inclus dans les abonnements (avant : 0, 3 ou 10 par mois, et 15, 10 ou 8 € le jeton). <b>Catégories de chantier</b>, fixées par le prix recommandé Koji TTC : Bronze 2 jetons (moins de 2 000 €), Argent 3, Or 6, Platine 10, Diamant 15, plus de 60 000 € 25 ; sans prix recommandé, Argent. <b>Où :</b> une seule source dans le code (lib/jetons-tarifs.js) ; page Tarifs du site et page Tarifs de l'app (cartes, tableau, section des jetons, questions) ; fenêtre « Recharger des jetons » (à l'unité ou en pack, paiement Stripe) ; pastille de catégorie et coût en euros sur la liste et la fiche d'un chantier du Radar ; Abonnement et jetons (site et app Koji Pro) ; back-office › Prix et offres. Le prix payé par jeton est gardé sur chaque achat. Les jetons déjà réservés gardent leur nombre. L'accès prioritaire (+50 % de jetons) est retiré des prix, à la demande de la responsable technique. 808 tests du site et 13 tests de l'app passent. Pas encore commité ni mis en ligne : voir T-58.</p>
+  <dl class="fiche">
+    <div><dt>Qui</dt><dd>Développement.</dd></div>
+    <div><dt>Urgence</dt><dd><span class="niv niv2"><span class="points" aria-hidden="true"><i class="plein"></i><i class="plein"></i><i class=""></i><i class=""></i></span><b>Moyenne</b></span></dd></div>
+    <div><dt>Importance</dt><dd><span class="niv niv3"><span class="points" aria-hidden="true"><i class="plein"></i><i class="plein"></i><i class="plein"></i><i class=""></i></span><b>Haute</b></span> <span class="note">Les prix affichés sont ceux que les artisans paient.</span></dd></div>
+    <div><dt>Dépend de</dt><dd><span class="rien">Rien, peut commencer tout de suite.</span></dd></div>
+    <div class="resultat"><dt>Résultat attendu</dt><dd>Le site, l'app et le back-office affichent et appliquent 6 € HT le jeton, les packs Pro et Business et les six catégories de chantier.</dd></div>
+  </dl>
+</article>
+<article class="tache" id="T-59" data-id="T-59" data-prio="P2" data-deps="T-02">
+  <header class="tete">
+    <span class="num">T-59</span>
+    <h3>Note v3 : trancher les points encore ouverts</h3>
+    <span class="prio p2">P2</span>
+    <label class="coche" hidden><input type="checkbox" id="fait-T-59" data-fait="T-59"><span>Fait</span></label>
+  </header>
+  <p class="desc">La note v2 est remplacée par la note « Formules, modules, jetons et pionniers » v3 du 2 décembre, que la responsable technique a demandé de mettre en place. Points que la note laisse ouverts : prix exacts des modules et du jeton (7 € TTC appliqué le 2 décembre, « à valider ») ; 4 ou 5 catégories, et le nom au-delà de 60 000 € (affiché « plus de 60 000 € » en attendant) ; contact direct d'un compte Start par sa vitrine Réseau pro ; nombre de places Business pionnier (30, à confirmer) ; sort des chantiers de moins de 300 € (comptés Bronze en attendant). Décidé le 2 décembre par la responsable technique : compteur des places pionniers par département et métier.</p>
+  <dl class="fiche">
+    <div><dt>Qui</dt><dd>Direction, avec la responsable technique.</dd></div>
+    <div><dt>Urgence</dt><dd><span class="niv niv2"><span class="points" aria-hidden="true"><i class="plein"></i><i class="plein"></i><i class=""></i><i class=""></i></span><b>Moyenne</b></span></dd></div>
+    <div><dt>Importance</dt><dd><span class="niv niv3"><span class="points" aria-hidden="true"><i class="plein"></i><i class="plein"></i><i class="plein"></i><i class=""></i></span><b>Haute</b></span> <span class="note">Modèle de revenus de Koji Pro.</span></dd></div>
+    <div><dt>Dépend de</dt><dd><a class="ref" href="#T-02" data-dep="T-02">T-02</a> <span class="note">Les points ouverts se tranchent en réunion.</span></dd></div>
+    <div class="resultat"><dt>Résultat attendu</dt><dd>Chaque point ouvert de la note v3 a une décision écrite, reportée dans le site.</dd></div>
+  </dl>
+</article>
+
+<article class="tache" id="T-60" data-id="T-60" data-prio="P2" data-deps="">
+  <header class="tete">
+    <span class="num">T-60</span>
+    <h3>Note v3, lot 1 : prix TTC, formules et modules affichés, jeton à 7 € TTC</h3>
+    <span class="prio p2">P2</span>
+    <label class="coche" hidden><input type="checkbox" id="fait-T-60" data-fait="T-60"><span>Fait</span></label>
+  </header>
+  <p class="desc">Fait et mis en ligne le 2 décembre (commit 29296d6). Une seule source pour les formules et les modules (lib/offres.js). Page Tarifs du site et de l'app : prix TTC en gros, HT dessous ; Pro 39 € (390 € par an), Business 89 € (890 € par an), 10 mois payés pour 12 ; tableau Start / Pro / Business de la note ; section « Modules à la carte » ; questions mises à jour ; bloc pionniers de la page d'accueil (29 € et 69 €, bloqués 24 mois). Jetons : 7 € TTC à l'unité, packs 65, 180 et 540 € TTC, Bronze à 1 jeton dès 300 €. Back-office › Prix et offres : prix de la note, écart signalé avec Stripe, modules. Les paiements appliquent un taux de TVA inclus dès que son identifiant est posé (T-61). Ce lot affiche les règles ; leur application (limites de Start, essai de 30 jours, pionniers, achat des modules) vient avec T-62 à T-64.</p>
+  <dl class="fiche">
+    <div><dt>Qui</dt><dd>Développement.</dd></div>
+    <div><dt>Urgence</dt><dd><span class="niv niv3"><span class="points" aria-hidden="true"><i class="plein"></i><i class="plein"></i><i class="plein"></i><i class=""></i></span><b>Haute</b></span></dd></div>
+    <div><dt>Importance</dt><dd><span class="niv niv3"><span class="points" aria-hidden="true"><i class="plein"></i><i class="plein"></i><i class="plein"></i><i class=""></i></span><b>Haute</b></span></dd></div>
+    <div><dt>Dépend de</dt><dd><span class="rien">Rien, peut commencer tout de suite.</span></dd></div>
+    <div class="resultat"><dt>Résultat attendu</dt><dd>getkoji.io/entreprise/tarifs affiche les prix TTC de la note, les modules et les jetons à 7 € TTC.</dd></div>
+  </dl>
+</article>
+
+<article class="tache" id="T-63" data-id="T-63" data-prio="P2" data-deps="T-61">
+  <header class="tete">
+    <span class="num">T-63</span>
+    <h3>Propositions d'Imed, partie 3c : programme pionniers</h3>
+    <span class="prio p2">P2</span>
+    <label class="coche" hidden><input type="checkbox" id="fait-T-63" data-fait="T-63"><span>Fait</span></label>
+  </header>
+  <p class="desc"><b>Construit et mis en ligne le 5 décembre (commit 0ac242b)</b>, selon le document d'Imed appliqué en entier à la demande de la responsable technique. 150 places en tout, 30 au plus en Business, 10 au plus par métier et par département (vérifié au paiement) ; un seul compteur, affiché en vrai sur la page d'accueil entreprise et la page Tarifs (« il reste 150 places » le 5 décembre). Pro à 29 € (290 € par an) et Business à 69 € (690 € par an) TTC, bloqués 24 mois. Jetons offerts, une seule fois par compte, avec date limite : 10 jetons (60 jours) en mensuel, 30 jetons (90 jours) en annuel ; 10 jetons (60 jours) à tout passage en Pro ou Business hors programme. Aucune condition d'activité ; à la résiliation, le statut est perdu et la place revient au compteur. La place est prise à la confirmation du paiement (webhook). Paramètres › Abonnement affiche « Devenir pionnier » et, une fois pionnier, la date de fin du prix bloqué. <b>Reste :</b> (1) responsable technique : créer les quatre prix pionniers dans Stripe (T-61) ; d'ici là, le bouton « Devenir pionnier » est caché ; (2) développement, pas encore construit : accès au Radar avant l'ouverture publique, passage au prix normal au bout des 24 mois. <b>Badge fait le 5 décembre (commit 7b2d6bb, en ligne) :</b> « Pionnier Koji » s'affiche sur la KojiPage publique et dans son aperçu (espace Koji Pro) tant que l'entreprise est pionnière active ; l'app Koji Pro le rappelle sur l'écran KojiPage (prochain build). Le haut fait « Pionnier » de Mon parcours (inscrit la première année) s'appelle maintenant « Première heure », pour ne pas se confondre avec le badge (accord de la responsable technique, commit 863dc9b).</p>
+  <dl class="fiche">
+    <div><dt>Qui</dt><dd>Développement.</dd></div>
+    <div><dt>Urgence</dt><dd><span class="niv niv2"><span class="points" aria-hidden="true"><i class="plein"></i><i class="plein"></i><i class=""></i><i class=""></i></span><b>Moyenne</b></span></dd></div>
+    <div><dt>Importance</dt><dd><span class="niv niv3"><span class="points" aria-hidden="true"><i class="plein"></i><i class="plein"></i><i class="plein"></i><i class=""></i></span><b>Haute</b></span></dd></div>
+    <div><dt>Dépend de</dt><dd><a class="ref" href="#T-61" data-dep="T-61">T-61</a> <span class="note">Il faut les prix pionniers dans Stripe.</span></dd></div>
+    <div class="resultat"><dt>Résultat attendu</dt><dd>Un artisan éligible s'abonne au prix pionnier, reçoit ses jetons offerts, et le compteur baisse d'une place.</dd></div>
+  </dl>
+</article>
+
+<article class="tache" id="T-64" data-id="T-64" data-prio="P2" data-deps="T-61 T-62">
+  <header class="tete">
+    <span class="num">T-64</span>
+    <h3>Note v3, lot 4 : modules à la carte (annulé, remplacé par Standard)</h3>
+    <span class="prio p2">P2</span>
+    <label class="coche" hidden><input type="checkbox" id="fait-T-64" data-fait="T-64"><span>Fait</span></label>
+  </header>
+  <p class="desc"><b>Annulé le 4 décembre :</b> les propositions d'Imed, appliquées en entier, retirent les modules et créent la formule Standard à 15 € TTC par mois (T-65). Les 10 jetons offerts à l'activation de Pro sont faits dans T-63. Il n'y a rien à construire ici ; la case est cochée pour sortir la tâche du backlog. Ancien contenu : modules mensuels ajoutés à l'abonnement Stripe (Start : Devis illimités, Facturation, Achats, Gestion ; Pro : Équipe, Stock, Compte bureau) ; droits calculés à partir de la formule et des modules ; page « Mes modules » avec le calcul du plafond (dès que formule + modules atteignent le prix de la formule supérieure, Koji la propose au même prix ou moins) ; modules proposés à l'écran de blocage, après Pro ; 4 modules pour Start, 3 pour Pro, sans remise pionnier. Ensuite : 10 jetons offerts à l'activation de Pro (60 jours), recharge automatique, validité de 12 mois réellement décomptée, journal des mouvements de jetons.</p>
+  <dl class="fiche">
+    <div><dt>Qui</dt><dd>Développement.</dd></div>
+    <div><dt>Urgence</dt><dd><span class="niv niv2"><span class="points" aria-hidden="true"><i class="plein"></i><i class="plein"></i><i class=""></i><i class=""></i></span><b>Moyenne</b></span></dd></div>
+    <div><dt>Importance</dt><dd><span class="niv niv3"><span class="points" aria-hidden="true"><i class="plein"></i><i class="plein"></i><i class="plein"></i><i class=""></i></span><b>Haute</b></span></dd></div>
+    <div><dt>Dépend de</dt><dd><a class="ref" href="#T-61" data-dep="T-61">T-61</a> <a class="ref" href="#T-62" data-dep="T-62">T-62</a></dd></div>
+    <div class="resultat"><dt>Résultat attendu</dt><dd>Un compte Start achète le module Facturation et émet des factures sans passer en Pro ; au 3e module, Koji propose Pro.</dd></div>
+  </dl>
+</article>
+
+<article class="tache" id="T-65" data-id="T-65" data-prio="P2" data-deps="">
+  <header class="tete">
+    <span class="num">T-65</span>
+    <h3>Propositions d'Imed, partie 3a : Standard, 3 documents, 4 catégories, jetons sans date limite</h3>
+    <span class="prio p2">P2</span>
+    <label class="coche" hidden><input type="checkbox" id="fait-T-65" data-fait="T-65"><span>Fait</span></label>
+  </header>
+  <p class="desc"><b>Fait et mis en ligne le 4 décembre (commit 0677d9e).</b> Document d'Imed appliqué en entier par-dessus la note v3, à la demande de la responsable technique. Formule Standard à 15 € TTC par mois (au mois seulement), entre Start et Pro. Start : 3 documents par mois pour ses propres clients (devis, facture ou avenant, au choix) ; Standard : 8 ; Pro et Business : illimités ; les devis, factures et avenants d'un chantier venu de Koji (Radar) ne comptent jamais. Plus de modules à la carte (T-64 annulée). Jetons : 4 catégories de chantier (Bronze 1 jeton, Argent 3, Or 8 de 5 000 à 25 000 €, Diamant 15 jusqu'à 60 000 €), enchère au-delà (T-66) ; un jeton acheté n'expire plus, seuls les jetons offerts ont une date limite. Page Tarifs, page d'accueil entreprise, Paramètres › Abonnement, écran de blocage et back-office › Prix et offres à jour. <b>Reste :</b> le prix Stripe de Standard (T-61).</p>
+  <dl class="fiche">
+    <div><dt>Qui</dt><dd>Développement.</dd></div>
+    <div><dt>Urgence</dt><dd><span class="niv niv3"><span class="points" aria-hidden="true"><i class="plein"></i><i class="plein"></i><i class="plein"></i><i class=""></i></span><b>Haute</b></span></dd></div>
+    <div><dt>Importance</dt><dd><span class="niv niv3"><span class="points" aria-hidden="true"><i class="plein"></i><i class="plein"></i><i class="plein"></i><i class=""></i></span><b>Haute</b></span> <span class="note">Modèle de revenus de Koji Pro.</span></dd></div>
+    <div><dt>Dépend de</dt><dd><span class="rien">Rien, peut commencer tout de suite.</span></dd></div>
+    <div class="resultat"><dt>Résultat attendu</dt><dd>getkoji.io/entreprise/tarifs montre Start, Standard, Pro et Business, les 3 et 8 documents, les 4 catégories et l'enchère ; un compte Start est bloqué au 4e document du mois.</dd></div>
+  </dl>
+</article>
+
+<article class="tache" id="T-66" data-id="T-66" data-prio="P2" data-deps="">
+  <header class="tete">
+    <span class="num">T-66</span>
+    <h3>Propositions d'Imed, partie 3b : enchère du Radar au-delà de 60 000 €</h3>
+    <span class="prio p2">P2</span>
+    <label class="coche" hidden><input type="checkbox" id="fait-T-66" data-fait="T-66"><span>Fait</span></label>
+  </header>
+  <p class="desc"><b>Fait et mis en ligne le 5 décembre (commit 0ac242b), sur le site et dans le code de l'app Koji Pro.</b> Un chantier dont le prix recommandé Koji dépasse 60 000 € se gagne aux enchères pendant 48 heures après sa publication : mise minimale 25 jetons, on ne mise que les jetons qu'on a, on peut monter sa mise ou la retirer ; les 3 meilleures mises gagnent (à égalité, la plus ancienne). À la clôture, le message et les créneaux des 3 gagnants partent au particulier, et toutes les mises perdantes sont rendues. Pendant l'enchère, les entreprises voient le nombre de mises et les montants, sans les noms, et leur propre rang ; le particulier ne voit rien avant la clôture. La clôture se fait à l'ouverture du Radar et chaque matin par la tâche quotidienne. Koji ne mise jamais. <b>Reste :</b> l'écran de l'app arrive avec le prochain build de Koji Pro ; recette avec deux comptes entreprise de test sur un chantier de plus de 60 000 €.</p>
+  <dl class="fiche">
+    <div><dt>Qui</dt><dd>Développement ; la responsable technique fait la recette.</dd></div>
+    <div><dt>Urgence</dt><dd><span class="niv niv2"><span class="points" aria-hidden="true"><i class="plein"></i><i class="plein"></i><i class=""></i><i class=""></i></span><b>Moyenne</b></span></dd></div>
+    <div><dt>Importance</dt><dd><span class="niv niv3"><span class="points" aria-hidden="true"><i class="plein"></i><i class="plein"></i><i class="plein"></i><i class=""></i></span><b>Haute</b></span> <span class="note">Les plus gros chantiers du Radar.</span></dd></div>
+    <div><dt>Dépend de</dt><dd><span class="rien">Rien, peut commencer tout de suite.</span></dd></div>
+    <div class="resultat"><dt>Résultat attendu</dt><dd>Sur un chantier de plus de 60 000 €, trois entreprises qui misent le plus obtiennent la place au bout de 48 heures ; les autres récupèrent leurs jetons.</dd></div>
+  </dl>
+</article>
+
+<article class="tache" id="T-68" data-id="T-68" data-prio="P2" data-deps="">
+  <header class="tete">
+    <span class="num">T-68</span>
+    <h3>Accord aux conditions des comptes créés par une app d'avant le 2 décembre</h3>
+    <span class="prio p2">P2</span>
+    <label class="coche" hidden><input type="checkbox" id="fait-T-68" data-fait="T-68"><span>Fait</span></label>
+  </header>
+  <p class="desc">Suite de <a class="ref" href="#T-67" data-dep="T-67">T-67</a>. <b>Décision de la responsable technique, le 5 décembre :</b> le site et l'app ont tous deux un accord aux conditions, et l'app applique les conditions du site. <b>Fait le 5 décembre (commit 0fe73f0).</b> 1. Une seule source, le site : version des textes, liens des deux pages et information sur les données. L'app Koji les lit au démarrage et les affiche dans tous ses écrans d'accord (inscription, publication d'un projet, fenêtre d'accord). Quand l'avocat aura rendu les textes, les changer sur le site suffit : l'app suit sans nouveau build. La version acceptée est gardée sur chaque compte. 2. Tout compte sans accord enregistré le donne à l'ouverture : sur le site, une fenêtre « Conditions de Koji » sur toutes les pages de l'espace client (en ligne) ; dans l'app, la même fenêtre à la connexion, après le code et au démarrage (dans le code, livrée avec le prochain build). Refuser ferme la session ; rien n'est supprimé. Le 5 décembre, les cinq comptes particuliers existants n'avaient aucun accord : chacun verra la fenêtre une fois, y compris le compte de démonstration contact@getkoji.io. <b>Fait le 5 décembre par la responsable technique :</b> l'accord du compte de démonstration contact@getkoji.io est donné sur le site et vérifié en base ; les vérificateurs d'Apple et de Google ne verront pas la fenêtre. <b>Reste :</b> (1) responsable technique : demander le nouveau build de Koji (Android et iPhone), puis le publier ; (2) développement, une fois ce build installé chez les testeurs : refermer la tolérance de T-67, pour que le site refuse de nouveau toute création d'espace sans accord. Koji Pro n'est pas compris ici : l'entreprise accepte ses propres conditions à l'inscription.</p>
+  <dl class="fiche">
+    <div><dt>Qui</dt><dd>Développement ; la responsable technique pour le compte de démonstration et le build.</dd></div>
+    <div><dt>Urgence</dt><dd><span class="niv niv2"><span class="points" aria-hidden="true"><i class="plein"></i><i class="plein"></i><i class=""></i><i class=""></i></span><b>Moyenne</b></span> <span class="note">Peu de comptes concernés tant que l'app est en test.</span></dd></div>
+    <div><dt>Importance</dt><dd><span class="niv niv3"><span class="points" aria-hidden="true"><i class="plein"></i><i class="plein"></i><i class="plein"></i><i class=""></i></span><b>Haute</b></span> <span class="note">Preuve de l'accord de chaque particulier.</span></dd></div>
+    <div><dt>Dépend de</dt><dd><span class="rien">Rien, peut commencer tout de suite.</span></dd></div>
+    <div class="resultat"><dt>Résultat attendu</dt><dd>Chaque compte particulier porte un accord daté, et le site refuse de nouveau toute création d'espace sans accord.</dd></div>
   </dl>
 </article>
 </section>
@@ -1233,13 +1434,30 @@ h2 { font-family: var(--titre); font-weight: 700; font-size: 1.5rem; line-height
     <span class="prio p1">P1</span>
     <label class="coche" hidden><input type="checkbox" id="fait-T-55" data-fait="T-55"><span>Fait</span></label>
   </header>
-  <p class="desc">Revue complète de l'app Koji le 30 novembre (<a href="https://claude.ai/artifact/3zaAevjR6MHnYEp5teEf7m">rapport « Koji · Revue complète avant envoi à Apple »</a>) : pas prête pour Apple. Bloquants : deux comptes non reliés (le compte de l'app ne voit ni projets, ni messages, ni notifications, qui sont sur le compte du site ; impasse « Retrouver mon projet ») ; déconnexion qui laisse les données du compte précédent ; pages légales en gabarit ; révocation du jeton Apple, règles de contenu à l'inscription et textes d'autorisation iOS manquants ; démarrage iOS 27 à confirmer sur iPhone (Koji Pro 78, Koji 79). Ensuite : assistant IA (ne plus promettre d'estimation, toujours relancer, limite de coût), écrans encore dans l'ancien design, push vers le bon identifiant. Décisions à prendre : adresse demandée seulement à l'acceptation d'un devis, budget facultatif, prix recommandé jamais montré au particulier. Les textes légaux attendent l'avocat. <b>Avancement :</b> lot 1 fait le 30 novembre (commit 1dfa4cf, site en ligne, pas encore dans un build) : un seul compte — à chaque connexion, l'app ouvre l'espace Koji du site qui correspond au compte (relié, ou retrouvé par l'adresse confirmée, ou créé) ; la déconnexion ferme aussi le site ; les push des urgences vont au bon téléphone ; « Retrouver mon projet » a un bouton retour.</p>
+  <p class="desc">Revue complète de l'app Koji le 30 novembre (<a href="https://claude.ai/artifact/3zaAevjR6MHnYEp5teEf7m">rapport « Koji · Revue complète avant envoi à Apple »</a>) : pas prête pour Apple. Bloquants : deux comptes non reliés (le compte de l'app ne voit ni projets, ni messages, ni notifications, qui sont sur le compte du site ; impasse « Retrouver mon projet ») ; déconnexion qui laisse les données du compte précédent ; pages légales en gabarit ; révocation du jeton Apple, règles de contenu à l'inscription et textes d'autorisation iOS manquants ; démarrage iOS 27 à confirmer sur iPhone (Koji Pro 78, Koji 79). Ensuite : assistant IA (ne plus promettre d'estimation, toujours relancer, limite de coût), écrans encore dans l'ancien design, push vers le bon identifiant. Décisions à prendre : adresse demandée seulement à l'acceptation d'un devis, budget facultatif, prix recommandé jamais montré au particulier. Les textes légaux attendent l'avocat. <b>Avancement :</b> lot 1 fait le 30 novembre (commit 1dfa4cf, site en ligne, pas encore dans un build) : un seul compte — à chaque connexion, l'app ouvre l'espace Koji du site qui correspond au compte (relié, ou retrouvé par l'adresse confirmée, ou créé) ; la déconnexion ferme aussi le site ; les push des urgences vont au bon téléphone ; « Retrouver mon projet » a un bouton retour. Lots 2 à 4 faits le 30 novembre (commit fabc220) : impasses corrigées ; exigences d'Apple (révocation de « Se connecter avec Apple » à la suppression, case d'acceptation des conditions à l'inscription, textes d'autorisation iOS, manifeste de confidentialité) ; assistant IA (plus de promesse d'estimation, relance toujours, limite d'appels). Livrés avec le lot 1 dans Koji et Koji Pro : iPhone build 80, Android version 93. Lot 5 fait le 30 novembre (commit 24aad5e, site en ligne, pas encore dans un build) : « Publier un chantier », la fiche d'une demande et la connexion par lien de signature passent dans la charte Koji sur le site ; les quatre anciennes pages renvoient vers Mes projets ; dans l'app, la tablette a la même barre que le téléphone, les anciens écrans (Devis reçus, Chantiers, Tâches, ancien Radar) sont retirés et tous les écrans suivent la charte (couleurs, coins droits, titres en Shippori Mincho). Lot 6 fait le 30 novembre (commit 61c04d7) : les écrans de la maquette qui manquaient (« Recevoir un nouveau lien » sur le site et dans l'app, réglages Notifications et Langue, détail d'une notification), essayés sur l'émulateur Android. Lot 7 fait le 30 novembre (commit 2f679dc), en suivant la maquette : la ville et le code postal suffisent pour publier, l'adresse exacte est demandée quand le particulier confirme une visite, le budget est une question facultative montrée aux entreprises. Lot 8 fait le 1er décembre (commit 2c66ab0) : notifications du particulier sur le téléphone et par e-mail (selon ses réglages), blocage tenu par le serveur, page « Suppressions » du back-office, export complet des données, réserves et avis dans l'app, « Mot de passe oublié » ; test de sécurité du back-office refait (30 pages, aucune donnée sans connexion). Les lots 5 à 8 sont en ligne sur le site, pas encore dans un build. Mise en conformité avec la maquette, du 1er au 4 décembre : lots A à G faits et en ligne (commits 59987d9, 6aaa765, 4359ab6, fd715c3, 0548043), qui couvrent la connexion, la signature, les outils du particulier, la messagerie et la mise en relation, et l'assistant IA ; le lot G du 4 décembre a fini les écarts mineurs (écrans de connexion dans la charte, lien direct à usage unique dans l'e-mail du devis, deux signatures simultanées bloquées, « Facture de solde », messagerie Radar complétée, « Étape N sur 6 »). Recette du lot G faite le 5 décembre sur l'émulateur Android (13 écrans, un défaut corrigé, commit b884f01). Analyse de contrôle du 5 décembre : sur les 233 lignes non conformes au 1er décembre, 177 étaient faites ; un défaut bloquant trouvé (un visiteur sans compte voyait « Session expirée » en cliquant « Décrire mon projet »). Lot H fait le 5 décembre (commit 0cfd683, en ligne) : le visiteur sans compte discute avec l'assistant et crée son compte au moment de publier, sur le site et dans l'app ; pièces jointes dans les fils de devis ; « Demander une modification », avenants et notifications « Devis signé » dans Koji Client ; fiche de demande de l'app dans la charte ; page Radar de Koji Pro complétée. Les décisions restantes sont listées dans le rapport. Reste côté développement : signature d'un avenant directement dans l'app Koji, deux boutons de l'écran « Me positionner » de Koji Pro, puis un nouveau build Koji et Koji Pro. Reste côté responsable technique : exécuter la migration 0021 dans Supabase (verrou des devis signés) ; fixer un plafond de dépense mensuel dans la console Anthropic (l'assistant est ouvert aux visiteurs sans compte) ; ajouter dans Vercel la variable SIGNATURE_LIEN_SECRET (secret du lien direct du devis) ; poser dans Vercel la clé « Sign in with Apple » (APPLE_TEAM_ID, APPLE_SIGNIN_KEY_ID, APPLE_SIGNIN_PRIVATE_KEY : absentes du projet du site le 30 novembre au soir), mettre à jour les étiquettes de confidentialité dans App Store Connect, faire la recette sur téléphone. Reste côté Direction : décider si le prix recommandé est montré au particulier (la maquette le montre, la décision du 10 novembre l'interdit), l'adresse pour un devis envoyé sans visite, le moment de l'inscription et le médiateur (détail dans le rapport de revue). Les textes légaux partent à l'avocat (liste dans le rapport).</p>
   <dl class="fiche">
     <div><dt>Qui</dt><dd>Développement pour les corrections ; la responsable technique pour les décisions, la recette sur iPhone et le lien avec l'avocat.</dd></div>
     <div><dt>Urgence</dt><dd><span class="niv niv3"><span class="points" aria-hidden="true"><i class="plein"></i><i class="plein"></i><i class="plein"></i><i class=""></i></span><b>Haute</b></span> <span class="note">Condition pour envoyer Koji à Apple.</span></dd></div>
     <div><dt>Importance</dt><dd><span class="niv niv4"><span class="points" aria-hidden="true"><i class="plein"></i><i class="plein"></i><i class="plein"></i><i class="plein"></i></span><b>Très haute</b></span> <span class="note">Sans correction, rejet probable et données visibles d'un compte à l'autre sur un même téléphone.</span></dd></div>
     <div><dt>Dépend de</dt><dd><span class="rien">Rien pour les corrections ; l'avocat pour les textes.</span></dd></div>
     <div class="resultat"><dt>Résultat attendu</dt><dd>Un nouveau compte créé dans l'app voit et crée ses projets ; la déconnexion vide tout ; les exigences d'Apple sont remplies ; l'app s'ouvre sur un iPhone en iOS 27 ; Koji est soumise à Apple.</dd></div>
+  </dl>
+</article>
+
+<article class="tache" id="T-56" data-id="T-56" data-prio="P2" data-deps="">
+  <header class="tete">
+    <span class="num">T-56</span>
+    <h3>Effacer les derniers mots de passe de devis en clair (migration 0020, étape 2)</h3>
+    <span class="prio p2">P2</span>
+    <label class="coche" hidden><input type="checkbox" id="fait-T-56" data-fait="T-56"><span>Fait</span></label>
+  </header>
+  <p class="desc">Lot A de la mise en conformité (1er décembre) : plus aucun mot de passe de devis n'est gardé en clair. <b>Étape 1 faite le 1er décembre</b> par le développement, avec l'accord de la responsable technique : 7 devis nettoyés en production (5 mots de passe Koji Client, 1 ancien mot de passe du site, 1 accès de l'app déjà converti). Il reste 9 devis envoyés depuis l'app Koji Pro et pas encore signés, dont l'accès en clair est gardé pour que leurs clients puissent encore signer. <b>Étape 2, à faire vers le 31 décembre</b> (30 jours, la durée d'un accès) : vider ces 9 accès (supabase/migrations/0020, partie « Étape 2 »), et poser le déclencheur qui empêche les anciennes versions de l'app Koji Pro d'en réécrire. Un client qui n'aurait pas signé d'ici là utilise « Recevoir un nouveau lien ». Décision validée le 1er décembre : quand un compte inactif est activé par un code reçu par e-mail, le mot de passe choisi à l'inscription est effacé.</p>
+  <dl class="fiche">
+    <div><dt>Qui</dt><dd>Développement, après accord de la responsable technique.</dd></div>
+    <div><dt>Urgence</dt><dd><span class="niv niv2"><span class="points" aria-hidden="true"><i class="plein"></i><i class="plein"></i><i class=""></i><i class=""></i></span><b>Moyenne</b></span> <span class="note">Pas avant le 31 décembre.</span></dd></div>
+    <div><dt>Importance</dt><dd><span class="niv niv3"><span class="points" aria-hidden="true"><i class="plein"></i><i class="plein"></i><i class="plein"></i><i class=""></i></span><b>Haute</b></span> <span class="note">Des mots de passe en clair dans la base.</span></dd></div>
+    <div><dt>Dépend de</dt><dd><span class="rien">Nouveau build de Koji Pro publié, pour que les anciennes versions cessent d'écrire des mots de passe.</span></dd></div>
+    <div class="resultat"><dt>Résultat attendu</dt><dd>Plus aucun mot de passe en clair dans la table des devis ; la base refuse d'en garder.</dd></div>
   </dl>
 </article>
 </section>
@@ -1425,3 +1643,4 @@ h2 { font-family: var(--titre); font-weight: 700; font-size: 1.5rem; line-height
 })();
 
 </script>
+

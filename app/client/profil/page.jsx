@@ -6,8 +6,13 @@ import { useSearchParams } from "next/navigation";
 import { ClientTopbar, CHARTE_CLIENT } from "../../../components/ClientTopbar";
 import { ClientDonnees, ClientSuppression } from "../../../components/ClientDonnees";
 import { ligneCoordonnees, ligneLogement, nomAffiche } from "../../../lib/profil-client";
-import { CE_QUE_KOJI_ENVOIE, OU_LES_RETROUVER } from "../../../lib/notifications-client";
+import { CE_QUE_KOJI_ENVOIE } from "../../../lib/notifications-client";
+import { resumeNotifications } from "../../../lib/notifications-particulier-envoi";
+import { ClientReglagesNotifications, useReglagesNotifications } from "../../../components/ClientReglagesNotifications";
+import { compteGarde } from "../../../lib/compte-client-navigateur";
 import "../cli03.css";
+import { LienConnexionRetour } from "../../../components/LienConnexionRetour";
+import { PrevenirSupport } from "../../../components/PrevenirSupport";
 
 // Koji Client · Profil (maquette CLI-03). Ordinateur : la liste à gauche,
 // la rubrique choisie à droite. Téléphone : la liste, puis chaque rubrique
@@ -15,10 +20,6 @@ import "../cli03.css";
 // (session du particulier). « Mon logement » enregistre l'adresse et
 // l'ancienneté déclarée (plus de 2 ans : TVA réduite).
 
-function compteLocal() {
-  if (typeof window === "undefined") return null;
-  try { return JSON.parse(localStorage.getItem("koji-user") || "null"); } catch { return null; }
-}
 
 const RUBRIQUES = ["coordonnees", "logement", "langue", "notifications", "donnees", "motdepasse"];
 const TITRES = { coordonnees: "Coordonnées", logement: "Mon logement", langue: "Langue", notifications: "Notifications", donnees: "Mes données", motdepasse: "Mot de passe", suppression: "Supprimer mon compte" };
@@ -105,17 +106,18 @@ function MotDePasse({ onUser }) {
   const [etat, lancer] = useEnvoi(onUser);
   async function valider(e) {
     e.preventDefault();
-    if (await lancer({ password: nouveau.trim(), currentPassword: actuel.trim() || undefined })) { setActuel(""); setNouveau(""); }
+    // Envoyés tels quels (lot E, audit n° 20) : une espace fait partie du mot de passe.
+    if (await lancer({ password: nouveau, currentPassword: actuel || undefined })) { setActuel(""); setNouveau(""); }
   }
   return (
     <form className="kc3-list" onSubmit={valider}>
       <p className="kc-s">Le mot de passe est facultatif : vous pouvez aussi retrouver votre projet avec un code reçu par e-mail.</p>
       <div className="kc-fld"><label htmlFor="kc3-mdp1">Mot de passe actuel</label><input id="kc3-mdp1" type="password" value={actuel} onChange={(e) => setActuel(e.target.value)} autoComplete="current-password" /></div>
-      <p className="kc-s">Laissez vide si vous n'en avez jamais choisi.</p>
+      <p className="kc-s">Celui que vous utilisez sur le site ou dans l'app Koji (ou le mot de passe provisoire reçu par e-mail). Laissez vide si vous n'en avez jamais eu.</p>
       <div className="kc-fld"><label htmlFor="kc3-mdp2">Nouveau mot de passe</label><input id="kc3-mdp2" type="password" value={nouveau} onChange={(e) => setNouveau(e.target.value)} autoComplete="new-password" minLength={8} /></div>
-      <p className="kc-s">8 caractères au moins.</p>
+      <p className="kc-s">8 caractères, une lettre et un chiffre, ni votre e-mail ni « koji ». Le même pour le site et l'app ; vos autres appareils seront déconnectés.</p>
       <Retour etat={etat} />
-      <button type="submit" className="kc-btn sm" disabled={etat.envoi || nouveau.trim().length < 8}>{etat.envoi ? "Enregistrement…" : "Changer le mot de passe"}</button>
+      <button type="submit" className="kc-btn sm" disabled={etat.envoi || nouveau.length < 8}>{etat.envoi ? "Enregistrement…" : "Changer le mot de passe"}</button>
     </form>
   );
 }
@@ -129,11 +131,13 @@ function Langue() {
   );
 }
 
-function Notifications() {
+// Profil › Notifications : les vrais réglages, comme Paramètres (audit
+// du 1er déc., n° 48 ; la maquette CLI-06 règle depuis Profil sur ordinateur).
+function Notifications({ email, reglages }) {
   return (
     <div className="kc3-list">
-      <p className="kc-p">{CE_QUE_KOJI_ENVOIE}</p>
-      <p className="kc-p">{OU_LES_RETROUVER}</p>
+      <ClientReglagesNotifications email={email} reglages={reglages} />
+      <p className="kc-s">{CE_QUE_KOJI_ENVOIE}</p>
       <Link className="kc-sec" href="/client/notifications">Voir mes notifications</Link>
     </div>
   );
@@ -146,15 +150,18 @@ function Profil() {
   const [user, setUser] = useState(null);
   const [suppression, setSuppression] = useState(false);
 
+  const reglages = useReglagesNotifications(etat === "pret");
+
+  // Audit n° 6 : le 401 du site décide, jamais la copie du navigateur.
   const charger = useCallback(() => {
-    const local = compteLocal();
-    if (!local?.id) { setEtat("deconnecte"); return; }
     fetch("/api/client/profile", { credentials: "same-origin" })
       .then(async (r) => {
         if (r.status === 401) { setEtat("deconnecte"); return; }
         const data = await r.json().catch(() => ({}));
         if (!r.ok || !data.user) throw new Error(data.error || "Lecture impossible.");
         setUser(data.user);
+        // Copie d'affichage absente (autre onglet, stockage effacé) : remise.
+        if (!compteGarde()?.id) { try { localStorage.setItem("koji-user", JSON.stringify(data.user)); } catch { /* stockage indisponible */ } }
         setEtat("pret");
       })
       .catch(() => setEtat("erreur"));
@@ -167,7 +174,7 @@ function Profil() {
     if (!nouveau) return;
     setUser(nouveau);
     try {
-      const local = compteLocal() || {};
+      const local = compteGarde() || {};
       localStorage.setItem("koji-user", JSON.stringify({ ...local, name: nouveau.name, personal: nouveau.personal }));
     } catch { /* stockage indisponible */ }
   }
@@ -181,7 +188,7 @@ function Profil() {
         <main className="kc-m">
           <div className="kc-body" style={{ maxWidth: 520 }}>
             <p className="kc-p">Connectez-vous pour retrouver votre profil.</p>
-            <Link className="kc-btn" href="/login?type=particulier">Se connecter</Link>
+            <LienConnexionRetour />
           </div>
         </main>
       </div>
@@ -195,7 +202,7 @@ function Profil() {
     ["coordonnees", "Coordonnées", ligneCoordonnees(user)],
     ["logement", "Mon logement", ligneLogement(user)],
     ["langue", "Langue", "français"],
-    ["notifications", "Notifications", "dans Koji · pas encore par e-mail"],
+    ["notifications", "Notifications", reglages.prefs ? resumeNotifications(reglages.prefs) : "dans Koji, sur le téléphone et par e-mail"],
     ["donnees", "Mes données", "télécharger, supprimer mon compte"],
     ["motdepasse", "Mot de passe", "facultatif · connexion par code possible"]
   ] : [];
@@ -205,7 +212,7 @@ function Profil() {
     if (cle === "coordonnees") return <Coordonnees user={user} onUser={majUser} />;
     if (cle === "logement") return <Logement user={user} onUser={majUser} />;
     if (cle === "langue") return <Langue />;
-    if (cle === "notifications") return <Notifications />;
+    if (cle === "notifications") return <Notifications email={user.email || ""} reglages={reglages} />;
     if (cle === "motdepasse") return <MotDePasse onUser={majUser} />;
     if (cle === "donnees") {
       return suppression
@@ -236,7 +243,7 @@ function Profil() {
         <div className="kc-d">
           <h1 className="kc-h">Profil</h1>
           {etat === "erreur" ? (
-            <div className="kc-err"><span>Votre profil n'a pas pu être chargé.</span><button type="button" className="kc-sec" onClick={charger}>Réessayer</button></div>
+            <div className="kc-err"><span>Votre profil n'a pas pu être chargé.</span><button type="button" className="kc-sec" onClick={charger}>Réessayer</button><PrevenirSupport /></div>
           ) : etat === "chargement" ? (
             <p className="kc-vide">Chargement de votre profil…</p>
           ) : (
@@ -255,7 +262,7 @@ function Profil() {
           {etat === "erreur" ? (
             <>
               <p className="kc-s">Votre profil n'a pas pu être chargé.</p>
-              <button type="button" className="kc-sec" onClick={charger}>Réessayer</button>
+              <button type="button" className="kc-sec" onClick={charger}>Réessayer</button><PrevenirSupport />
             </>
           ) : etat === "chargement" ? (
             <p className="kc-s">Chargement de votre profil…</p>

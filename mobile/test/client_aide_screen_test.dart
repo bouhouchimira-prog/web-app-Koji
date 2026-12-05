@@ -47,9 +47,13 @@ void main() {
       'Paiements',
       'Mon compte'
     ]) {
+      // Liste paresseuse : le thème suivant peut être sous la ligne de
+      // flottaison quand le précédent est ouvert (lot D : réponses plus
+      // longues, avec leur lien).
+      await tester.scrollUntilVisible(find.text(theme), 200,
+          scrollable: find.byType(Scrollable).first);
       expect(find.text(theme), findsOneWidget, reason: theme);
       // Chaque thème s'ouvre sur ses réponses.
-      await tester.ensureVisible(find.text(theme));
       await tester.tap(find.text(theme));
       await tester.pumpAndSettle();
     }
@@ -136,6 +140,36 @@ void main() {
     await tester.tap(find.text("Écrire à l'entreprise"));
     await tester.pumpAndSettle();
     expect(find.text('→ /client/messages'), findsOneWidget);
+  });
+
+  testWidgets('chaque réponse renvoie à la bonne page (CLI-06, FAQ du site)',
+      (tester) async {
+    cadreTelephone(tester);
+    final router = GoRouter(
+      initialLocation: '/client/aide',
+      routes: [
+        GoRoute(
+            path: '/client/aide', builder: (_, __) => const ClientAideScreen()),
+        GoRoute(
+            path: '/client/paiements',
+            builder: (_, s) => Scaffold(body: Text('→ ${s.uri}'))),
+      ],
+    );
+    await tester.pumpWidget(ProviderScope(
+      overrides: [
+        kojiWebApiClientProvider.overrideWithValue(ApiConnectee()),
+        marketplaceRepositoryProvider.overrideWithValue(DepotSimule()),
+      ],
+      child: MaterialApp.router(theme: KojiTheme.light(), routerConfig: router),
+    ));
+    await tester.pumpAndSettle();
+    // Même question que le site (lib/aide-client.js), absente avant.
+    await tester.enterText(find.byType(TextField), 'reçu');
+    await tester.pumpAndSettle();
+    expect(find.text('Où est mon reçu ?'), findsOneWidget);
+    await tester.tap(find.text('Aller à Paiements ›'));
+    await tester.pumpAndSettle();
+    expect(find.text('→ /client/paiements'), findsOneWidget);
   });
 
   testWidgets('image de référence : Aide, cadre téléphone', (tester) async {

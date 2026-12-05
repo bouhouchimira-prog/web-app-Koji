@@ -11,6 +11,11 @@ import 'package:koji/features/auth/repository/user_repository.dart';
 import 'package:koji/features/demarrage/demarrage_logic.dart';
 import 'package:koji/apps/client/lien_compte_site.dart';
 import 'package:koji/app/koji_web_api_client.dart';
+import 'package:koji/apps/client/client_push_lien.dart';
+import 'package:koji/apps/client/liens_entrants.dart';
+import 'package:koji/features/auth/regles_connexion.dart';
+import 'package:koji/apps/entreprise/pro_push_lien.dart';
+import 'package:koji/features/notifications/push_service.dart';
 
 /// Écran de démarrage de chaque app (maquettes PRO-00.1 et CLI-05) : pas de
 /// porte d'entrée commune sur mobile, chaque application a la sienne.
@@ -111,14 +116,71 @@ class _SplashScreenState extends ConsumerState<SplashScreen>
     _hasNavigated = true;
     final user = authState.value;
 
-    if (user == null) {
+    if (user == null && KojiAppConfig.isClient) {
+      // Koji (maquettes CLI-05 et CLI-00, lot E) : sans compte de l'app,
+      // « Retrouver mon projet » par code ; un espace déjà retrouvé par code
+      // s'ouvre directement.
+      final push =
+          PushNotificationService.instance.prendreNotificationDeDemarrage();
+      final cible = push == null ? '/client-home' : routeClientDuPush(push);
+      if (!mounted) return;
+      final web = ref.read(kojiWebApiClientProvider);
+      // Espace retrouvé par code : compte sans accord enregistré, demandé
+      // avant l'accueil (décision du 5 déc. 2026).
+      if (web.isLoggedIn && !await exigerAccord(context, web)) {
+        await web.logout();
+      }
+      if (!mounted) return;
+      context.go(web.isLoggedIn ? cible : ecranDeconnecteVers(cible));
+    } else if (user == null) {
       // Each app has its own connexion page — no account-type chooser.
       if (mounted) context.go('/login');
     } else if (KojiAppConfig.isClient) {
       // The client app only has the client space. Un seul compte (T-55) :
-      // l'espace Koji du site s'ouvre avant l'accueil.
-      await relierCompteSite(ref.read(kojiWebApiClientProvider), apresConnexion: false);
-      if (mounted) context.go('/client-home');
+      // l'espace Koji du site s'ouvre avant l'accueil. Démarrage d'une
+      // seconde au plus (audit n° 2) : au-delà de 2 s (réseau lent), la
+      // liaison continue en arrière-plan et l'accueil s'ouvre.
+      final lien = relierCompteSite(ref.read(kojiWebApiClientProvider), apresConnexion: false);
+      var suspension = await Future.any<String?>(
+          [lien, Future<String?>.delayed(const Duration(seconds: 2), () => null)]);
+      // Espace du site jamais créé pour ce compte : l'accord aux conditions
+      // d'abord (audit n° 13).
+      if (suspension == lienConsentementRequis) {
+        if (!mounted) return;
+        final accepte = await demanderConsentement(context);
+        suspension = accepte
+            ? await relierCompteSite(ref.read(kojiWebApiClientProvider),
+                apresConnexion: false, consentement: true)
+            : messageCompteSuspendu;
+        if (!accepte) {
+          await ref.read(authProvider.notifier).signOut();
+          if (mounted) context.go(ecranDeconnecte);
+          return;
+        }
+        if (suspension == lienConsentementRequis) suspension = null;
+      }
+      // Compte suspendu par l'équipe (audit n° 34) : le dire, et fermer la
+      // session de l'app au lieu de l'ouvrir sans explication.
+      if (suspension != null) {
+        await ref.read(authProvider.notifier).signOut();
+        if (mounted) context.go(ecranCompteSuspendu);
+        return;
+      }
+      // Espace ouvert, mais compte sans accord enregistré (espace créé par
+      // une app d'avant le 2 déc.) : demandé avant l'accueil. Refusé : la
+      // session se ferme.
+      if (!mounted) return;
+      if (!await exigerAccord(context, ref.read(kojiWebApiClientProvider))) {
+        await ref.read(authProvider.notifier).signOut();
+        if (mounted) context.go(ecranDeconnecte);
+        return;
+      }
+      // App lancée en touchant une notification : son écran directement.
+      final push =
+          PushNotificationService.instance.prendreNotificationDeDemarrage();
+      if (mounted) {
+        context.go(push == null ? '/client-home' : routeClientDuPush(push));
+      }
     } else {
       // Has account - check user type and profile completion
       try {
@@ -153,8 +215,17 @@ class _SplashScreenState extends ConsumerState<SplashScreen>
         // renseignés, sauf si l'artisan a choisi « Plus tard ».
         if (!essentielsFaitsDepuisLigne(userData) && !await demarragePasse()) {
           if (mounted) context.go('/demarrage');
-        } else {
-          if (mounted) context.go('/home');
+        } else if (mounted) {
+          final router = GoRouter.of(context);
+          router.go('/home');
+          // App lancée en touchant une notification : son écran par-dessus
+          // l'accueil (fiche du Radar, fil, demande KojiPage).
+          final push =
+              PushNotificationService.instance.prendreNotificationDeDemarrage();
+          if (push != null) {
+            WidgetsBinding.instance.addPostFrameCallback(
+                (_) => router.push(routeProDuPush(push)));
+          }
         }
       } catch (e) {
         // Profil illisible : le démarrage guidé sait réessayer ou passer.

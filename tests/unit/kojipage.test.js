@@ -17,7 +17,7 @@ describe("KojiPage (PRO-13)", () => {
   });
 
   it("offre : Start essentielle, Pro complète, Business couleur", () => {
-    assert.deepEqual([offreKojiPage({ plan: "start" }).niveau, offreKojiPage({ plan: "start" }).maxPhotos, offreKojiPage({ plan: "start" }).demandes], ["essentielle", 5, false]);
+    assert.deepEqual([offreKojiPage({ plan: "start" }).niveau, offreKojiPage({ plan: "start" }).maxPhotos, offreKojiPage({ plan: "start" }).demandes], ["essentielle", 5, true]);
     assert.equal(offreKojiPage({ plan: "trial", addonWebsite: true }).niveau, "complete");
     const pro = offreKojiPage({ plan: "pro" });
     assert.deepEqual([pro.niveau, pro.carte, pro.couleur], ["complete", true, false]);

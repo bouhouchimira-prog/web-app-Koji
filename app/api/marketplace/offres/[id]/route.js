@@ -1,6 +1,7 @@
-import { badRequest, ok } from "../../../../../lib/http";
+﻿import { badRequest, ok } from "../../../../../lib/http";
 import { disponibilitesDe, jourDeVisite } from "../../../../../lib/compte-pro";
-import { readDb } from "../../../../../lib/db";
+import { readDb, writeDb } from "../../../../../lib/db";
+import { cloturerEncheres } from "../../../../../lib/radar-enchere-serveur";
 import { getVerifiedUserId } from "../../../../../lib/server-auth";
 import { hasConfirmedRdv } from "../../../../../lib/rdv";
 import { hasPhotoAccess } from "../../../../../lib/photo-access";
@@ -10,11 +11,15 @@ import { getSupabaseAdmin } from "../../../../../lib/supabase";
 import { buildWebUser } from "../../../../../lib/user-profile";
 import { prixRecommandesPour } from "../../../../../lib/prix-recommande-server";
 import { resolveEntreprise } from "../../../../../lib/entreprise-auth";
-import { contexteRadar, decorerOffre } from "../../../../../lib/radar-server";
-import { creneauxProposes, messagePositionnement, PRIX_JETON_HT, RAISONS_PAS_INTERESSE } from "../../../../../lib/radar-jetons";
+import { contexteRadar, decorerOffre, jetonsPourPage } from "../../../../../lib/radar-server";
+import { creneauxProposes, messagePositionnement, RAISONS_PAS_INTERESSE } from "../../../../../lib/radar-jetons";
 import { listeAVerifier } from "../../../../../lib/visite-mode";
 import { villeSeule } from "../../../../../lib/radar-display";
 import { distanceKm } from "../../../../../lib/geo";
+import { prefsCompte } from "../../../../../lib/compte-serveur";
+import { paireBloquee } from "../../../../../lib/blocages";
+import { detailsAffiches } from "../../../../../lib/radar-details";
+import { alertePlaceDemandee } from "../../../../../lib/radar-suivi";
 
 // Detail cote entreprise (Koji Pro) d'une offre Radar des Chantiers.
 // Regle unique (decisions du 4 septembre) : aucune coordonnee visible
@@ -35,6 +40,14 @@ function detailOffer(offer, rdvUnlocked, photosUnlocked) {
     ouvrages: Array.isArray(offer.ouvrages) ? offer.ouvrages : [],
     metier: fixText(offer.metier || ""),
     delaiEstimeJours: offer.delaiEstimeJours || null,
+    // Budget facultatif du client (maquette PRO-13.5), tel qu'il l'a donné.
+    budget: fixText(offer.budget || ""),
+    // Ce que l'assistant a recueilli et que le client a relu (audit A1),
+    // nettoyé de son identité et de son adresse à la publication.
+    details: detailsAffiches(offer),
+    // Demande publiée avec la ville seule : l'adresse exacte arrive à la
+    // confirmation de la visite (lib/adresse-demande.js).
+    adresseApresVisite: !rdvUnlocked || !offer.address,
     status: offer.status,
     createdAt: offer.createdAt,
     rdvConfirmed: rdvUnlocked,
@@ -58,8 +71,15 @@ export async function GET(request, context) {
 
   const { id } = await context.params;
   const db = await readDb();
+  // Enchères terminées : les 3 meilleures mises deviennent des propositions.
+  if (cloturerEncheres(db).length) await writeDb(db);
   const offre = (db.chantierOffres || []).find((entry) => entry.id === id);
   if (!offre) return badRequest("Offre introuvable.", 404);
+  // Blocage (lib/blocages.js) : la fiche d'un client bloqué, ou qui a
+  // bloqué l'entreprise, n'est plus lisible (sauf position en cours, pour
+  // garder l'historique et pouvoir débloquer).
+  const enCours = (db.chantierPositionnements || []).some((p) => p.offerId === id && p.entrepriseUserId === userId);
+  if (!enCours && paireBloquee(db, offre.userId, userId)) return badRequest("Offre introuvable.", 404);
 
   const rdvUnlocked = hasConfirmedRdv(db.chantierOffreMessages, id, userId);
   const photosUnlocked = hasPhotoAccess(db.chantierOffreMessages, id, userId);
@@ -96,7 +116,7 @@ export async function GET(request, context) {
       metierCorrespond,
       publieLe: offre.publishedAt || offre.createdAt,
       ...decorerOffre(db, offre, ctx, budgets.get(offre.id), maintenant),
-      solde: { ...ctx.solde, prixHt: PRIX_JETON_HT[ctx.palier] },
+      solde: jetonsPourPage(ctx),
       creneaux: creneauxProposes((evenements || []).map((e) => ({ startAt: e.start_at, endAt: e.end_at })), maintenant, 4, reglesVisite(business)),
       messagePropose: messagePositionnement({
         prenom: String(business.firstName || business.prenom || webUser?.name || "").split(" ")[0],
@@ -104,8 +124,13 @@ export async function GET(request, context) {
         metier: offre.metier || "",
         ville: villeSeule([offre.postalCode, offre.city].filter(Boolean).join(" "))
       }),
-      aVerifier: listeAVerifier([offre.description, ...(offre.ouvrages || []).flatMap((o) => [o.room, ...(o.postes || [])])].join(" ")).map((p) => p.libelle),
-      raisonsPasInteresse: RAISONS_PAS_INTERESSE
+      aVerifier: listeAVerifier([offre.description, offre.details?.resume || "", ...(offre.ouvrages || []).flatMap((o) => [o.room, ...(o.postes || [])])].join(" ")).map((p) => p.libelle),
+      raisonsPasInteresse: RAISONS_PAS_INTERESSE,
+      // « M'alerter si une place se libère » déjà demandé (PRO-04).
+      alertePlace: alertePlaceDemandee(db, id, userId),
+      // Langue de l'artisan (PRO-15.1) : ses messages au client partent
+      // traduits en français, avec l'original (« voir l'original »).
+      langue: prefsCompte(db, userId).langue
     };
   } catch { /* la fiche s'affiche sans les jetons */ }
   return ok({ offre: { ...detailOffer(offre, rdvUnlocked, photosUnlocked), prixRecommande, ...radar } });

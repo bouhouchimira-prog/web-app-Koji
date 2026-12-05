@@ -1,5 +1,6 @@
 import { badRequest, ok } from "../../../lib/http";
-import { normaliserPrefs } from "../../../lib/compte-pro";
+import { entreprisesAPrevenir } from "../../../lib/radar-diffusion";
+import { notifierEntreprise, notifNouveauChantier } from "../../../lib/notifications-entreprise";
 import { addHistory, makeToken, readDb, writeDb } from "../../../lib/db";
 import { getVerifiedPortalUserId } from "../../../lib/portal-session";
 import { getSupabaseAdmin } from "../../../lib/supabase";
@@ -9,6 +10,9 @@ import { sendExpertiseAlertEmail, sendNewOfferEmailToEntreprises } from "../../.
 import { fixObjectText, fixText } from "../../../lib/text";
 import { maxLength, validateFields } from "../../../lib/validators";
 import { MESSAGE_SUSPENDU, compteSuspendu } from "../../../lib/moderation";
+import { budgetDonne, lieuDePublication } from "../../../lib/adresse-demande";
+import { detailsPourEntreprises } from "../../../lib/radar-details";
+import { getDraft, markDraftPublished } from "../../../lib/radar-offer-draft";
 
 // V1 de Radar des Chantiers : cote particulier — creer/lister ses propres
 // offres. Stocke dans le blob koji_web_state (db.chantierOffres), pas
@@ -25,12 +29,14 @@ import { MESSAGE_SUSPENDU, compteSuspendu } from "../../../lib/moderation";
 // fourchette calculee depuis la bibliotheque de prix n'a plus de sens a
 // annoncer au client ni aux entreprises.
 
+// Sans la durée estimée par l'IA : jamais montrée au particulier (audit D4).
 function publicOffer(offer, hasArtisanReply) {
-  return { ...fixObjectText(offer), hasArtisanReply };
+  const { delaiEstimeJours: _delai, ...reste } = offer;
+  return { ...fixObjectText(reste), hasArtisanReply };
 }
 
 export async function GET(request) {
-  const userId = getVerifiedPortalUserId(request);
+  const userId = await getVerifiedPortalUserId(request);
   if (!userId) return ok({ offres: [] });
 
   const db = await readDb();
@@ -52,13 +58,16 @@ export async function GET(request) {
 
 export async function POST(request) {
   const body = await request.json().catch(() => ({}));
-  const userId = getVerifiedPortalUserId(request, body);
+  const userId = await getVerifiedPortalUserId(request, body);
   if (!userId) return badRequest("Session expirée. Reconnectez-vous.", 401);
 
   const expertiseId = String(body.expertiseId || "");
-  const address = fixText(body.address || "");
   if (!expertiseId) return badRequest("Lancez d'abord une expertise avant de publier.");
-  if (!address.trim()) return badRequest("L'adresse du chantier est obligatoire.");
+  // Ville et code postal suffisent (maquette PRO-13.5) : l'adresse exacte
+  // est demandée quand le particulier confirme une visite.
+  const lieu = lieuDePublication(body);
+  if (lieu.erreur) return badRequest(lieu.erreur);
+  const address = fixText(lieu.address);
   const validationError = validateFields(body, {
     address: [(v) => maxLength(v, 200, "L'adresse du chantier")],
     description: [(v) => maxLength(v, 4000, "La description")],
@@ -99,6 +108,21 @@ export async function POST(request) {
     }))
     .filter((r) => r.postes.length > 0);
 
+  // Détails du projet : le récapitulatif relu et corrigé par le client
+  // (`details`), sinon le brouillon de l'assistant (anciennes versions de
+  // l'app). Le brouillon n'est lu que s'il appartient à ce particulier.
+  let brouillon = null;
+  const draftId = String(body.draftId || "").trim();
+  if (draftId) {
+    try {
+      const lu = await getDraft(draftId);
+      if (lu && lu.user_id === userId) brouillon = lu;
+    } catch { /* la publication passe sans le brouillon */ }
+  }
+  const details = body.details && typeof body.details === "object" && !Array.isArray(body.details)
+    ? body.details
+    : (brouillon?.data || {});
+
   const selectedIds = new Set(Array.isArray(body.conseilsSelectionnes) ? body.conseilsSelectionnes.map(String) : []);
   const allConseils = expertise.expertiseConseils || [];
   // Fourchette de prix retiree (17 oct, demande d'Amira) : chaque
@@ -123,8 +147,11 @@ export async function POST(request) {
     ouvrages,
     metier: fixText(body.metier || ""),
     address,
-    city: fixText(body.city || ""),
-    postalCode: fixText(body.postalCode || ""),
+    city: fixText(lieu.city),
+    postalCode: fixText(lieu.postalCode),
+    // Budget facultatif (maquette PRO-13.5) : tel que le client l'a donné,
+    // montré aux entreprises, sans effet sur aucun calcul.
+    budget: fixText(budgetDonne(body.budget)),
     lat: typeof body.lat === "number" && Number.isFinite(body.lat) ? body.lat : null,
     lon: typeof body.lon === "number" && Number.isFinite(body.lon) ? body.lon : null,
     priceRangeMin,
@@ -140,7 +167,11 @@ export async function POST(request) {
     // Preuve de l'accord donné à la publication (maquette CLI-01 : case
     // jamais pré-cochée). Vide pour une demande publiée avant le 18 nov.
     // ou depuis une version de l'app qui n'envoie pas encore l'accord.
-    consentementLe: body.consentement === true ? now : ""
+    consentementLe: body.consentement === true ? now : "",
+    // Tout ce que l'assistant a recueilli, relu par le client (audit A1) :
+    // lu par les entreprises sur la fiche du Radar, sans identité ni adresse.
+    details: detailsPourEntreprises(details, { nomClient: user.name || user.email || "" }),
+    draftId: brouillon ? brouillon.id : ""
   };
 
   db.chantierOffres.unshift(offer);
@@ -150,10 +181,25 @@ export async function POST(request) {
   // Jamais bloquant : une conversation introuvable (log echoue, vieux
   // navigateur sans conversationId...) ne doit jamais empecher la
   // publication de l'offre elle-meme.
+  // Audit B15 (5 déc.) : le lien passe par le brouillon (offer.draftId ↔
+  // ai_conversations.draft_id, lu par app/api/admin/conversations). L'ancien
+  // journal db.radarConversations n'est plus écrit ; il n'est relié ici que
+  // pour une publication sans brouillon (ancienne page encore ouverte).
   const conversationId = String(body.conversationId || "").trim();
-  if (conversationId && Array.isArray(db.radarConversations)) {
+  if (!offer.draftId && conversationId && Array.isArray(db.radarConversations)) {
     const conversation = db.radarConversations.find((c) => c.id === conversationId && c.userId === userId);
     if (conversation) conversation.chantierOffreId = offer.id;
+  }
+
+  // Demande KojiPage restée sans réponse (note v3) : le client l'a soumise
+  // ici ; l'entreprise le voit sur sa demande. Seulement la sienne.
+  const depuisDemande = String(body.depuisDemande || "").trim();
+  if (depuisDemande) {
+    const lead = (db.companySiteLeads || []).find((l) => l.id === depuisDemande && l.clientUserId === userId);
+    if (lead && !lead.radarPublieLe) {
+      lead.radarPublieLe = now;
+      lead.radarOffreId = offer.id;
+    }
   }
 
   addHistory(db, {
@@ -181,7 +227,26 @@ export async function POST(request) {
     });
   }
 
+  // Alerte « nouveau chantier dans votre zone » (PRO-04, lot C) : seulement
+  // les comptes Koji Pro de la zone et du métier (lib/radar-diffusion.js),
+  // une notification `radar.offre` dans Koji (téléphone selon le réglage
+  // « Un nouveau chantier dans votre zone »), et l'e-mail pour ceux qui
+  // l'ont gardé. Jamais bloquant pour la publication.
+  let aPrevenir = [];
+  try {
+    const { data: pros } = await supabaseAdmin.from("users").select("*").eq("is_pro", true);
+    aPrevenir = entreprisesAPrevenir(pros || [], offer, db);
+    for (const e of aPrevenir) {
+      // L'e-mail part ci-dessous en un envoi groupé : la notification ne
+      // repart pas par e-mail (canal déjà traité).
+      notifierEntreprise(db, { ...notifNouveauChantier(offer, e.id), canal: e.parEmail ? "email-groupe" : "aucun" }, { maintenant: now });
+    }
+  } catch { /* la publication passe avant l'alerte */ }
+
   await writeDb(db);
+
+  // Le brouillon publié quitte « Mes projets » (audit A3) ; jamais bloquant.
+  if (brouillon) await markDraftPublished(brouillon.id, userId, offer.id).catch(() => {});
 
   // Relie le devis interne a l'offre maintenant qu'elle existe (pour le
   // retrouver depuis /devis, et pour app/api/estimer-devis/route.js qui en
@@ -200,26 +265,18 @@ export async function POST(request) {
     devisUrl: `${appUrl}/devis?id=${expertiseId}`
   }).catch(() => {});
 
-  // Alerte a toutes les entreprises inscrites (1er oct, demande d'Amira,
-  // sans filtrage par metier) — ne doit jamais faire echouer la publication
-  // de l'offre elle-meme si l'envoi echoue partiellement.
-  supabaseAdmin
-    .from("users")
-    .select("id, email")
-    .then(({ data: entreprises }) => {
-      // Réglage « Un nouveau chantier dans votre zone » (PRO-15.4) : pas
-      // d'e-mail pour un compte qui l'a coupé.
-      const emails = (entreprises || []).filter((e) => normaliserPrefs(db.comptePrefs?.[e.id]?.notifications).evenements.chantier_zone.email).map((e) => e.email).filter(Boolean);
-      if (emails.length === 0) return;
-      return sendNewOfferEmailToEntreprises({
-        emails,
-        metier: offer.metier,
-        description: offer.description,
-        offreId: offer.id,
-        marketplaceUrl: `${appUrl}/marketplace/${offer.id}`
-      });
-    })
-    .catch(() => {});
+  // E-mail groupé aux entreprises prévenues qui gardent le réglage e-mail
+  // (PRO-15.4) ; ne doit jamais faire échouer la publication.
+  const emails = aPrevenir.filter((e) => e.parEmail && e.email).map((e) => e.email);
+  if (emails.length) {
+    sendNewOfferEmailToEntreprises({
+      emails,
+      metier: offer.metier,
+      description: offer.description,
+      offreId: offer.id,
+      marketplaceUrl: `${appUrl}/marketplace/${offer.id}`
+    }).catch(() => {});
+  }
 
   return ok({ offre: publicOffer(offer) }, 201);
 }

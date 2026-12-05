@@ -2,11 +2,14 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:intl/intl.dart';
 
+import 'package:koji/app/koji_web_api_config.dart';
 import 'package:koji/apps/entreprise/devis/devis_guide.dart' show euros;
 import 'package:koji/apps/entreprise/devis/devis_suivi.dart' show heureDeParis;
 import 'package:koji/apps/entreprise/pro_home/pro_da.dart';
 import 'package:koji/apps/entreprise/pro_home/pro_home_data.dart' show proKojiWebProvider, proRadarProvider, ProKojiWebException;
 import 'package:koji/apps/entreprise/visite/pro_visite_screen.dart' show ouvrirVisite, visiteStoreProvider;
+import 'package:koji/features/factures/factures_widgets.dart' show errorText;
+import 'package:koji/features/messages_pro/messages_pro.dart' show FilScreen, messagesRepositoryProvider;
 
 // Radar côté téléphone (maquette PRO-04) : fiche du chantier, « Me
 // positionner » en plein écran, « Mes positions ». Les jetons sont réservés
@@ -95,6 +98,98 @@ Widget _points(ProDa da, int prises, int max) => Row(mainAxisSize: MainAxisSize.
       ],
     ]);
 
+/// Photo du chantier telle que le site la donne : adresse (complète ou du
+/// site) ou image jointe en data URL.
+Widget _photo(String src) {
+  Widget erreur(BuildContext context, Object e, StackTrace? s) => const ColoredBox(color: Color(0xFFE9E6DF));
+  if (src.startsWith('data:')) {
+    try {
+      return Image.memory(UriData.parse(src).contentAsBytes(), fit: BoxFit.cover, errorBuilder: erreur);
+    } catch (_) {
+      return const ColoredBox(color: Color(0xFFE9E6DF));
+    }
+  }
+  return Image.network(src.startsWith('/') ? '${KojiWebApiConfig.baseUrl}$src' : src, fit: BoxFit.cover, errorBuilder: erreur);
+}
+
+/// « Demander l'accès aux photos » : un envoi, puis le bouton reste grisé.
+class _DemandePhotos extends StatefulWidget {
+  const _DemandePhotos({required this.nombre, required this.onDemander});
+  final int nombre;
+  final Future<String?> Function() onDemander;
+
+  @override
+  State<_DemandePhotos> createState() => _DemandePhotosState();
+}
+
+class _DemandePhotosState extends State<_DemandePhotos> {
+  bool _envoi = false;
+  bool _envoye = false;
+  String _erreur = '';
+
+  Future<void> _demander() async {
+    setState(() {
+      _envoi = true;
+      _erreur = '';
+    });
+    final erreur = await widget.onDemander();
+    if (!mounted) return;
+    setState(() {
+      _envoi = false;
+      _envoye = erreur == null;
+      _erreur = erreur ?? '';
+    });
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final da = ProDa.of(context);
+    return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+      Text('${_pluriel(widget.nombre, 'photo jointe', 'photos jointes')} par le client, visibles quand il vous en donne l\'accès.', style: da.text(12.5, color: da.grey, height: 1.35)),
+      const SizedBox(height: 6),
+      OutlinedButton(
+        onPressed: _envoi || _envoye ? null : _demander,
+        style: OutlinedButton.styleFrom(foregroundColor: da.ink, side: const BorderSide(color: Color(0xFF8A8F98))),
+        child: Text(_envoye ? 'Demande envoyée au client' : _envoi ? 'Envoi…' : "Demander l'accès aux photos", style: da.text(13.5, weight: FontWeight.w600)),
+      ),
+      if (_erreur.isNotEmpty) Text(_erreur, style: da.text(12.5, color: const Color(0xFFC4452D))),
+    ]);
+  }
+}
+
+/// « Le projet en détail » : résumé, pièces, ajouts et infos pratiques tels
+/// que le site les renvoie (`details`, null pour une demande ancienne).
+List<Widget> _detailsProjet(ProDa da, dynamic details) {
+  if (details is! Map) return const [];
+  final resume = _s(details['resume']).trim();
+  final pieces = [for (final p in (details['pieces'] as List? ?? const [])) if (p is Map) p];
+  final ajouts = [for (final c in (details['complements'] as List? ?? const [])) if (c is Map) c];
+  final champs = [for (final c in (details['champs'] as List? ?? const [])) if (c is Map && _s(c['valeur']).trim().isNotEmpty) c];
+  if (resume.isEmpty && pieces.isEmpty && ajouts.isEmpty && champs.isEmpty) return const [];
+  Widget ligne(String t) => Padding(padding: const EdgeInsets.symmetric(vertical: 2), child: Text(t, style: da.text(13.5, height: 1.4)));
+  return [
+    const SizedBox(height: 14),
+    Text('Le projet en détail', style: da.text(11, weight: FontWeight.w700, color: da.grey, letterSpacing: 0.6)),
+    const SizedBox(height: 4),
+    if (resume.isNotEmpty) Text(resume, style: da.text(13.5, height: 1.45)),
+    for (final p in pieces)
+      ligne([
+        '· ${_s(p['label'])}${_s(p['summary']).isNotEmpty ? ' : ${_s(p['summary'])}' : ''}',
+        if ((p['metiers'] as List?)?.isNotEmpty == true) '(${(p['metiers'] as List).join(', ')})',
+      ].join(' ')),
+    for (final c in ajouts) ligne('· ${_s(c['item'])}${_s(c['precision']).isNotEmpty ? ' (${_s(c['precision'])})' : ''}'),
+    if (champs.isNotEmpty) const SizedBox(height: 6),
+    for (final c in champs)
+      Padding(
+        padding: const EdgeInsets.symmetric(vertical: 3),
+        child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+          SizedBox(width: 130, child: Text(_s(c['libelle']), style: da.text(12.5, color: da.grey))),
+          Expanded(child: Text(_s(c['valeur']), style: da.text(13.5, weight: FontWeight.w600))),
+        ]),
+      ),
+  ];
+}
+
 // ── Fiche du chantier ─────────────────────────────────────────────────────
 
 class ProRadarFicheView extends StatelessWidget {
@@ -106,6 +201,8 @@ class ProRadarFicheView extends StatelessWidget {
     this.onRetirer,
     this.onPasInteresse,
     this.onPreparerVisite,
+    this.onDemanderPhotos,
+    this.onOuvrirFil,
   });
 
   final Map<String, dynamic> offre;
@@ -114,6 +211,12 @@ class ProRadarFicheView extends StatelessWidget {
   final VoidCallback? onRetirer;
   final VoidCallback? onPasInteresse;
   final VoidCallback? onPreparerVisite;
+
+  /// « Demander l'accès aux photos » ; renvoie une erreur à afficher, ou null.
+  final Future<String?> Function()? onDemanderPhotos;
+
+  /// « Ouvrir le fil » avec le client (une position existe).
+  final VoidCallback? onOuvrirFil;
 
   @override
   Widget build(BuildContext context) {
@@ -127,6 +230,10 @@ class ProRadarFicheView extends StatelessWidget {
     final prises = (places['prises'] as num?)?.toInt() ?? 0;
     final max = (places['max'] as num?)?.toInt() ?? 3;
     final jetons = (offre['jetons'] as num?)?.toInt() ?? 0;
+    // Catégorie du chantier : Bronze, Argent, Or,
+    // Diamant ; au-delà de 60 000 € la tranche, le nom n'étant pas choisi.
+    final cat = offre['categorie'] is Map ? offre['categorie'] as Map : const {};
+    final categorie = _s(cat['nom']).isNotEmpty ? _s(cat['nom']) : _s(cat['tranche']);
     final solde = ((offre['solde'] as Map?)?['solde'] as num?)?.toInt() ?? 0;
     final prix = (offre['prixRecommande'] as Map?)?['ttc'] as num?;
     final pos = offre['maPosition'] is Map ? offre['maPosition'] as Map : null;
@@ -134,6 +241,21 @@ class ProRadarFicheView extends StatelessWidget {
     final insuffisant = pos == null && solde < jetons;
     final complet = places['complet'] == true;
     final expire = offre['expiree'] == true || offre['retiree'] == true;
+    final budget = _s(offre['budget']).trim();
+    final rdvConfirme = offre['rdvConfirmed'] == true;
+    final adresseApresVisite = offre['adresseApresVisite'] == true;
+    // Photos du client : visibles quand il en a donné l'accès.
+    final photos = offre['photosUnlocked'] == true
+        ? [
+            for (final p in (offre['photos'] as List? ?? const []))
+              if (p is String && p.isNotEmpty) p else if (p is Map && _s(p['url']).isNotEmpty) _s(p['url']),
+          ]
+        : const <String>[];
+    final nbPhotos = (offre['photosCount'] as num?)?.toInt() ?? 0;
+    final jetonsTexte = _s((pos?['jetons'] as Map?)?['texte']);
+    final filBouton = pos != null && onOuvrirFil != null
+        ? OutlinedButton(onPressed: onOuvrirFil, style: OutlinedButton.styleFrom(foregroundColor: da.ink, side: const BorderSide(color: Color(0xFF8A8F98))), child: Text('Ouvrir le fil', style: da.text(13.5, weight: FontWeight.w600)))
+        : null;
     final chips = [
       if (_s(offre['metierCorrespond']).isNotEmpty) 'Vos métiers' else if (_s(offre['metier']).isNotEmpty) _s(offre['metier']),
       if (offre['dansZone'] == true) 'Dans votre zone',
@@ -141,12 +263,29 @@ class ProRadarFicheView extends StatelessWidget {
     ];
 
     Widget bas;
-    if (etat == 'rdv') {
+    if (etat == 'retiree' || etat == 'non-retenu' || etat == 'retenu') {
+      // Le client a retiré sa demande, en a choisi une autre, ou vous a
+      // choisi : l'état et les jetons tels que le site les écrit.
+      final titreEtat = switch (etat) {
+        'retiree' => 'Le client a retiré sa demande',
+        'non-retenu' => 'Le client a choisi une autre entreprise',
+        _ => 'Le client vous a choisi',
+      };
+      bas = Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+        Row(children: [
+          Expanded(child: Text(titreEtat, style: da.text(14, weight: FontWeight.w700))),
+          if (_s(pos!['libelle']).isNotEmpty) _tag(da, _s(pos['libelle']), plein: etat == 'retenu'),
+        ]),
+        Text([_s(pos['etape']), jetonsTexte].where((x) => x.isNotEmpty).join(' · '), style: da.text(12.5, color: da.grey, height: 1.35)),
+        if (filBouton != null) ...[const SizedBox(height: 8), filBouton],
+      ]);
+    } else if (etat == 'rdv') {
       bas = Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
         Text('Visite confirmée · ${_jour(_s(pos!['rdvDate']))} ${_heure(_s(pos['rdvDate']))}', style: da.text(14, weight: FontWeight.w700)),
         Text('${_s((pos['jetons'] as Map?)?['texte'])} · coordonnées disponibles', style: da.text(12.5, color: da.grey)),
         const SizedBox(height: 10),
         ProPrimaryButton(label: 'Préparer la visite', expand: true, onPressed: onPreparerVisite),
+        if (filBouton != null) ...[const SizedBox(height: 8), filBouton],
       ]);
     } else if (etat == 'attente') {
       bas = Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
@@ -156,19 +295,48 @@ class ProRadarFicheView extends StatelessWidget {
         Row(children: [
           if (onRetirer != null) TextButton(onPressed: onRetirer, style: TextButton.styleFrom(foregroundColor: da.ink), child: Text('Retirer', style: da.text(13.5, weight: FontWeight.w600))),
           const Spacer(),
+          if (onOuvrirFil != null) TextButton(onPressed: onOuvrirFil, style: TextButton.styleFrom(foregroundColor: da.ink), child: Text('Ouvrir le fil', style: da.text(13.5, weight: FontWeight.w600))),
           OutlinedButton(onPressed: onMesPositions, style: OutlinedButton.styleFrom(foregroundColor: da.ink, side: const BorderSide(color: Color(0xFF8A8F98))), child: Text('Mes positions', style: da.text(13.5, weight: FontWeight.w600))),
         ]),
       ]);
     } else if (pos != null && pos['termine'] == true || expire) {
-      bas = Text(pos != null ? '${pos['etape']} · ${_s((pos['jetons'] as Map?)?['texte'])}' : 'Ce chantier a quitté le Radar.', style: da.text(13, color: da.grey));
+      final fin = Text(pos != null ? '${pos['etape']} · ${_s((pos['jetons'] as Map?)?['texte'])}' : 'Ce chantier a quitté le Radar.', style: da.text(13, color: da.grey));
+      bas = filBouton == null ? fin : Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [fin, const SizedBox(height: 8), filBouton]);
+    } else if (offre['enchere'] is Map) {
+      // Enchère (plus de 60 000 €) : la place au rendez-vous se gagne par la
+      // mise ; les 3 meilleures l'emportent, les autres récupèrent tout.
+      final e = offre['enchere'] as Map;
+      final ouverte = e['ouverte'] == true;
+      final mises = [for (final m in (e['mises'] as List? ?? const [])) if (m is Map) '${m['rang']}. ${m['jetons']}${m['moi'] == true ? ' (vous)' : ''}'];
+      final maMise = (e['maMise'] as num?)?.toInt() ?? 0;
+      bas = Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+        _jetonsCarte(
+          da,
+          'Enchère · ${ouverte ? 'fin dans ${e['heuresRestantes']} h' : 'résultat en cours'} · dès ${e['miseMinimale']} jetons',
+          'Les ${e['gagnants']} meilleures mises gagnent la place au rendez-vous ; les autres récupèrent tout. Mises : ${mises.isEmpty ? 'aucune' : mises.take(6).join(' · ')}.',
+        ),
+        if (maMise > 0) ...[
+          const SizedBox(height: 6),
+          Text('Votre mise : ${_pluriel(maMise, 'jeton', 'jetons')} · rang ${e['monRang']} · solde $solde', style: da.text(12.5, color: da.grey)),
+        ],
+        const SizedBox(height: 10),
+        Row(children: [
+          if (maMise > 0 && onRetirer != null)
+            TextButton(onPressed: onRetirer, style: TextButton.styleFrom(foregroundColor: da.ink), child: Text('Retirer ma mise', style: da.text(13, weight: FontWeight.w600)))
+          else if (onPasInteresse != null)
+            TextButton(onPressed: onPasInteresse, style: TextButton.styleFrom(foregroundColor: da.ink), child: Text('Pas intéressé', style: da.text(13, weight: FontWeight.w600))),
+          const SizedBox(width: 8),
+          Expanded(child: ProPrimaryButton(label: maMise > 0 ? 'Monter ma mise' : 'Miser', expand: true, onPressed: ouverte ? onPositionner : null)),
+        ]),
+      ]);
     } else if (complet) {
       bas = Text('Trois entreprises sont positionnées. Si l\'une se retire, la place se rouvre.', style: da.text(13, color: da.grey));
     } else {
       bas = Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
         if (insuffisant)
-          _jetonsCarte(da, 'Il faut ${_pluriel(jetons, 'jeton', 'jetons')}, il vous en reste $solde', 'Les jetons se rechargent depuis votre compte Koji Pro sur getkoji.io.')
+          _jetonsCarte(da, '${categorie.isNotEmpty ? '$categorie · ' : ''}Il faut ${_pluriel(jetons, 'jeton', 'jetons')}, il vous en reste $solde', 'Les jetons se rechargent depuis votre compte Koji Pro sur getkoji.io.')
         else
-          _jetonsCarte(da, _pluriel(jetons, 'jeton', 'jetons'), 'débités seulement si le client confirme un rendez-vous'),
+          _jetonsCarte(da, '${categorie.isNotEmpty ? 'Chantier $categorie · ' : ''}${_pluriel(jetons, 'jeton', 'jetons')}', 'débités seulement si le client confirme un rendez-vous'),
         const SizedBox(height: 10),
         Row(children: [
           if (onPasInteresse != null)
@@ -201,6 +369,32 @@ class ProRadarFicheView extends StatelessWidget {
             if (postes.isNotEmpty) ...[
               const SizedBox(height: 8),
               Text('« ${_s(offre['description'])} »', style: da.text(13, color: da.grey, height: 1.45)),
+            ],
+            // Budget facultatif donné par le client (maquette PRO-13.5).
+            if (budget.isNotEmpty) ...[
+              const SizedBox(height: 10),
+              Text('Budget du client : $budget', style: da.text(13.5, weight: FontWeight.w600)),
+            ],
+            // Ce que l'assistant Koji a recueilli et que le client a relu
+            // (lot D, audit A1) : jamais son identité ni son adresse.
+            ..._detailsProjet(da, offre['details']),
+            // Photos du client (PRO-04) : visibles une fois l'accès donné,
+            // sinon « Demander l'accès aux photos ».
+            if (photos.isNotEmpty) ...[
+              const SizedBox(height: 12),
+              Text('Photos du client', style: da.text(11, weight: FontWeight.w700, color: da.grey, letterSpacing: 0.6)),
+              const SizedBox(height: 6),
+              GridView.count(
+                crossAxisCount: 3,
+                shrinkWrap: true,
+                physics: const NeverScrollableScrollPhysics(),
+                mainAxisSpacing: 6,
+                crossAxisSpacing: 6,
+                children: [for (final p in photos) ClipRect(child: _photo(p))],
+              ),
+            ] else if (nbPhotos > 0 && onDemanderPhotos != null) ...[
+              const SizedBox(height: 12),
+              _DemandePhotos(nombre: nbPhotos, onDemander: onDemanderPhotos!),
             ],
             const SizedBox(height: 14),
             Container(
@@ -238,10 +432,18 @@ class ProRadarFicheView extends StatelessWidget {
               for (final p in (offre['aVerifier'] as List)) Padding(padding: const EdgeInsets.symmetric(vertical: 3), child: Text('· $p', style: da.text(13.5))),
             ],
             const SizedBox(height: 12),
+            // Demande publiée avec la ville seule (PRO-13.5) : le client donne
+            // son adresse exacte quand il confirme la visite.
+            if (adresseApresVisite) ...[
+              Text('Adresse exacte communiquée à la confirmation de la visite', style: da.text(12.5, weight: FontWeight.w600)),
+              const SizedBox(height: 4),
+            ],
             Text(
-              offre['rdvConfirmed'] == true
+              rdvConfirme
                   ? [_s(offre['clientName']), _s(offre['address']), _s(offre['clientPhone'])].where((x) => x.isNotEmpty).join(' · ')
-                  : "Adresse exacte, nom et téléphone du client visibles après la confirmation d'un rendez-vous.",
+                  : adresseApresVisite
+                      ? "Nom et téléphone du client visibles après la confirmation d'un rendez-vous."
+                      : "Adresse exacte, nom et téléphone du client visibles après la confirmation d'un rendez-vous.",
               style: da.text(12, color: da.grey),
             ),
           ]),
@@ -258,11 +460,15 @@ class ProRadarFicheView extends StatelessWidget {
 // ── Me positionner (plein écran) ──────────────────────────────────────────
 
 class ProMePositionnerScreen extends StatefulWidget {
-  const ProMePositionnerScreen({super.key, required this.offre, required this.onEnvoyer});
+  const ProMePositionnerScreen({super.key, required this.offre, required this.onEnvoyer, this.onMiser});
   final Map<String, dynamic> offre;
 
   /// Renvoie une erreur à afficher, ou null.
   final Future<String?> Function(String message, List<String> creneaux, bool joindreDevis) onEnvoyer;
+
+  /// Enchère (chantier de plus de 60 000 €) : mise en jetons, plus le
+  /// message et les créneaux envoyés au client si la mise gagne.
+  final Future<String?> Function(int mise, String message, List<String> creneaux, bool joindreDevis)? onMiser;
 
   @override
   State<ProMePositionnerScreen> createState() => _ProMePositionnerScreenState();
@@ -276,9 +482,16 @@ class _ProMePositionnerScreenState extends State<ProMePositionnerScreen> {
   bool _envoi = false;
   String _erreur = '';
 
+  // Enchère : mise proposée = au-dessus de la 3e meilleure, ou de la sienne.
+  late final Map? _enchere = widget.offre['enchere'] is Map && widget.onMiser != null ? widget.offre['enchere'] as Map : null;
+  late final int _maMise = (_enchere?['maMise'] as num?)?.toInt() ?? 0;
+  late final int _plancher = [(_enchere?['miseMinimale'] as num?)?.toInt() ?? 25, _maMise + 1].reduce((a, b) => a > b ? a : b);
+  late final _mise = TextEditingController(text: '${[_plancher, ((_enchere?['seuil'] as num?)?.toInt() ?? 0) + 1].reduce((a, b) => a > b ? a : b)}');
+
   @override
   void dispose() {
     _message.dispose();
+    _mise.dispose();
     super.dispose();
   }
 
@@ -288,7 +501,9 @@ class _ProMePositionnerScreenState extends State<ProMePositionnerScreen> {
       _erreur = '';
     });
     final prix = (widget.offre['prixRecommande'] as Map?)?['ttc'];
-    final erreur = await widget.onEnvoyer(_message.text.trim(), _tous.where(_choisis.contains).toList(), _devis && prix != null);
+    final erreur = _enchere != null
+        ? await widget.onMiser!(int.tryParse(_mise.text.trim()) ?? 0, _message.text.trim(), _tous.where(_choisis.contains).toList(), _devis && prix != null)
+        : await widget.onEnvoyer(_message.text.trim(), _tous.where(_choisis.contains).toList(), _devis && prix != null);
     if (!mounted) return;
     if (erreur == null) {
       Navigator.of(context).pop(true);
@@ -312,6 +527,23 @@ class _ProMePositionnerScreenState extends State<ProMePositionnerScreen> {
       body: Column(children: [
         Expanded(
           child: ListView(padding: const EdgeInsets.fromLTRB(16, 14, 16, 16), children: [
+            if (_enchere != null) ...[
+              lab(_maMise > 0 ? 'Monter ma mise (jetons)' : 'Ma mise (jetons)'),
+              const SizedBox(height: 6),
+              TextField(
+                controller: _mise,
+                keyboardType: TextInputType.number,
+                style: da.text(16, weight: FontWeight.w700),
+                onChanged: (_) => setState(() {}),
+                decoration: InputDecoration(
+                  filled: true,
+                  fillColor: da.card,
+                  helperText: 'Au moins $_plancher. On ne mise que les jetons qu\'on a.',
+                  border: OutlineInputBorder(borderRadius: BorderRadius.circular(2), borderSide: BorderSide(color: da.line)),
+                ),
+              ),
+              const SizedBox(height: 14),
+            ],
             lab('Message'),
             const SizedBox(height: 6),
             TextField(
@@ -378,7 +610,10 @@ class _ProMePositionnerScreenState extends State<ProMePositionnerScreen> {
               ),
             ],
             const SizedBox(height: 14),
-            _jetonsCarte(da, _pluriel(jetons, 'jeton réservé', 'jetons réservés'), 'débités si visite confirmée, rendus après 7 jours sans réponse'),
+            if (_enchere != null)
+              _jetonsCarte(da, 'Jetons misés réservés pendant l\'enchère', 'les 3 meilleures mises gagnent la place ; votre message part au client si vous gagnez ; sinon tout vous est rendu')
+            else
+              _jetonsCarte(da, _pluriel(jetons, 'jeton réservé', 'jetons réservés'), 'débités si visite confirmée, rendus après 7 jours sans réponse'),
             if (_erreur.isNotEmpty) ...[
               const SizedBox(height: 10),
               Text(_erreur, style: da.text(13, color: const Color(0xFFC4452D))),
@@ -394,9 +629,14 @@ class _ProMePositionnerScreenState extends State<ProMePositionnerScreen> {
               const SizedBox(width: 8),
               Expanded(
                 child: ProPrimaryButton(
-                  label: _envoi ? 'Envoi…' : 'Envoyer',
+                  label: _envoi ? 'Envoi…' : _enchere != null ? 'Miser' : 'Envoyer',
                   expand: true,
-                  onPressed: _envoi || _message.text.trim().isEmpty || _choisis.isEmpty ? null : _envoyer,
+                  // Monter une mise déjà placée : message et créneaux déjà donnés.
+                  onPressed: _envoi
+                      ? null
+                      : _enchere != null
+                          ? ((int.tryParse(_mise.text.trim()) ?? 0) >= _plancher && (_maMise > 0 || (_message.text.trim().isNotEmpty && _choisis.isNotEmpty)) ? _envoyer : null)
+                          : (_message.text.trim().isEmpty || _choisis.isEmpty ? null : _envoyer),
                 ),
               ),
             ]),
@@ -410,10 +650,13 @@ class _ProMePositionnerScreenState extends State<ProMePositionnerScreen> {
 // ── Mes positions ─────────────────────────────────────────────────────────
 
 class ProMesPositionsView extends StatelessWidget {
-  const ProMesPositionsView({super.key, required this.donnees, required this.onOuvrir, required this.onPreparerVisite});
+  const ProMesPositionsView({super.key, required this.donnees, required this.onOuvrir, required this.onPreparerVisite, this.onOuvrirFil, this.onRelancer});
   final Map<String, dynamic> donnees;
   final ValueChanged<String> onOuvrir;
   final ValueChanged<Map<String, dynamic>> onPreparerVisite;
+  /// « Ouvrir le fil » (fil Radar de Messages) et « Relancer » le client.
+  final ValueChanged<Map<String, dynamic>>? onOuvrirFil;
+  final ValueChanged<Map<String, dynamic>>? onRelancer;
 
   @override
   Widget build(BuildContext context) {
@@ -456,6 +699,11 @@ class ProMesPositionsView extends StatelessWidget {
                     Text(_s(p['titre']), style: da.text(14, weight: FontWeight.w700, color: p['termine'] == true ? da.grey : da.ink)),
                     Text(_s(p['etape']), style: da.text(12.5, color: da.grey)),
                     Text(_s((p['jetons'] as Map?)?['texte']), style: da.text(12, color: da.grey)),
+                    if (p['termine'] != true && (onOuvrirFil != null || (onRelancer != null && (p['relance'] as Map?)?['possible'] == true)))
+                      Wrap(spacing: 4, children: [
+                        if (onOuvrirFil != null) TextButton(onPressed: () => onOuvrirFil!(p), child: const Text('Ouvrir le fil')),
+                        if (onRelancer != null && (p['relance'] as Map?)?['possible'] == true) TextButton(onPressed: () => onRelancer!(p), child: const Text('Relancer')),
+                      ]),
                   ]),
                 ),
                 const SizedBox(width: 8),
@@ -474,20 +722,22 @@ class ProMesPositionsView extends StatelessWidget {
 
 /// Ouvre la fiche d'un chantier du Radar.
 Future<void> ouvrirFicheRadar(BuildContext context, String offreId) =>
-    Navigator.of(context).push(MaterialPageRoute(builder: (_) => _FicheChargee(offreId: offreId)));
+    Navigator.of(context).push(MaterialPageRoute(builder: (_) => FicheRadarChargee(offreId: offreId)));
 
 Future<void> ouvrirMesPositions(BuildContext context) =>
     Navigator.of(context).push(MaterialPageRoute(builder: (_) => const _PositionsChargees()));
 
-class _FicheChargee extends ConsumerStatefulWidget {
-  const _FicheChargee({required this.offreId});
+/// Fiche d'un chantier du Radar chargée depuis le site : ouverte depuis
+/// l'accueil, « Mes positions » ou un lien `/marketplace/{id}` (push).
+class FicheRadarChargee extends ConsumerStatefulWidget {
+  const FicheRadarChargee({super.key, required this.offreId});
   final String offreId;
 
   @override
-  ConsumerState<_FicheChargee> createState() => _FicheChargeeState();
+  ConsumerState<FicheRadarChargee> createState() => _FicheChargeeState();
 }
 
-class _FicheChargeeState extends ConsumerState<_FicheChargee> {
+class _FicheChargeeState extends ConsumerState<FicheRadarChargee> {
   late Future<Map<String, dynamic>> _offre = ref.read(proKojiWebProvider).offreDetail(widget.offreId);
 
   void _recharger() => setState(() => _offre = ref.read(proKojiWebProvider).offreDetail(widget.offreId));
@@ -541,6 +791,20 @@ class _FicheChargeeState extends ConsumerState<_FicheChargee> {
             _recharger();
           },
           onPreparerVisite: () => preparerVisiteRadar(context, ref, offre, _s((offre['maPosition'] as Map?)?['rdvDate'])),
+          onDemanderPhotos: () async {
+            try {
+              await ref.read(proKojiWebProvider).demanderPhotos(widget.offreId);
+              return null;
+            } on ProKojiWebException catch (e) {
+              return e.message;
+            } catch (_) {
+              return "La demande n'est pas partie. Vérifiez la connexion.";
+            }
+          },
+          onOuvrirFil: () async {
+            await Navigator.of(context).push(MaterialPageRoute(builder: (_) => FilScreen(cle: 'radar:${widget.offreId}')));
+            if (mounted) _recharger();
+          },
           onPositionner: () async {
             final envoye = await Navigator.of(context).push<bool>(MaterialPageRoute(
               builder: (_) => ProMePositionnerScreen(
@@ -553,6 +817,16 @@ class _FicheChargeeState extends ConsumerState<_FicheChargee> {
                     return e.message;
                   } catch (_) {
                     return "La proposition n'est pas partie. Vérifiez la connexion.";
+                  }
+                },
+                onMiser: (mise, message, creneaux, devis) async {
+                  try {
+                    await ref.read(proKojiWebProvider).positionnerAvec(widget.offreId, message: message, creneaux: creneaux, joindreDevis: devis, mise: mise);
+                    return null;
+                  } on ProKojiWebException catch (e) {
+                    return e.message;
+                  } catch (_) {
+                    return "La mise n'est pas passée. Vérifiez la connexion.";
                   }
                 },
               ),
@@ -576,7 +850,35 @@ class _PositionsChargees extends ConsumerStatefulWidget {
 }
 
 class _PositionsChargeesState extends ConsumerState<_PositionsChargees> {
-  late final Future<Map<String, dynamic>> _donnees = ref.read(proKojiWebProvider).mesPositions();
+  late Future<Map<String, dynamic>> _donnees = ref.read(proKojiWebProvider).mesPositions();
+
+  /// « Relancer » : le message proposé par le site, relu et modifiable.
+  Future<void> _relancer(Map<String, dynamic> p, String propose) async {
+    final texte = TextEditingController(text: propose);
+    final envoyer = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: const Text('Relancer le client'),
+        content: TextField(controller: texte, maxLines: 6, maxLength: 2000, decoration: const InputDecoration(helperText: 'Une seule relance par chantier.')),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('Annuler')),
+          FilledButton(onPressed: () => Navigator.pop(ctx, true), child: const Text('Envoyer la relance')),
+        ],
+      ),
+    );
+    // Pas de dispose ici : la boîte se ferme encore en animation.
+    final t = texte.text.trim();
+    if (envoyer != true || t.isEmpty) return;
+    String message = 'Relance envoyée : le client la reçoit dans Koji.';
+    try {
+      await ref.read(messagesRepositoryProvider).relancer(_s(p['offerId']), t);
+    } catch (e) {
+      message = errorText(e);
+    }
+    if (!mounted) return;
+    ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(message)));
+    setState(() => _donnees = ref.read(proKojiWebProvider).mesPositions());
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -594,6 +896,8 @@ class _PositionsChargeesState extends ConsumerState<_PositionsChargees> {
         return ProMesPositionsView(
           donnees: s.data!,
           onOuvrir: (id) => ouvrirFicheRadar(context, id),
+          onOuvrirFil: (p) => Navigator.of(context).push(MaterialPageRoute(builder: (_) => FilScreen(cle: _s(p['fil']).isNotEmpty ? _s(p['fil']) : 'radar:${p['offerId']}'))),
+          onRelancer: (p) => _relancer(p, _s(s.data!['messageRelance'])),
           onPreparerVisite: (v) async {
             final offre = await ref.read(proKojiWebProvider).offreDetail(_s(v['offerId'])).catchError((_) => <String, dynamic>{});
             if (!context.mounted) return;

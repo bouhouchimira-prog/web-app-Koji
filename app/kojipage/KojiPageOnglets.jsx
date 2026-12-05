@@ -61,6 +61,7 @@ export function OngletDemandes({ offre, setErreur, setMessage, onChange, router 
             <span className="kj2-dem-t"><b>{x.titre}</b><span className={`tag${x.etat === "a_repondre" ? "" : " tag-o"}${x.etat === "declinee" ? " dim" : ""}`}>{x.etatTexte}</span></span>
             <small>{[x.client, x.ville, depuis(x.createdAt)].filter(Boolean).join(" · ")}</small>
             <small>{x.etat === "declinee" ? `déclinée · ${x.declinMotif}` : x.etat === "devis_envoye" ? `devis ${x.quoteNumber} envoyé` : [x.sourceTexte, x.budget].filter(Boolean).join(" · ")}</small>
+            {x.radar ? <small className="err">{x.radar.heuresRestantes > 0 ? `Part sur le Radar dans ${x.radar.heuresRestantes} h sans réponse` : "Sans réponse : proposée au client pour le Radar"}</small> : null}
           </button>
         ))}
       </div>
@@ -69,6 +70,8 @@ export function OngletDemandes({ offre, setErreur, setMessage, onChange, router 
           <>
             <small className="muted">{[d.sourceTexte.replace(/^via/, "Venue par"), depuis(d.createdAt), d.projet ? "décrite avec l'assistant Koji" : ""].filter(Boolean).join(" · ")}</small>
             <div className="kj2-dem-h"><h2>{d.titre}</h2><span className="tag">{d.etatTexte}</span></div>
+            {/* Note v3 : prévenir avant que la demande ne parte sur le Radar. */}
+            {d.radar ? <p className="notice" role="status">{d.radar.texte}</p> : d.radarPublieLe ? <p className="notice" role="status">Le client a soumis cette demande sur le Radar des chantiers.</p> : null}
             <p className="muted">{[d.client.nom, d.ville, d.client.masque ? "coordonnées complètes après votre réponse" : [d.client.telephone, d.client.email].filter(Boolean).join(" · ")].filter(Boolean).join(" · ")}</p>
             {d.message ? <blockquote className="kj2-q">« {d.message} »</blockquote> : null}
             {d.projet ? (
@@ -99,10 +102,12 @@ export function OngletDemandes({ offre, setErreur, setMessage, onChange, router 
                 </div>
               ) : <div><p className="muted">Koji prépare une base de devis à partir de la demande : lots probables, prix à vos prix, hypothèses et questions.</p><button type="button" className="btn btn-sec" disabled={busy === "preparer" || !offre.demandes} onClick={() => agir({ action: "preparer" })}>{busy === "preparer" ? "Koji prépare…" : "Préparer la base"}</button></div>}
             </div>
-            {d.messages.length ? <div className="kj2-msgs">{d.messages.map((m) => <p key={m.le}><small className="muted">{depuis(m.le)}</small> {m.texte}</p>)}</div> : null}
+            {d.messages.length ? <div className="kj2-msgs">{d.messages.map((m, i) => <p key={m.id || `${m.le}-${i}`}><small className="muted">{depuis(m.le)}{m.entreprise === false ? " · le client" : ""}</small> {m.texte}</p>)}</div> : null}
+            {d.visite?.confirmeeLe ? <p className="muted">Visite confirmée par le client{d.adresseExacte ? ` · ${d.adresseExacte}` : ""}.</p> : d.visite?.refuseeLe ? <p className="muted">Le client a refusé la visite proposée : proposez un autre moment.</p> : null}
+            {d.espaceKoji ? <p className="muted">Le client a son espace Koji : il lit vos réponses et confirme la visite dans Koji. <Link className="link" href={`/messages?fil=${encodeURIComponent(`kojipage:${d.id}`)}`}>Ouvrir le fil</Link></p> : null}
             {vue === "repondre" ? (
               <div className="kj2-rep"><textarea rows={4} value={texte} onChange={(e) => setTexte(e.target.value)} placeholder="Bonjour, merci pour votre demande…" aria-label="Votre réponse" />
-                <div className="kj2-acts"><button type="button" className="btn btn-main" disabled={busy || !texte.trim()} onClick={() => agir({ action: "repondre", texte }, "Réponse envoyée par e-mail.")}>Envoyer</button><button type="button" className="link" onClick={() => agir({ action: "appele" }, "Noté : client appelé.")}>J'ai appelé le client</button><button type="button" className="link" onClick={() => setVue("")}>Annuler</button></div></div>
+                <div className="kj2-acts"><button type="button" className="btn btn-main" disabled={busy || !texte.trim()} onClick={() => agir({ action: "repondre", texte }, d.espaceKoji ? "Réponse envoyée dans l'espace Koji du client." : "Réponse envoyée par e-mail.")}>Envoyer</button><button type="button" className="link" onClick={() => agir({ action: "appele" }, "Noté : client appelé.")}>J'ai appelé le client</button><button type="button" className="link" onClick={() => setVue("")}>Annuler</button></div></div>
             ) : vue === "decliner" ? (
               <div className="kj2-rep"><div className="kj2-seg">{MOTIFS.map(([id, l]) => <button type="button" key={id} className={motif === id ? "on" : ""} onClick={() => setMotif(id)}>{l}</button>)}</div>
                 <textarea rows={2} value={texte} onChange={(e) => setTexte(e.target.value)} placeholder="Un mot pour le client (facultatif)" aria-label="Message" />

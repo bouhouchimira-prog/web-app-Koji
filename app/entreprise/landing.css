@@ -1246,8 +1246,9 @@
 
 .lp-pg {
   display: grid;
-  grid-template-columns: repeat(3, 1fr);
-  gap: 20px;
+  /* Quatre formules (Start, Standard, Pro, Business : propositions d'Imed). */
+  grid-template-columns: repeat(4, 1fr);
+  gap: 16px;
 }
 
 .lp-pl {
@@ -1259,6 +1260,17 @@
   flex-direction: column;
   gap: 14px;
   border-radius: 0 !important;
+}
+
+/* Prix pionnier et places restantes (programme pionniers). */
+.lp-pio-px {
+  margin: 0;
+  padding: 8px 10px;
+  background: #F4EFD9;
+  border-left: 3px solid #171B1E;
+  font-size: 13px;
+  line-height: 1.4;
+  color: #171B1E;
 }
 
 .lp-pl.first {

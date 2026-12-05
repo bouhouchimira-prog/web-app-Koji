@@ -8,11 +8,16 @@ import { SignatureDevisClient } from "../../../../components/SignatureDevisClien
 import { ClientFinChantier } from "../../../../components/ClientFinChantier";
 import { ClientAccordRealisation } from "../../../../components/ClientAccordRealisation";
 import { ClientSousTraitant } from "../../../../components/ClientSousTraitant";
+import { ClientSignalements } from "../../../../components/ClientSignalements";
 import { BoutonPayer, ListePaiements, RetourPaiement } from "../../../../components/PaiementsClient";
 import "../../../../components/client-fin-chantier.css";
 import "../../cli02.css";
 import "../../cli-complements.css";
 import { RetractationDevis } from "../../../../components/RetractationDevis";
+import { DemandeModificationDevis } from "../../../../components/DemandeModificationDevis";
+import { LienConnexionRetour } from "../../../../components/LienConnexionRetour";
+import { TYPES_SIGNALEMENT } from "../../../../lib/signalement-chantier";
+import { PrevenirSupport } from "../../../../components/PrevenirSupport";
 
 // Koji Client · « signer, suivre, payer » (maquette CLI-02). Un devis ou un
 // chantier du particulier en quatre onglets : Devis (lecture, versions,
@@ -36,17 +41,7 @@ const TRACES = {
 };
 const Icone = ({ nom }) => <svg viewBox="0 0 24 24" aria-hidden="true"><path d={TRACES[nom]} /></svg>;
 
-const TYPES_ALERTE = [
-  { value: "autre", label: "Autre chose à signaler" },
-  { value: "degat", label: "Dégât matériel" },
-  { value: "fuite", label: "Fuite ou dégât des eaux" },
-  { value: "incendie", label: "Incendie ou fumée" },
-  { value: "urgence", label: "Urgence" }
-];
-
-function compteLocal() {
-  try { return JSON.parse(localStorage.getItem("koji-user") || "null"); } catch { return null; }
-}
+const TYPES_ALERTE = TYPES_SIGNALEMENT;
 
 function fichierEnDataUrl(file) {
   return new Promise((resolve, reject) => {
@@ -59,42 +54,45 @@ function fichierEnDataUrl(file) {
 
 const jourCourt = (iso) => (iso ? new Intl.DateTimeFormat("fr-FR", { day: "numeric", month: "short", timeZone: "Europe/Paris" }).format(new Date(iso)) : "");
 
-// Signaler quelque chose (avant la réception) : arrive à l'entreprise comme
-// une alerte, sur tout le chantier ou sur un ouvrage.
+// Signaler quelque chose (avant la réception, maquettes CLI-02 et PRO-02.3,
+// audit n° 17) : photo facultative et message, sur tout le chantier ou sur
+// un ouvrage. L'entreprise le reçoit comme une réserve proposée (et une
+// alerte dans sa cloche) et vous répond.
 function AlerteForm({ vue, taches = [], tache = null, onFermer }) {
   const [type, setType] = useState("autre");
   const [message, setMessage] = useState("");
   const [choix, setChoix] = useState([]);
+  const [photo, setPhoto] = useState(null);
   const [envoi, setEnvoi] = useState(false);
   const [etat, setEtat] = useState("");
+  const [erreur, setErreur] = useState("");
+  const [numero, setNumero] = useState("");
+  const champPhoto = useRef(null);
 
   async function envoyer(e) {
     e.preventDefault();
     if (!message.trim() || envoi) return;
     setEnvoi(true);
     setEtat("");
+    setErreur("");
     const cibles = tache ? [tache] : taches.filter((t) => choix.includes(t.id));
-    const compte = compteLocal();
     try {
-      const r = await fetch("/api/urgent-alerts", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          source: "client",
-          senderName: compte?.name || compte?.email?.split("@")[0] || "Client",
-          type,
-          message: message.trim(),
-          projectId: vue.projectId || "",
-          quoteId: vue.id,
-          taskIds: cibles.map((t) => t.id),
-          taskLabels: cibles.map((t) => t.libelle)
-        })
-      });
-      if (!r.ok) throw new Error();
+      const form = new FormData();
+      form.set("quoteId", vue.id);
+      form.set("texte", message.trim());
+      form.set("type", type);
+      form.set("taskIds", cibles.map((t) => t.id).join(","));
+      if (photo) form.set("file", photo);
+      const r = await fetch("/api/client/reserves", { method: "POST", credentials: "same-origin", body: form });
+      const data = await r.json().catch(() => ({}));
+      if (!r.ok) throw new Error(data.error || "");
       setMessage("");
       setChoix([]);
+      setPhoto(null);
+      setNumero(data.reserve?.numero || "");
       setEtat("envoye");
-    } catch {
+    } catch (err) {
+      setErreur(err?.message || "");
       setEtat("erreur");
     } finally {
       setEnvoi(false);
@@ -104,7 +102,7 @@ function AlerteForm({ vue, taches = [], tache = null, onFermer }) {
   if (etat === "envoye") {
     return (
       <div className="kc2-form">
-        <p className="kc2-ok" role="status">C'est envoyé : {vue.entreprise} est prévenue et vous répond.</p>
+        <p className="kc2-ok" role="status">C'est envoyé{numero ? ` (signalement ${numero})` : ""} : {vue.entreprise} est prévenue et vous répond.</p>
         <button type="button" className="kc-sec" onClick={onFermer}>Fermer</button>
       </div>
     );
@@ -117,7 +115,7 @@ function AlerteForm({ vue, taches = [], tache = null, onFermer }) {
         </select>
       </label>
       <label>{tache ? `Votre message sur « ${tache.libelle} »` : "Votre message"}
-        <textarea value={message} onChange={(e) => setMessage(e.target.value)} rows={3} maxLength={2000} placeholder="Ce que vous avez remarqué, où, depuis quand." />
+        <textarea value={message} onChange={(e) => setMessage(e.target.value)} rows={3} maxLength={200} placeholder="Ce que vous avez remarqué, où, depuis quand." />
       </label>
       {!tache && taches.length ? (
         <fieldset className="kc2-form" style={{ border: 0, padding: 0, gap: 8 }}>
@@ -131,8 +129,11 @@ function AlerteForm({ vue, taches = [], tache = null, onFermer }) {
           ))}
         </fieldset>
       ) : null}
-      {etat === "erreur" ? <p className="kc-alerte" role="alert">Le message n'est pas parti. Réessayez.</p> : null}
+      <input ref={champPhoto} type="file" accept="image/jpeg,image/png,image/webp" hidden onChange={(e) => setPhoto(e.target.files?.[0] || null)} />
+      <p className="kc-n">L'entreprise le reçoit comme une réserve proposée, avec la photo, et vous répond.</p>
+      {etat === "erreur" ? <p className="kc-alerte" role="alert">{erreur || "Le message n'est pas parti. Réessayez."}</p> : null}
       <div className="kc2-actions">
+        <button type="button" className="kc-sec" onClick={() => champPhoto.current?.click()}>{photo ? photo.name : "Ajouter une photo"}</button>
         <button type="button" className="kc-sec" onClick={onFermer}>Annuler</button>
         <button type="submit" className="kc-btn sm" disabled={!message.trim() || envoi}>{envoi ? "Envoi…" : "Envoyer"}</button>
       </div>
@@ -307,6 +308,7 @@ function LigneDoc({ d }) {
 // Le devis lisible en entier (cw-doc).
 function DocDevis({ devis, entreprise }) {
   const [ecarts, setEcarts] = useState(false);
+  const [avant, setAvant] = useState(false);
   const lots = [...new Set(devis.lignes.map((l) => l.lot).filter(Boolean))];
   const parLot = lots.length > 1;
   return (
@@ -335,11 +337,63 @@ function DocDevis({ devis, entreprise }) {
               {devis.changements.lignes.map((l, i) => <div key={i}><span><em>{l.type}</em>{l.libelle}</span><b>{l.ecart} TTC</b></div>)}
               <div><span>{devis.changements.avant.titre}</span><b>{devis.changements.avant.total} TTC</b></div>
               <p>{devis.changements.note}</p>
+              {/* « Voir la version 1 » en entier, en lecture seule, comme la
+                  page du lien (PRO-03.6 ; audit 5, n° 32). */}
+              {devis.changements.avant.lignes?.length ? (
+                <>
+                  <button type="button" className="kc2-lien" onClick={() => setAvant((v) => !v)} aria-expanded={avant}>
+                    {avant ? `Masquer la ${devis.changements.avant.titre.toLowerCase()}` : `Voir la ${devis.changements.avant.titre.toLowerCase()} en entier`}
+                  </button>
+                  {avant ? (
+                    <table className="kc2-lines" aria-label={`${devis.changements.avant.titre}, lecture seule`}>
+                      <thead><tr><th>{devis.changements.avant.titre} · travaux</th><th>Montant HT</th></tr></thead>
+                      <tbody>
+                        {devis.changements.avant.lignes.map((l, i) => <tr key={i}><td>{l.libelle}</td><td>{l.montantHt}</td></tr>)}
+                      </tbody>
+                    </table>
+                  ) : null}
+                </>
+              ) : null}
             </div>
           ) : null}
         </>
       ) : null}
       {devis.entreprise?.detail ? <div className="kc2-ent"><b>{devis.entreprise.nom}</b><span>{devis.entreprise.detail}</span></div> : null}
+    </div>
+  );
+}
+
+// Avenants du devis (PRO-05 ; audit 5, n° 57) : à signer, signés, refusés
+// ou expirés, avec le PDF. « Signer l'avenant » ouvre la page de signature
+// existante (même écran, mêmes preuves que le lien reçu par e-mail).
+function AvenantsClient({ quoteId }) {
+  const [avenants, setAvenants] = useState([]);
+  useEffect(() => {
+    let vivant = true;
+    fetch(`/api/client/chantier/${encodeURIComponent(quoteId)}/avenants`, { credentials: "same-origin", cache: "no-store" })
+      .then((r) => (r.ok ? r.json() : { avenants: [] }))
+      .then((d) => { if (vivant) setAvenants(Array.isArray(d.avenants) ? d.avenants : []); })
+      .catch(() => null);
+    return () => { vivant = false; };
+  }, [quoteId]);
+  if (!avenants.length) return null;
+  return (
+    <div className="kc2-avenants" style={{ display: "flex", flexDirection: "column", gap: 8, marginTop: 14 }}>
+      <span className="kc-ey">Avenants</span>
+      {avenants.map((a) => (
+        <div key={a.id} className="kc2-row">
+          <span className="ic"><Icone nom="doc" /></span>
+          <div>
+            <strong>{a.titre}{a.etat === "a_signer" ? " · à signer" : a.etat === "signe" ? " · signé" : ""}</strong>
+            <small>{a.detail}{a.motif ? ` · ${a.motif}` : ""}</small>
+            <span style={{ display: "flex", gap: 10, flexWrap: "wrap", marginTop: 8 }}>
+              {a.etat === "a_signer" && a.lienSignature ? <a className="kc-btn sm" href={a.lienSignature}>Signer l'avenant</a> : null}
+              {a.etat === "signe" && a.lienSignature ? <a className="kc-sec" href={a.lienSignature}>Voir l'avenant signé</a> : null}
+              <a className="kc-sec" href={a.pdf} download aria-label={`Télécharger : ${a.titre}`}>Télécharger le PDF</a>
+            </span>
+          </div>
+        </div>
+      ))}
     </div>
   );
 }
@@ -361,12 +415,31 @@ function OngletDevis({ vue, onSigne }) {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       credentials: "same-origin",
-      body: JSON.stringify(donnees)
+      // Version lue (lot B) : refus 409 si une nouvelle version est partie.
+      body: JSON.stringify({ ...donnees, empreinte: vue.version?.empreinte || "" })
     });
     const data = await r.json().catch(() => ({}));
+    if (r.status === 409 && vue.version) {
+      const relue = await fetch(`/api/client/chantier/${encodeURIComponent(vue.id)}`, { credentials: "same-origin", cache: "no-store" }).then((x) => (x.ok ? x.json() : null)).catch(() => null);
+      if (relue) onSigne(relue);
+    }
     if (!r.ok) throw new Error(data.error || "La signature n'a pas pu être enregistrée.");
     setMerci(`Merci, c'est signé.${data.exemplaire?.envoye ? " Votre exemplaire part par e-mail." : ""}`);
     onSigne(data.vue);
+  }
+
+  // « Demander une modification » (PRO-03.6 ; audit 5, n° 31) : la demande
+  // part dans le fil du devis, l'entreprise est prévenue.
+  async function demanderModification(texte) {
+    const r = await fetch(`/api/client/chantier/${encodeURIComponent(vue.id)}/modification`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      credentials: "same-origin",
+      body: JSON.stringify({ texte })
+    });
+    const data = await r.json().catch(() => ({}));
+    if (!r.ok) throw new Error(data.error || "La demande n'est pas partie. Réessayez.");
+    return data.confirmation;
   }
 
   // « Me rétracter » (PRO-03.7) : même règle et même formulaire que le lien.
@@ -401,7 +474,7 @@ function OngletDevis({ vue, onSigne }) {
         <SignatureDevisClient
           regles={devis.signature}
           onSigner={signer}
-          suite={<Contact contact={vue.contact} libelle="Poser une question à l'entreprise" />}
+          suite={<><DemandeModificationDevis onEnvoyer={demanderModification} /><Contact contact={vue.contact} libelle="Poser une question à l'entreprise" /></>}
           note={`Le devis est établi et signé avec ${vue.entreprise}. ${devis.signature.preuve}`}
         />
       </>
@@ -437,6 +510,7 @@ function OngletDevis({ vue, onSigne }) {
           <span className="chev">{detail ? "˄" : "›"}</span>
         </button>
         <div className={`kc2-docwrap${detail ? " ouvert" : ""}`}><DocDevis devis={devis} entreprise={vue.entreprise} /></div>
+        {devis.etat === "signe" ? <AvenantsClient quoteId={vue.id} /> : null}
       </div>
       <div className="kc2-side">{cote}</div>
     </div>
@@ -517,6 +591,7 @@ function OngletChantier({ vue, messages, recharger }) {
           </>
         ) : null}
         <ClientFinChantier quote={{ id: vue.id, finChantier: vue.finChantier || {} }} entreprise={vue.entreprise} />
+        <ClientSignalements quoteId={vue.id} cle={alerte ? 1 : 0} />
         <ClientAccordRealisation quoteId={vue.id} entreprise={vue.entreprise} />
         <ClientSousTraitant quoteId={vue.id} />
         {messages.length ? (
@@ -641,7 +716,7 @@ function PageChantier() {
     corps = (
       <div className="kc-body" style={{ maxWidth: 520 }}>
         <p className="kc-p">Votre session a expiré. Connectez-vous pour retrouver votre chantier.</p>
-        <Link className="kc-btn" href="/login?type=particulier">Se connecter</Link>
+        <LienConnexionRetour />
       </div>
     );
   } else if (etat === "introuvable") {
@@ -655,7 +730,7 @@ function PageChantier() {
     corps = (
       <div className="kc-body" style={{ maxWidth: 520 }}>
         <p className="kc-p">Le chantier n'a pas pu être chargé.</p>
-        <button type="button" className="kc-sec" onClick={() => { setEtat("chargement"); charger(); }}>Réessayer</button>
+        <button type="button" className="kc-sec" onClick={() => { setEtat("chargement"); charger(); }}>Réessayer</button><PrevenirSupport />
       </div>
     );
   } else if (etat === "chargement") {

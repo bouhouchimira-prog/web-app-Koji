@@ -360,7 +360,7 @@ export default function KojiPage() {
             {onglet === "reglages" ? <OngletReglages d={d} site={site} maj={maj} setErreur={setErreur} setMessage={setMessage} recharger={charger} couleurHex={couleurHex} /> : null}
             <aside className="kj2-side">
               <div className="kj2-side-h"><b>Aperçu</b><div className="kj2-seg small">{[["tel", "Téléphone"], ["ordi", "Ordinateur"]].map(([id, l]) => <button type="button" key={id} className={apercu === id ? "on" : ""} onClick={() => setApercu(id)}>{l}</button>)}</div></div>
-              <Apercu site={site} urls={urls} couleur={couleurHex} logo={d.logo} avisStats={d.avisStats} verifie={d.verifications.sceau} decennale={d.verifications.items.find((i) => i.id === "decennale")?.ok} mode={apercu} />
+              <Apercu site={site} urls={urls} couleur={couleurHex} logo={d.logo} avisStats={d.avisStats} verifie={d.verifications.sceau} decennale={d.verifications.items.find((i) => i.id === "decennale")?.ok} pionnier={Boolean(d.pionnier)} mode={apercu} />
               <small className="muted">Les modifications apparaissent ici avant publication.</small>
             </aside>
           </div>

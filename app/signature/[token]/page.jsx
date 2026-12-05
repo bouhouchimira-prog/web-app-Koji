@@ -6,6 +6,8 @@ import KojiWordmark from "../../../components/KojiWordmark";
 import { CHARTE_CLIENT } from "../../../components/ClientTopbar";
 import { SignatureDevisClient } from "../../../components/SignatureDevisClient";
 import { RetractationDevis } from "../../../components/RetractationDevis";
+import { NouveauLienSignature } from "../../../components/NouveauLienSignature";
+import { DemandeModificationDevis } from "../../../components/DemandeModificationDevis";
 import { formulaireRetractation } from "../../../lib/signature-lieu";
 import "../../client/cli02.css";
 import "./signature.css";
@@ -31,6 +33,7 @@ const Icone = ({ nom }) => <svg viewBox="0 0 24 24" aria-hidden="true"><path d={
 
 function DocDevis({ devis, entreprise }) {
   const [ecarts, setEcarts] = useState(false);
+  const [avant, setAvant] = useState(false);
   return (
     <div className="kc2-doc">
       <div className="kc2-dh"><b>{devis.titre}</b><span>{[entreprise, devis.date, devis.validite].filter(Boolean).join(" · ")}</span></div>
@@ -57,6 +60,23 @@ function DocDevis({ devis, entreprise }) {
               {devis.changements.lignes.map((l, i) => <div key={i}><span><em>{l.type}</em>{l.libelle}</span><b>{l.ecart} TTC</b></div>)}
               <div><span>{devis.changements.avant.titre}</span><b>{devis.changements.avant.total} TTC</b></div>
               <p>{devis.changements.note}</p>
+              {/* « Voir la version 1 » en entier, en lecture seule (PRO-03.6 ;
+                  audit 5, n° 32). */}
+              {devis.changements.avant.lignes?.length ? (
+                <>
+                  <button type="button" className="kc2-lien" onClick={() => setAvant((v) => !v)} aria-expanded={avant}>
+                    {avant ? `Masquer la ${devis.changements.avant.titre.toLowerCase()}` : `Voir la ${devis.changements.avant.titre.toLowerCase()} en entier`}
+                  </button>
+                  {avant ? (
+                    <table className="kc2-lines" aria-label={`${devis.changements.avant.titre}, lecture seule`}>
+                      <thead><tr><th>{devis.changements.avant.titre} · travaux</th><th>Montant HT</th></tr></thead>
+                      <tbody>
+                        {devis.changements.avant.lignes.map((l, i) => <tr key={i}><td>{l.libelle}</td><td>{l.montantHt}</td></tr>)}
+                      </tbody>
+                    </table>
+                  ) : null}
+                </>
+              ) : null}
             </div>
           ) : null}
         </>
@@ -99,37 +119,62 @@ export default function SignatureParLien() {
   const [contact, setContact] = useState(null);
   const [acces, setAcces] = useState(null);
   const [detail, setDetail] = useState(false);
+  // Version lue (lot B) : son empreinte part avec la signature ; si une
+  // nouvelle version a été envoyée entre-temps, le serveur refuse (409) et la
+  // page relit le devis.
+  const [version, setVersion] = useState(null);
+
+  async function charger(vivant = () => true) {
+    const r = await fetch(`/api/signatures/${encodeURIComponent(token)}`, { cache: "no-store" });
+    if (r.status === 401) { window.location.replace(`/signature/login?signatureToken=${encodeURIComponent(token)}`); return; }
+    const data = await r.json().catch(() => ({}));
+    if (!vivant()) return;
+    if (r.status === 404 || r.status === 410) { setContact(data.entreprise || null); setEtat("invalide"); return; }
+    if (!r.ok || !data.vue) throw new Error(data.error || "Lecture impossible.");
+    setQuote(data.quote);
+    setVue(data.vue);
+    setVersion(data.version || null);
+    setEtat("pret");
+  }
 
   useEffect(() => {
     let vivant = true;
-    fetch(`/api/signatures/${encodeURIComponent(token)}`, { cache: "no-store" })
-      .then(async (r) => {
-        if (r.status === 401) { window.location.replace(`/signature/login?signatureToken=${encodeURIComponent(token)}`); return; }
-        const data = await r.json().catch(() => ({}));
-        if (!vivant) return;
-        if (r.status === 404 || r.status === 410) { setContact(data.entreprise || null); setEtat("invalide"); return; }
-        if (!r.ok || !data.vue) throw new Error(data.error || "Lecture impossible.");
-        setQuote(data.quote);
-        setVue(data.vue);
-        setEtat("pret");
-      })
-      .catch(() => { if (vivant) setEtat("erreur"); });
+    charger(() => vivant).catch(() => { if (vivant) setEtat("erreur"); });
     return () => { vivant = false; };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [token]);
 
   async function signer(donnees) {
     const r = await fetch(`/api/signatures/${encodeURIComponent(token)}`, {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify(donnees)
+      body: JSON.stringify({ ...donnees, empreinte: version?.empreinte || "" })
     });
     if (r.status === 401) { window.location.replace(`/signature/login?signatureToken=${encodeURIComponent(token)}`); return; }
     const data = await r.json().catch(() => ({}));
+    if (r.status === 409 && !data.quote) {
+      await charger().catch(() => null);
+      throw new Error(data.error || "Le devis a changé : relisez-le avant de signer.");
+    }
     if (!r.ok) throw new Error(data.error || "Signature impossible.");
     setQuote((q) => ({ ...data.quote, company: q?.company || data.quote?.company }));
     if (data.vue) setVue(data.vue);
     setAcces(data.clientAccess || null);
     window.scrollTo({ top: 0, behavior: "smooth" });
+  }
+
+  // « Demander une modification » (PRO-03.6 ; audit 5, n° 31) : même
+  // enregistrement que Koji Client, par la session du lien.
+  async function demanderModification(texte) {
+    const r = await fetch(`/api/signatures/${encodeURIComponent(token)}/modification`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ texte })
+    });
+    if (r.status === 401) { window.location.replace(`/signature/login?signatureToken=${encodeURIComponent(token)}`); return ""; }
+    const data = await r.json().catch(() => ({}));
+    if (!r.ok) throw new Error(data.error || "La demande n'est pas partie. Réessayez.");
+    return data.confirmation;
   }
 
   const devis = vue?.devis;
@@ -166,9 +211,10 @@ export default function SignatureParLien() {
           <p className="kc-p">Il a déjà servi, il a expiré, ou l'entreprise a envoyé une nouvelle version.</p>
           <div className="ksg-why">
             <div><b>Déjà signé ?</b><span>Votre exemplaire vous a été envoyé par e-mail au moment de la signature.</span></div>
-            <div><b>Lien expiré ?</b><span>Un lien de signature vaut 30 jours, comme le devis. L'entreprise peut vous renvoyer le devis.</span></div>
+            <div><b>Lien expiré ?</b><span>Un lien de signature vaut le temps de validité du devis. Demandez-en un nouveau ci-dessous.</span></div>
             <div><b>Nouvelle version ?</b><span>Utilisez le lien et le mot de passe du dernier e-mail reçu ; les versions précédentes ne se signent plus.</span></div>
           </div>
+          <NouveauLienSignature />
           <div className="kc-info">Vous avez un compte Koji Client avec l'e-mail donné à l'entreprise ? Le devis à signer y est aussi.</div>
           <a className="kc-sec" href="/login?type=particulier">Se connecter à Koji Client</a>
           <p className="kc-n">Une question ?{" "}
@@ -238,6 +284,7 @@ export default function SignatureParLien() {
             identite={{ nom: vue.nom, emailMasque: vue.emailMasque }}
             onSigner={signer}
             libelleSignature="Signez ici à la souris, ou au doigt sur votre téléphone"
+            suite={<DemandeModificationDevis onEnvoyer={demanderModification} />}
           />
         </div>
       </div>

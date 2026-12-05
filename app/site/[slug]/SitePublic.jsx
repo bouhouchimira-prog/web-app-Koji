@@ -1,5 +1,7 @@
 "use client";
 
+import { confirmationDemande } from "../../../lib/compte-particulier-demande";
+
 import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import { DM_Sans, Shippori } from "../../fonts";
@@ -59,6 +61,7 @@ export function Badges({ site }) {
   return (
     <div className="kps-badges">
       {site.verifie ? <span>Vérifié par Koji</span> : null}
+      {site.pionnier ? <span className="pio" title="Parmi les 150 premières entreprises abonnées à Koji Pro"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3l2.2 5.8L20 11l-5.8 2.2L12 19l-2.2-5.8L4 11l5.8-2.2z" /></svg>Pionnier Koji</span> : null}
       {site.decennale ? <span>Décennale vérifiée</span> : null}
       {site.chantiersLivres ? <span>{site.chantiersLivres} chantier{site.chantiersLivres > 1 ? "s" : ""} livré{site.chantiersLivres > 1 ? "s" : ""} avec PV</span> : null}
       {site.avisStats?.nombre ? <span>{fmtNote(site.avisStats.moyenne)} · {site.avisStats.nombre} avis</span> : null}
@@ -110,11 +113,12 @@ function MessageSimple({ site, prestation, source }) {
       const r = await fetch(`/api/site/${site.slug}/lead`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ ...f, prestation, photos, consentement, source }) });
       const d = await r.json();
       if (!r.ok) throw new Error(d.error || "Envoi impossible.");
-      setOk(true);
+      setOk(confirmationDemande(d, site.title || site.name || "L'entreprise"));
     } catch (er) { setErreur(er.message); }
     setBusy(false);
   }
-  if (ok) return <p className="kps-ok" role="status">Votre demande est envoyée à {site.title || site.name}. L'entreprise vous répond par e-mail ou par téléphone.</p>;
+  // Lot C : la réponse arrive dans l'espace Koji du client (créé ou relié à l'envoi).
+  if (ok) return <p className="kps-ok" role="status">Votre demande est envoyée à {site.title || site.name}. {ok.texte}{ok.lien ? <> <a href={ok.lien}>{ok.libelle}</a></> : null}</p>;
   return (
     <form className="kps-form" onSubmit={envoyer}>
       {prestation ? <p className="kps-mut">À propos de : <b>{prestation}</b></p> : null}
@@ -127,18 +131,51 @@ function MessageSimple({ site, prestation, source }) {
       </div>
       <div className="kps-photos">{photos.map((p) => <button type="button" key={p.slice(-24)} style={{ backgroundImage: `url(${p})` }} onClick={() => setPhotos(photos.filter((x) => x !== p))} aria-label="Retirer la photo">×</button>)}{photos.length < 3 ? <label className="kps-add">+ Photos<input type="file" accept="image/*" multiple hidden onChange={ajouter} /></label> : null}</div>
       <label className="kps-check"><input type="checkbox" checked={consentement} onChange={(e) => setConsentement(e.target.checked)} /> J'accepte que mes coordonnées soient transmises à {site.title || site.name} pour cette demande.</label>
+      {/* Note v3 : le client est prévenu ; rien ne part sans son accord. */}
+      <p className="kps-note">Sans réponse sous 48 h, Koji vous proposera de soumettre votre demande à d'autres entreprises vérifiées du Radar des chantiers. Rien ne part sans votre accord.</p>
       {erreur ? <p className="kps-err" role="alert">{erreur}</p> : null}
       <button type="submit" className="kps-btn" disabled={busy || !consentement}>{busy ? "Envoi…" : "Envoyer ma demande"}</button>
     </form>
   );
 }
 
+// « Signaler » (audit du 1er déc., ligne 44) : connecté (Koji ou Koji Pro),
+// le signalement part à la modération de Koji avec la page visée ; sans
+// session, l'e-mail de contact prend le relais.
 export function PiedDePage({ site }) {
+  const [signale, setSignale] = useState("");
+  const mailto = `mailto:contact@getkoji.io?subject=${encodeURIComponent(`Signalement de la page ${site.slug}`)}`;
+  async function signaler(event) {
+    event.preventDefault();
+    if (signale === "envoi") return;
+    setSignale("envoi");
+    try {
+      const r = await fetch("/api/support/report", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        credentials: "same-origin",
+        body: JSON.stringify({
+          message: `[Signalement contenu] Page publique ${site.slug}\nType : page_kojipage · id : ${site.slug}`,
+          page: `site/${site.slug}`,
+          nature: "contenu",
+          cible: { type: "page_kojipage", id: site.slug }
+        })
+      });
+      if (r.status === 401) { setSignale(""); window.location.href = mailto; return; }
+      setSignale(r.ok ? "fait" : "");
+      if (!r.ok) window.location.href = mailto;
+    } catch {
+      setSignale("");
+      window.location.href = mailto;
+    }
+  }
   return (
     <footer className="kps-f">
       <span>Page hébergée par Koji · {site.url.replace(/^https?:\/\//, "")}</span>
       <a href="/legal/mentions-legales">Mentions légales</a>
-      <a href={`mailto:contact@getkoji.io?subject=${encodeURIComponent(`Signalement de la page ${site.slug}`)}`}>Signaler</a>
+      {signale === "fait"
+        ? <span role="status">Merci, l'équipe Koji va regarder cette page.</span>
+        : <a href={mailto} onClick={signaler}>Signaler</a>}
     </footer>
   );
 }

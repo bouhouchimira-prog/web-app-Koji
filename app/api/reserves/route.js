@@ -4,7 +4,7 @@ import { readDb, writeDb } from "../../../lib/db";
 import { getVerifiedUserId } from "../../../lib/server-auth";
 import { getSupabaseAdmin } from "../../../lib/supabase";
 import { prochainNumero } from "../../../lib/reserves";
-import { notifReserveLevee } from "../../../lib/notifications-particulier";
+import { notifReserveLevee, notifReserveRecue } from "../../../lib/notifications-particulier";
 import { devisDuChantier, notifierParticuliersDuDevis } from "../../../lib/notifications-particulier-serveur";
 
 // Réserves d'un chantier (maquette PRO-02.3), site et app Koji Pro.
@@ -84,6 +84,7 @@ export async function PATCH(request) {
   const index = (db.reserves || []).findIndex((r) => r.id === body.id && r.userId === userId);
   if (index < 0) return badRequest("Réserve introuvable.", 404);
   const r = { ...db.reserves[index] };
+  const etaitProposee = r.statut === "proposee" && r.source === "client";
   const maintenant = new Date().toISOString();
 
   switch (body.action) {
@@ -119,6 +120,11 @@ export async function PATCH(request) {
   if (body.action === "valider") {
     const devis = await devisDuChantier(r.projectId, userId).catch(() => null);
     if (devis) await notifierParticuliersDuDevis(db, devis, notifReserveLevee(r, devis), { maintenant });
+  }
+  // Audit n° 45 : le signalement du client accepté (« proposee » → à faire).
+  if (body.action === "attribuer" && etaitProposee && r.statut === "a_faire") {
+    const devis = await devisDuChantier(r.projectId, userId).catch(() => null);
+    if (devis) await notifierParticuliersDuDevis(db, devis, notifReserveRecue(r, devis), { maintenant });
   }
   await writeDb(db);
   return ok({ reserve: r });

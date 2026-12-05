@@ -9,6 +9,8 @@ import 'package:intl/date_symbol_data_local.dart';
 import 'package:koji/apps/entreprise/chantiers/chantiers_liste.dart';
 import 'package:koji/apps/entreprise/chantiers/planning_chantier.dart';
 import 'package:koji/apps/entreprise/chantiers/pro_lancer_chantier_screen.dart';
+import 'package:koji/apps/entreprise/devis/signature_lieu.dart' show controleDemarrage;
+import 'package:koji/apps/entreprise/pro_home/pro_da.dart' show ProPrimaryButton;
 import 'package:koji/apps/entreprise/pro_home/pro_home_data.dart';
 
 // Lancer le chantier (maquette PRO-02.1) : planning proposé (mêmes dates
@@ -48,7 +50,10 @@ final _devis = {
 };
 
 class _FauxServeur extends ProKojiWebClient {
-  _FauxServeur() : super(accessToken: () => 'jeton-test');
+  _FauxServeur([Map<String, dynamic>? devis])
+      : devis = devis ?? _devis,
+        super(accessToken: () => 'jeton-test');
+  final Map<String, dynamic> devis;
   final taches = <Map<String, dynamic>>[];
   var suivi = false;
 
@@ -62,7 +67,7 @@ class _FauxServeur extends ProKojiWebClient {
               'address': '12 rue Exemple, 75010 Paris'
             }
           ],
-        '/api/quotes' => [_devis],
+        '/api/quotes' => [devis],
         '/api/workers' => [
             {'id': 'w1', 'name': 'Bâti Nord', 'type': 'Sous-traitant'}
           ],
@@ -183,5 +188,55 @@ void main() {
         isTrue);
     expect(serveur.suivi, isTrue);
     expect(find.byType(ProLancerChantierScreen), findsNothing);
+  });
+
+  // Lot B (PRO-03.7) : pas de démarrage pendant le délai de rétractation
+  // sans demande expresse ; jamais après une rétractation.
+  test('contrôle du démarrage : délai, demande expresse, rétractation', () {
+    final signe = {..._devis, 'retractationJusquau': '2026-11-13'};
+    expect(controleDemarrage(_devis, '2026-11-12').autorise, isTrue);
+    final c = controleDemarrage(signe, '2026-11-12');
+    expect(c.autorise, isFalse);
+    expect(c.proposition, '2026-11-16');
+    expect(c.motif, "Démarrage pendant le délai de rétractation (jusqu'au 13 nov. inclus) sans demande expresse du client.");
+    expect(controleDemarrage(signe, '2026-11-16').autorise, isTrue);
+    final demande = {...signe, 'demarrageDemande': '2026-11-12'};
+    expect(controleDemarrage(demande, '2026-11-12').autorise, isTrue);
+    final avant = controleDemarrage(demande, '2026-11-10');
+    expect((avant.autorise, avant.proposition), (false, '2026-11-12'));
+    final retracte = {...signe, 'retracteLe': '2026-11-05T09:00:00Z', 'status': 'Annule'};
+    final r = controleDemarrage(retracte, '2026-12-01');
+    expect((r.autorise, r.proposition), (false, ''));
+    expect(controleDemarrage({..._devis, 'signatureStatus': 'Retracte'}, '2026-12-01').autorise, isFalse);
+  });
+
+  testWidgets('démarrage pendant le délai sans demande : bloqué, décalage proposé',
+      (tester) async {
+    tester.view.physicalSize = const Size(390 * 3, 844 * 3);
+    tester.view.devicePixelRatio = 3;
+    addTearDown(tester.view.reset);
+    final serveur = _FauxServeur({..._devis, 'retractationJusquau': '2026-11-13'});
+    await tester.pumpWidget(ProviderScope(
+      overrides: [proKojiWebProvider.overrideWithValue(serveur)],
+      child: MaterialApp(
+        debugShowCheckedModeBanner: false,
+        home: ProLancerChantierScreen(projectId: 'c1', aujourdhui: DateTime(2026, 11, 6)),
+      ),
+    ));
+    await tester.pumpAndSettle();
+    expect(find.text('Jeudi 12 nov.'), findsOneWidget);
+    expect(find.textContaining('sans demande expresse du client'), findsOneWidget);
+    final bouton = tester.widget<ProPrimaryButton>(find.widgetWithText(ProPrimaryButton, 'Créer le chantier'));
+    expect(bouton.onPressed, isNull);
+
+    await tester.tap(find.text('Démarrer le 16 nov.'));
+    await tester.pumpAndSettle();
+    expect(find.text('Lundi 16 nov.'), findsOneWidget);
+    expect(find.textContaining('sans demande expresse du client'), findsNothing);
+    await tester.ensureVisible(find.text('Créer le chantier'));
+    await tester.tap(find.text('Créer le chantier'));
+    await tester.pumpAndSettle();
+    expect(serveur.taches.length, 9);
+    expect(serveur.taches.map((t) => t['startDate']).reduce((a, b) => '$a'.compareTo('$b') <= 0 ? a : b), '2026-11-16');
   });
 }

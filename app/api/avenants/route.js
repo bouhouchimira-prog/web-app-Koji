@@ -1,5 +1,6 @@
 import { badRequest, ok } from "../../../lib/http";
 import { ADMIN_SCOPE, addHistory, findScopedIndex, getUserScope, readDb, resolveUserId, scopedItems, writeDb } from "../../../lib/db";
+import { estDevisKoji, refusDocument } from "../../../lib/droits-serveur";
 import { fixObjectText, fixText } from "../../../lib/text";
 import { getSupabaseAdmin } from "../../../lib/supabase";
 import { mapQuote } from "../../../lib/quote-mapping";
@@ -8,6 +9,7 @@ import { makeToken } from "../../../lib/db";
 import { sendClientMessageEmail } from "../../../lib/mailer";
 import { buildAvenantPdf, avenantDocumentFilename } from "../../../lib/document-generator";
 import { numeroCourt } from "../../../lib/avenant-koji";
+import { champsEnvoiAvenant } from "../../../lib/avenant-signature";
 import { avecProfil } from "../../../lib/document-profil.js";
 
 // Avenants (contract amendments) attach to an already-SIGNED devis and carry
@@ -126,6 +128,15 @@ export async function PATCH(request) {
   const avenant = db.avenants[index];
   const action = body.action || "update";
 
+  // Limite de documents de Start et Standard (propositions d'Imed) : un
+  // avenant compte quand il est émis (envoyé ou signé sur place), une seule
+  // fois ; celui d'un chantier trouvé sur Koji jamais.
+  if ((action === "send" || action === "accept-manually") && !avenant.emisLe && !avenant.sentAt && !avenant.signedAt) {
+    const refus = await refusDocument(avenant.userId || userId, { db, sans: { avenant: avenant.id }, koji: await estDevisKoji(avenant.quoteId) });
+    if (refus) return refus;
+    avenant.emisLe = now;
+  }
+
   if (action === "delete") {
     if (avenant.status !== "Brouillon") return badRequest("Seul un avenant en brouillon peut être supprimé.");
     db.avenants.splice(index, 1);
@@ -161,6 +172,9 @@ export async function PATCH(request) {
     // Signature en ligne par le client (PRO-05), comme le devis : lien
     // unique, e-mail avec le PDF s'il est demandé.
     avenant.signatureToken = avenant.signatureToken || makeToken("avsig");
+    // Lot B : contenu figé à l'envoi (empreinte) et lien qui expire
+    // (lib/avenant-signature.js).
+    Object.assign(avenant, champsEnvoiAvenant(avenant, { now }));
     const appUrl = process.env.NEXT_PUBLIC_APP_URL || new URL(request.url).origin;
     avenant.signatureUrl = `${appUrl}/signature/avenant/${avenant.signatureToken}`;
     if (body.email !== false && avenant.clientEmail) {

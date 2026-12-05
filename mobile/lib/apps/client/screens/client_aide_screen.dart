@@ -4,104 +4,17 @@ import 'package:go_router/go_router.dart';
 import 'package:url_launcher/url_launcher.dart';
 
 import 'package:koji/app/koji_web_api_client.dart';
+import 'package:koji/apps/client/aide_client_faq.g.dart';
 import 'package:koji/design/koji_client_charte.dart';
 import 'package:koji/features/marketplace/repository/marketplace_repository.dart';
 
 /// Adresse du service client des particuliers.
 const contactKoji = 'contact@getkoji.io';
 
-/// Un thème de l'aide : titre et questions avec leur réponse courte.
-typedef _Theme = (String, List<(String, String)>);
-
-const List<_Theme> _themes = [
-  (
-    'Mon devis',
-    [
-      (
-        'Comment comparer les propositions ?',
-        'Ouvrez votre projet depuis Projets : chaque entreprise y a sa carte, '
-            'avec le prix et le détail qu\'elle a donnés. Touchez une carte '
-            'pour la choisir, puis suivez son bouton.',
-      ),
-      (
-        'Puis-je changer d\'avis après signature ?',
-        'Un devis signé à distance ou chez vous ouvre en général un délai de '
-            'rétractation de 14 jours (Code de la consommation), sauf '
-            'exceptions comme des travaux urgents demandés par vous. '
-            'Prévenez l\'entreprise par écrit.',
-      ),
-      (
-        'Publier une demande coûte-t-il quelque chose ?',
-        'Non. Décrire vos travaux et recevoir des propositions est gratuit.',
-      ),
-    ],
-  ),
-  (
-    'Le chantier',
-    [
-      (
-        'Qui voit mes photos ?',
-        'Les photos de votre demande sont masquées. Une entreprise peut '
-            'demander à les voir : elle ne les voit que si vous acceptez, '
-            'dans son fil de Messages.',
-      ),
-      (
-        'Quand mon téléphone est-il transmis ?',
-        'Seulement quand vous confirmez un rendez-vous avec une entreprise. '
-            'Avant, vous échangez dans Koji.',
-      ),
-      (
-        'Comment signaler un problème ?',
-        'Écrivez d\'abord à l\'entreprise depuis Messages. Si rien ne se '
-            'règle, utilisez « Signaler un problème » plus bas : l\'équipe '
-            'Koji reçoit votre message.',
-      ),
-      (
-        'Qu\'est-ce qu\'une réserve ?',
-        'Un défaut ou un oubli noté par écrit à la réception des travaux. '
-            'L\'entreprise doit le reprendre ; la garantie de parfait '
-            'achèvement court un an après la réception.',
-      ),
-    ],
-  ),
-  (
-    'Paiements',
-    [
-      (
-        'Quand payer ?',
-        'Aux échéances écrites dans le devis signé : souvent un acompte, '
-            'puis le reste selon l\'avancement. En cas de doute, demandez '
-            'l\'échéancier à l\'entreprise dans Messages.',
-      ),
-      (
-        'Qu\'est-ce que la retenue de garantie ?',
-        'Si le devis la prévoit, une part du prix (5 % au plus) que vous '
-            'gardez jusqu\'à un an après la réception, le temps que les '
-            'réserves soient levées.',
-      ),
-    ],
-  ),
-  (
-    'Mon compte',
-    [
-      (
-        'Comment changer mes coordonnées ?',
-        'Profil › Coordonnées : prénom, nom, téléphone et mot de passe. '
-            'L\'adresse se change dans Profil › Mon logement.',
-      ),
-      (
-        'Comment changer de téléphone ?',
-        'Installez Koji sur le nouveau téléphone et connectez-vous avec la '
-            'même adresse e-mail : vos projets et vos messages vous suivent.',
-      ),
-      (
-        'Comment télécharger ou supprimer mes données ?',
-        'Profil › Mes données : un fichier avec vos données, ou la '
-            'suppression du compte, faite sous 30 jours par l\'équipe Koji.',
-      ),
-    ],
-  ),
-];
+// La FAQ est celle du site (lib/aide-client.js), copiée par
+// scripts/generer-aide-client-dart.mjs dans aide_client_faq.g.dart : les
+// mêmes questions et réponses des deux côtés (lot D, audit G2), chacune avec
+// la page où aller (CLI-06 « Koji répond ou renvoie à la bonne page »).
 
 /// Sans accents ni majuscules, pour chercher « reserve » comme « Réserve ».
 String _simple(String texte) {
@@ -208,11 +121,12 @@ class _ClientAideScreenState extends ConsumerState<ClientAideScreen> {
   Widget build(BuildContext context) {
     final recherche = _simple(_question.text.trim());
     final trouvees = recherche.isEmpty
-        ? const <(String, String)>[]
+        ? const <AideQuestion>[]
         : [
-            for (final (_, questions) in _themes)
-              for (final q in questions)
-                if (_simple('${q.$1} ${q.$2}').contains(recherche)) q,
+            for (final theme in themesAide)
+              for (final q in theme.questions)
+                if (_simple('${q.question} ${q.reponse}').contains(recherche))
+                  q,
           ];
 
     return ClEcran(
@@ -233,12 +147,12 @@ class _ClientAideScreenState extends ConsumerState<ClientAideScreen> {
                 'Aucune réponse ne correspond. Écrivez à l\'entreprise ou à '
                 'Koji, plus bas.',
                 style: ClCharte.texte(13, couleur: ClCharte.gris)),
-          for (final q in trouvees) _Reponse(question: q.$1, reponse: q.$2),
+          for (final q in trouvees) _Reponse(q),
         ] else
-          for (final (titre, questions) in _themes) ...[
+          for (final (:titre, :questions) in themesAide) ...[
             ClRangee(
               titre: titre,
-              detail: questions.map((q) => q.$1).join(' '),
+              detail: questions.map((q) => q.question).join(' '),
               // « › » tourné vers le bas quand le thème est ouvert.
               fin: RotatedBox(
                 quarterTurns: _ouvert == titre ? 1 : 0,
@@ -250,8 +164,7 @@ class _ClientAideScreenState extends ConsumerState<ClientAideScreen> {
                   setState(() => _ouvert = _ouvert == titre ? null : titre),
             ),
             if (_ouvert == titre)
-              for (final q in questions)
-                _Reponse(question: q.$1, reponse: q.$2),
+              for (final q in questions) _Reponse(q),
           ],
         const ClSection('Un problème avec une entreprise ?'),
         ClRangee(
@@ -282,12 +195,11 @@ class _ClientAideScreenState extends ConsumerState<ClientAideScreen> {
   }
 }
 
-/// Une question ouverte : titre en gras, réponse courte.
+/// Une question ouverte : titre en gras, réponse courte, lien vers la page.
 class _Reponse extends StatelessWidget {
-  const _Reponse({required this.question, required this.reponse});
+  const _Reponse(this.q);
 
-  final String question;
-  final String reponse;
+  final AideQuestion q;
 
   @override
   Widget build(BuildContext context) {
@@ -300,9 +212,22 @@ class _Reponse extends StatelessWidget {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Text(question, style: ClCharte.texte(14, graisse: FontWeight.w700)),
+          Text(q.question,
+              style: ClCharte.texte(14, graisse: FontWeight.w700)),
           const SizedBox(height: 4),
-          Text(reponse, style: ClCharte.texte(13, hauteur: 1.5)),
+          Text(q.reponse, style: ClCharte.texte(13, hauteur: 1.5)),
+          if (q.lienApp.isNotEmpty)
+            TextButton(
+              onPressed: () => context.go(q.lienApp),
+              style: TextButton.styleFrom(
+                padding: EdgeInsets.zero,
+                minimumSize: const Size(0, 36),
+                alignment: Alignment.centerLeft,
+              ),
+              child: Text('${q.lienLibelle} ›',
+                  style: ClCharte.texte(13,
+                      graisse: FontWeight.w700, couleur: ClCharte.marine)),
+            ),
         ],
       ),
     );

@@ -7,6 +7,7 @@ import 'package:koji/apps/client/client_chantier_widgets.dart';
 import 'package:koji/apps/client/client_paiement_en_ligne.dart';
 import 'package:koji/design/koji_client_charte.dart';
 import 'package:koji/features/marketplace/providers/marketplace_providers.dart';
+import 'package:koji/apps/client/client_prevenir_support.dart';
 
 /// « Paiements » (maquette CLI-02), l'onglet de la barre du bas : les
 /// factures de tous les chantiers, regroupées par chantier
@@ -65,6 +66,7 @@ class ClientPaiementsScreen extends ConsumerWidget {
             ? ClBouton('Se connecter',
                 onPressed: () => context.push('/client/marketplace/login'))
             : ClBouton('Réessayer', secondaire: true, onPressed: actualiser),
+        if (!expiree) const ClPrevenirSupport(page: 'app/client/paiements'),
       ]);
     } else if (vue == null) {
       corps = const Center(

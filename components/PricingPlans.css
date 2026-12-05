@@ -77,9 +77,16 @@
 
 .tarifs-cards {
   display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
-  gap: 24px;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 18px;
   align-items: stretch;
+}
+
+@media (max-width: 1240px) and (min-width: 901px) {
+  .tarifs-cards,
+  .tarifs-tiers {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
 }
 
 .tarifs-card {
@@ -302,7 +309,7 @@
 
 .tarifs-tiers {
   display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
+  grid-template-columns: repeat(4, minmax(0, 1fr));
   gap: 16px;
 }
 

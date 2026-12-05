@@ -8,12 +8,14 @@ import 'package:koji/apps/client/client_dates.dart';
 import 'package:koji/design/koji_client_charte.dart';
 import 'package:koji/features/marketplace/providers/marketplace_providers.dart';
 import 'package:koji/features/marketplace/repository/marketplace_repository.dart';
+import 'package:koji/apps/client/client_prevenir_support.dart';
 
 String _s(dynamic v) => v is String ? v.trim() : '';
 
 /// Nom de la famille d'une notification, quand le site n'a pas mis de titre.
 const _famille = {
   'radar.message': 'Nouveau message',
+  'company.reply': 'Nouveau message',
   'radar.positionnement': 'Entreprise positionnée',
   'radar.expertise_publiee': 'Demande publiée',
   // CLI-04 (lib/notifications-particulier.js du site).
@@ -23,27 +25,57 @@ const _famille = {
   'facture.emise': 'Facture à payer',
   'paiement.recu': 'Paiement reçu',
   'reserve.levee': 'Réserve levée',
+  // Audit du 1er déc., n° 45.
+  'devis.expiration': 'Devis à signer',
+  'photo.apres': 'Photo du chantier',
+  'reserve.recue': 'Signalement',
+  'cloture.dossier_remis': 'Fin de chantier',
+  'cloture.avis_demande': 'Votre avis',
+  // Audit 5, n° 67.
+  'devis.signe': 'Devis signé',
+  'devis.retractation': 'Rétractation enregistrée',
 };
 
+/// Types envoyés au particulier (TYPES_CLIENT de lib/notifications-client.js).
+const _typesClient = {
+  'company.reply', 'task.started', 'task.pending_validation', 'radar.message',
+  'radar.positionnement', 'devis.a_signer', 'devis.nouvelle_version',
+  'visite.confirmee', 'facture.emise', 'paiement.recu', 'reserve.levee',
+  'devis.expiration', 'photo.apres', 'reserve.recue', 'cloture.dossier_remis',
+  'cloture.avis_demande', 'devis.signe', 'devis.retractation',
+};
+
+/// Même règle que le site (`estPourClient`) : non archivée, et d'un type
+/// du particulier ou adressée à un compte particulier (audit n° 41 et 42).
+bool notificationPourClient(Map<String, dynamic> n) =>
+    n['archived'] != true &&
+    (_typesClient.contains(n['type']) || n['accountType'] == 'particulier');
+
 String _icone(dynamic type) => switch (type) {
-      'radar.message' => ClIcones.messages,
+      'radar.message' || 'company.reply' => ClIcones.messages,
       'radar.positionnement' => ClIcones.lieu,
       'radar.rdv_confirme' || 'visite.confirmee' => ClIcones.calendrier,
       'radar.expertise_publiee' ||
       'devis.a_signer' ||
-      'devis.nouvelle_version' =>
+      'devis.nouvelle_version' ||
+      'devis.expiration' ||
+      'devis.signe' ||
+      'devis.retractation' ||
+      'cloture.dossier_remis' =>
         ClIcones.devis,
       'facture.emise' || 'paiement.recu' => ClIcones.paiement,
-      'reserve.levee' || 'task.pending_validation' => ClIcones.drapeau,
+      'reserve.levee' ||
+      'reserve.recue' ||
+      'task.pending_validation' =>
+        ClIcones.drapeau,
       _ => ClIcones.cloche,
     };
 
-/// Route de l'app pour un lien de l'espace client du site : le fil
-/// (`/client/messages?fil=…`, même adresse dans l'app) ou le devis et ses
-/// onglets (`/client/chantier/{id}?onglet=…`). Nulle sinon.
+/// Route de l'app pour un lien de l'espace client du site (même règle que
+/// les notifications du téléphone) : fil, devis et ses onglets, urgence,
+/// propositions… Nulle sinon.
 String? _routeDuLien(dynamic lien) {
   final texte = _s(lien);
-  if (texte.startsWith('/client/messages')) return texte;
   return texte.isEmpty ? null : routeAppDuLienSite(texte);
 }
 
@@ -67,13 +99,35 @@ String _titre(Map<String, dynamic> n) {
   if (n['type'] == 'radar.message' && offerId.isNotEmpty && entreprise.isNotEmpty) {
     return ('Ouvrir la conversation', _lienFil(offerId, entreprise));
   }
+  // Message de l'entreprise sur un devis ou une demande KojiPage : son fil.
+  if (n['type'] == 'company.reply') {
+    final fil = _s(n['leadId']).isNotEmpty
+        ? 'kojipage:${_s(n['leadId'])}'
+        : _s(n['quoteId']).isNotEmpty
+            ? 'devis:${_s(n['quoteId'])}'
+            : '';
+    if (fil.isNotEmpty) {
+      return (
+        'Ouvrir la conversation',
+        '/client/messages?fil=${Uri.encodeQueryComponent(fil)}',
+      );
+    }
+  }
   if (n['type'] == 'radar.positionnement' && offerId.isNotEmpty) {
     return ('Voir les propositions', '/client/projet/${Uri.encodeComponent(offerId)}');
   }
   if (offerId.isNotEmpty) {
-    return ('Voir la demande', '/client/marketplace/${Uri.encodeComponent(offerId)}');
+    return ('Voir le projet', '/client/projet/${Uri.encodeComponent(offerId)}');
   }
-  return null;
+  // Devis ou chantier du site (même règle que lib/notifications-client.js).
+  final quoteId = _s(n['quoteId']);
+  if (quoteId.isNotEmpty) {
+    return (
+      n['type'] == 'task.pending_validation' ? "Voir l'ouvrage à valider" : 'Voir le chantier',
+      '/client/devis/${Uri.encodeComponent(quoteId)}',
+    );
+  }
+  return ('Voir mes projets', '/client-home');
 }
 
 String _lienFil(String offerId, String entreprise) =>
@@ -81,8 +135,8 @@ String _lienFil(String offerId, String entreprise) =>
 
 /// « Notifications » (maquette CLI-04) : liste par jour, non lue en gras avec
 /// un point marine, « Tout marquer lu » ; le détail donne le fait en serif,
-/// une action marine (la vraie : fil, propositions, demande) et « Écrire à
-/// l'entreprise » quand un fil existe. Données : /api/notifications.
+/// une action marine (la vraie : fil, propositions, projet, chantier) et
+/// « Poser une question à l'entreprise » quand un fil existe. Données : /api/notifications.
 class ClientNotificationsScreen extends ConsumerStatefulWidget {
   const ClientNotificationsScreen({super.key, this.maintenant});
 
@@ -149,8 +203,10 @@ class _ClientNotificationsScreenState
     final AsyncValue<List<Map<String, dynamic>>> async = connecte
         ? ref.watch(clientNotificationsProvider)
         : const AsyncData(<Map<String, dynamic>>[]);
-    final liste = [...(async.valueOrNull ?? const <Map<String, dynamic>>[])]
-      ..sort((a, b) => _s(b['createdAt']).compareTo(_s(a['createdAt'])));
+    final liste = [
+      ...(async.valueOrNull ?? const <Map<String, dynamic>>[])
+          .where(notificationPourClient)
+    ]..sort((a, b) => _s(b['createdAt']).compareTo(_s(a['createdAt'])));
     Map<String, dynamic>? ouverte;
     for (final n in liste) {
       if (_s(n['id']) == _ouverte) ouverte = n;
@@ -198,11 +254,12 @@ class _ClientNotificationsScreenState
         Text('Impossible de charger vos notifications.',
             style: ClCharte.texte(14, couleur: ClCharte.gris)),
         ClBouton('Réessayer', secondaire: true, onPressed: actualiser),
+        const ClPrevenirSupport(page: 'app/client/notifications'),
       ]);
     } else {
       corps = ClCorps(onRefresh: actualiser, children: [
         if (liste.isEmpty)
-          Text('Aucune notification pour le moment.',
+          Text("Aucune notification pour l'instant.",
               style: ClCharte.texte(14, couleur: ClCharte.gris))
         else
           Row(
@@ -240,10 +297,19 @@ class _ClientNotificationsScreenState
                 ),
             ],
           ),
-        const ClInfo('Un devis à signer ou sa nouvelle version, une entreprise '
-            'qui répond à votre demande, une visite confirmée, un message, '
-            "une facture à payer ou un paiement reçu, l'avancement du "
-            'chantier, une réserve levée. Jamais de publicité.'),
+        // Même texte que le site (CE_QUE_KOJI_ENVOIE, lib/notifications-client.js).
+        const ClInfo('Un devis à signer, sa nouvelle version ou sa fin de '
+            'validité, sa signature ou votre rétractation, une entreprise qui répond à votre demande, une visite '
+            'confirmée, un message, une facture à payer ou un paiement reçu, '
+            "l'avancement et la photo du jour, un signalement pris en compte, "
+            "une réserve levée, la fin du chantier et la demande d'avis. "
+            'Jamais de publicité.'),
+        // Renvoi vers la page qui règle vraiment (audit outils n° 46).
+        Align(
+          alignment: Alignment.centerLeft,
+          child: ClLien('Régler les notifications',
+              taille: 12, onTap: () => context.push('/client/parametres')),
+        ),
       ]);
     }
 
@@ -313,7 +379,7 @@ class _ClientNotificationsScreenState
             }
           }),
         if (filExiste)
-          ClBouton("Écrire à l'entreprise",
+          ClBouton("Poser une question à l'entreprise",
               secondaire: true,
               onPressed: () =>
                   context.go(_lienFil(offerId, entrepriseUserId))),

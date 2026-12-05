@@ -1,6 +1,7 @@
 import { badRequest, ok } from "../../../lib/http";
 import { makeToken, readDb, writeDb } from "../../../lib/db";
 import { resolveEntreprise } from "../../../lib/entreprise-auth";
+import { exigerGestion } from "../../../lib/droits-serveur";
 import { CATEGORIES, estSure, normaliserPiece, r2 } from "../../../lib/depenses";
 import { chargerChantiers, contexteEntreprise, enregistrerFichier, lienFichier, lirePiece, piecesDe, rafraichirPropositions, rangerCommandes, supprimerFichier, TAILLE_MAX, TYPES_FICHIER } from "../../../lib/depenses-serveur";
 import { fixText } from "../../../lib/text";
@@ -41,6 +42,12 @@ function vue(db, userId, chantiers) {
 async function contexte(request, body) {
   const entreprise = await resolveEntreprise(request, body);
   if (!entreprise) return { erreur: badRequest("Connexion requise.", 401) };
+  // Note v3 : les dépenses ne sont pas incluses dans Start. Écritures
+  // refusées (POST et PATCH passent le corps), lecture laissée.
+  if (body !== undefined) {
+    const refus = await exigerGestion(entreprise.userId, "depenses");
+    if (refus) return { erreur: refus };
+  }
   return { entreprise };
 }
 

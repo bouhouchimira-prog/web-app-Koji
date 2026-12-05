@@ -20,7 +20,7 @@ async function companyCanSeeProject(request, projectId) {
 }
 
 async function portalClientCanSeeProject(request, projectId) {
-  const portalUserId = getVerifiedPortalUserId(request);
+  const portalUserId = await getVerifiedPortalUserId(request);
   if (!portalUserId) return false;
   const db = await readDb();
   const user = db.users.find((entry) => entry.id === portalUserId);

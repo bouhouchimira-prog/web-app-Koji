@@ -2,7 +2,7 @@
   "meta": {
     "title": "Koji Web — Récapitulatif technique",
     "subtitle": "Développement produit — Frontend, Backend & Base de données",
-    "periodLabel": "Juin - Novembre 2026",
+    "periodLabel": "Juin - Décembre 2026",
     "preparedFor": "Management",
     "preparedBy": "Équipe développement Koji Web"
   },
@@ -1512,6 +1512,42 @@
       "theme": "Koji Pro (novembre 2026)",
       "title": "Apps iPhone construites avec Xcode 27 : les exigences d’Apple pour avril 2027 sont remplies",
       "detail": "Apple avait signalé deux points sur le build 68 de Koji Pro : l’app acceptait encore les iPhone sous iOS 13, et elle était construite avec le SDK iOS 26.5. À partir d’avril 2027, Apple exigera iOS 15 au minimum et le SDK iOS 27. Les deux sont réglés en avance : version minimum passée à iOS 15, et builds iPhone faits sur la machine GitHub qui a Xcode 27.2 (Xcode 26 reste disponible en secours). Les bibliothèques de l’app, que Xcode 27 refusait, sont réglées sur iOS 15. Le build 74 de Koji Pro, fait de cette façon, est disponible dans TestFlight, sans aucun avertissement d’Apple."
+    },
+    {
+      "category": "frontend",
+      "theme": "Koji Pro (décembre 2026)",
+      "title": "Nouvelles offres en TTC : Pro 39 €, Business 89 €, modules à la carte, jeton à 7 €",
+      "detail": "Les pages Tarifs du site et de l’application suivent la note d’ABL du 2 décembre. Les prix sont affichés TTC, avec le HT dessous : Pro 39 € par mois (390 € par an), Business 89 € par mois (890 € par an), soit 10 mois payés pour 12. Le tableau compare Start, Pro et Business : Start permet 1 devis envoyé et 1 facture par mois, 3 chantiers actifs, le Réseau pro en vitrine. Une nouvelle section présente les modules à la carte (Devis illimités, Facturation, Achats, Gestion pour Start ; Équipe, Stock, Compte bureau pour Pro), avec la règle du plafond qui propose la formule supérieure dès qu’elle revient moins cher. Le jeton du Radar passe à 7 € TTC, avec des packs à 65, 180 et 540 € ; un petit chantier (Bronze, dès 300 €) coûte 1 jeton. Le back-office compare les prix de la note avec ceux de Stripe. Prochaines étapes : les prix à créer dans Stripe, puis l’application des limites de Start, le programme pionniers et l’achat des modules."
+    },
+    {
+      "category": "backend",
+      "theme": "Koji Pro (décembre 2026)",
+      "title": "Offre Start gratuite et limitée, essai de Pro de 30 jours, écran pour passer en Pro",
+      "detail": "Les règles de la page Tarifs s’appliquent maintenant pour de vrai, sur le site comme dans les applications. Un compte Start peut préparer autant de devis qu’il veut, mais en envoie 1 par mois (les réponses au Radar ne comptent pas), émet 1 facture par mois (acompte compris), n’a pas d’avenant et garde au plus 3 chantiers actifs. À l’inscription, il a Pro gratuitement pendant 30 jours ; l’ancien essai de 7 jours, qui bloquait ensuite tout le compte, disparaît. Quand une limite est atteinte, un écran propose Pro en premier, puis le module qui suffit (par exemple Facturation à 15 € par mois). La carte du compte affiche les jours d’essai restants ou ce qu’il reste à envoyer ce mois. Le Réseau pro montre ses offres aux comptes Start, et « Postuler » propose Pro. La KojiPage reçoit les demandes dans toutes les offres."
+    },
+    {
+      "category": "backend",
+      "theme": "Koji Pro (décembre 2026)",
+      "title": "Propositions d’Imed : formule Standard à 15 €, 3 documents par mois en Start, jetons achetés sans date limite",
+      "detail": "Le document d’Imed est appliqué en entier par-dessus la note du 2 décembre. Une formule Standard à 15 € TTC par mois s’ajoute entre Start et Pro ; les modules à la carte sont retirés. Start permet 3 documents par mois pour ses propres clients (devis, facture ou avenant, au choix), Standard 8, Pro et Business sans limite ; les documents d’un chantier trouvé sur le Radar ne comptent jamais. Les chantiers du Radar sont classés en 4 catégories (Bronze 1 jeton, Argent 3, Or 8, Diamant 15). Un jeton acheté n’expire plus ; seuls les jetons offerts ont une date limite et partent en premier. Les CGV passent à 30 jours d’essai, la gestion (fournitures, bibliothèque, Mes prix, dépenses) est verrouillée par le serveur, et une demande KojiPage sans réponse sous 48 h peut être publiée sur le Radar si le particulier le confirme."
+    },
+    {
+      "category": "backend",
+      "theme": "Koji Pro (décembre 2026)",
+      "title": "Radar : enchère de 48 heures pour les chantiers de plus de 60 000 €",
+      "detail": "Pour les plus gros chantiers, la place se gagne aux enchères pendant 48 heures, à partir de 25 jetons. Une entreprise ne mise que les jetons qu’elle a, peut monter ou retirer sa mise, et voit les mises des autres sans leur nom ainsi que son rang. Les 3 meilleures mises gagnent : leur message et leurs créneaux partent au particulier à la clôture ; les autres entreprises récupèrent tous leurs jetons. Koji ne mise jamais. Disponible sur le site, et dans l’app Koji Pro au prochain build."
+    },
+    {
+      "category": "backend",
+      "theme": "Koji Pro (décembre 2026)",
+      "title": "Programme pionniers : 150 places, prix bloqué 24 mois, jetons offerts",
+      "detail": "Les 150 premiers abonnés paient Pro 29 € (290 € par an) ou Business 69 € (690 € par an) TTC, prix bloqué pendant 24 mois, avec au plus 30 places en Business et 10 par métier et par département. Le nombre de places restantes s’affiche en vrai sur le site. Un pionnier reçoit 10 jetons offerts en mensuel (30 en annuel) ; tout passage en Pro ou Business donne 10 jetons. À la résiliation, le statut est perdu et la place revient au compteur. Le bouton « Devenir pionnier » apparaîtra dès que les prix pionniers seront créés dans Stripe."
+    },
+    {
+      "category": "frontend",
+      "theme": "Koji Pro (décembre 2026)",
+      "title": "Badge « Pionnier Koji » sur la KojiPage",
+      "detail": "Les entreprises du programme pionniers affichent un badge « Pionnier Koji » sur leur KojiPage publique, à côté de « Vérifié par Koji », et dans l’aperçu de leur page dans l’espace Koji Pro. Le badge disparaît si l’abonnement est résilié. L’app Koji Pro le rappelle sur l’écran KojiPage (prochain build)."
     }
   ]
 }

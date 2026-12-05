@@ -3,7 +3,19 @@
 import { Suspense, useEffect, useState } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
 import { useLocale } from "../../../lib/i18n";
-import "../../home-pro.css";
+import KojiWordmark from "../../../components/KojiWordmark";
+import { CHARTE_CLIENT } from "../../../components/ClientTopbar";
+import "../../client/cli02.css";
+import "../../client/cli03.css";
+import "../[token]/signature.css";
+import { NouveauLienSignature } from "../../../components/NouveauLienSignature";
+
+// Koji Client · accès au devis à signer par lien (maquette CLI-07, même
+// bandeau « Signature en ligne · sans compte » que la page du devis). Le
+// client saisit l'identifiant et le mot de passe reçus avec le lien ;
+// /api/auth/signature-login ouvre la session de signature puis renvoie vers
+// /signature/[token]. Charte Koji Client (30 nov.) : classes kc-, kc3- et
+// ksg- des écrans déjà convertis ; textes et comportement inchangés.
 
 function SignatureLoginScreen() {
   const { L } = useLocale();
@@ -13,14 +25,47 @@ function SignatureLoginScreen() {
   const [password, setPassword] = useState("");
   const [error, setError] = useState("");
   const [loading, setLoading] = useState(false);
+  // Lien expiré ou perdu : « Recevoir un nouveau lien » (maquette CLI-07).
+  const [nouveauLien, setNouveauLien] = useState(false);
 
   const signatureToken = params.get("signatureToken") || "";
+  // Lien direct à usage unique de l'e-mail (audit 1, n° 11 et 40) : un clic
+  // ouvre le devis. Jamais d'ouverture automatique au chargement : les
+  // antivirus de messagerie qui visitent les liens consommeraient la clé.
+  const cle = params.get("cle") || "";
+  const [lienDirect, setLienDirect] = useState(Boolean(cle && signatureToken));
 
   useEffect(() => {
     if (signatureToken && !params.get("identifier")) {
       setIdentifier("");
     }
   }, [signatureToken]);
+
+  async function ouvrirParLien() {
+    setLoading(true);
+    setError("");
+    try {
+      const response = await fetch("/api/auth/signature-login", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ signatureToken, cle })
+      });
+      const data = await response.json().catch(() => ({}));
+      if (!response.ok) {
+        // Lien déjà utilisé ou remplacé : la saisie de l'identifiant et du
+        // mot de passe prend le relais.
+        setLienDirect(false);
+        setError(data.error || L.signaturePub.errWrong);
+        if (response.status === 410) setNouveauLien(true);
+        return;
+      }
+      router.push(`/signature/${data.signatureToken}`);
+    } catch {
+      setError(L.signaturePub.errGeneric);
+    } finally {
+      setLoading(false);
+    }
+  }
 
   async function handleSubmit(event) {
     event.preventDefault();
@@ -39,6 +84,7 @@ function SignatureLoginScreen() {
       const data = await response.json();
       if (!response.ok) {
         setError(data.error || L.signaturePub.errWrong);
+        if (response.status === 410) setNouveauLien(true);
         return;
       }
       router.push(`/signature/${data.signatureToken}`);
@@ -50,92 +96,92 @@ function SignatureLoginScreen() {
   }
 
   return (
-    <div className="pro" style={{
-      minHeight: "100vh",
-      display: "flex",
-      alignItems: "center",
-      justifyContent: "center",
-      padding: "40px 20px",
-      backgroundColor: "var(--bg)"
-    }}>
-      <section className="card" style={{ maxWidth: 400, width: "100%" }}>
-        <div style={{ display: "flex", alignItems: "center", gap: 12, marginBottom: 28 }}>
-          <img src="/koji-logo-blue.svg" alt="Koji" style={{ width: 40, height: 40 }} />
-          <div>
-            <strong style={{ display: "block", fontSize: 15, fontWeight: 700, color: "var(--ink)" }}>Koji</strong>
-            <span style={{ fontSize: 12, color: "var(--grey)" }}>{L.signaturePub.clientSig}</span>
+    <div className={`${CHARTE_CLIENT} kc kc2 sans-barre`}>
+      <header className="ksg-top">
+        <span className="kc-w"><KojiWordmark height={13} /></span>
+        <span className="ksg-sub">Signature en ligne · sans compte</span>
+      </header>
+      <header className="ksg-bar">
+        <div><strong>{L.signaturePub.loginTitle}</strong><small>{L.signaturePub.clientSig}</small></div>
+      </header>
+      <main className="kc-m">
+        <div className="kc2-in">
+          <div className="kc3-sp">
+            <div className="kc3-spc">
+            {lienDirect ? (
+            <div className="kc3-spc ksg-form">
+              <div className="kc-d">
+                <span className="kc-ey">{L.signaturePub.clientSig}</span>
+                <h1 className="kc-h">Votre devis vous attend</h1>
+              </div>
+              <p className="kc-p">Ce lien ouvre le devis une fois, sans rien saisir. Ensuite, l'identifiant et le mot de passe du même e-mail restent valables.</p>
+              {error ? <p className="kc3-err" role="alert">{error}</p> : null}
+              <button type="button" className="kc-btn" disabled={loading} onClick={ouvrirParLien}>
+                {loading ? L.signaturePub.verifying : "Ouvrir le devis"}
+              </button>
+              <p className="kc-s"><button type="button" className="kc3-lien" onClick={() => setLienDirect(false)}>Saisir l'identifiant et le mot de passe</button></p>
+            </div>
+            ) : (
+            <form className="kc3-spc ksg-form" onSubmit={handleSubmit}>
+              <div className="kc-d">
+                <span className="kc-ey">{L.signaturePub.clientSig}</span>
+                <h1 className="kc-h">{L.signaturePub.loginTitle}</h1>
+              </div>
+              <p className="kc-p">{L.signaturePub.loginDesc}</p>
+
+              <div className="kc-fld">
+                <label htmlFor="ksg-identifiant">{L.signaturePub.identifier}</label>
+                <input
+                  id="ksg-identifiant"
+                  type="text"
+                  value={identifier}
+                  onChange={(e) => { setIdentifier(e.target.value); setError(""); }}
+                  placeholder="Koji-XXXXXX"
+                  autoComplete="username"
+                  autoFocus={!identifier}
+                />
+              </div>
+
+              <div className="kc-fld">
+                <label htmlFor="ksg-mot-de-passe">{L.signaturePub.password}</label>
+                <input
+                  id="ksg-mot-de-passe"
+                  type="password"
+                  value={password}
+                  onChange={(e) => { setPassword(e.target.value); setError(""); }}
+                  placeholder="Koji-XXXX-XXXX"
+                  autoComplete="current-password"
+                />
+              </div>
+
+              {error ? <p className="kc3-err" role="alert">{error}</p> : null}
+
+              <button
+                type="submit"
+                className="kc-btn"
+                disabled={loading || !identifier.trim() || !password.trim()}
+              >
+                {loading ? L.signaturePub.verifying : L.signaturePub.accessQuote}
+              </button>
+
+              <p className="kc-s">{L.signaturePub.receivedHint}</p>
+              {!nouveauLien ? (
+                <p className="kc-s"><button type="button" className="kc3-lien" onClick={() => setNouveauLien(true)}>Lien expiré ou perdu ? Recevoir un nouveau lien</button></p>
+              ) : null}
+            </form>
+            )}
+            {nouveauLien ? <div className="ksg-form"><NouveauLienSignature /></div> : null}
+            </div>
+
+            <aside className="kc3-a">
+              <h3>Sans compte à créer</h3>
+              <p>Vérifiez le devis, signez-le, et vous recevez votre exemplaire par e-mail.</p>
+              <h3>Un compte Koji ?</h3>
+              <p>Si vous avez un compte Koji avec l'e-mail donné à l'entreprise, le devis à signer y est aussi. <a className="kc3-lien" href="/login?type=particulier">Se connecter</a></p>
+            </aside>
           </div>
         </div>
-
-        <h1 style={{ fontSize: 22, fontWeight: 700, color: "var(--ink)", margin: "0 0 6px" }}>
-          {L.signaturePub.loginTitle}
-        </h1>
-        <p style={{ color: "var(--grey)", fontSize: 14, marginBottom: 28, margin: 0 }}>
-          {L.signaturePub.loginDesc}
-        </p>
-
-        <form onSubmit={handleSubmit} style={{ display: "flex", flexDirection: "column", gap: 16 }}>
-          <div style={{ display: "flex", flexDirection: "column", gap: 6 }}>
-            <label style={{ fontSize: 13, fontWeight: 600, color: "var(--ink)" }}>{L.signaturePub.identifier}</label>
-            <input
-              type="text"
-              style={{
-                padding: "10px 12px",
-                border: "1px solid var(--line)",
-                borderRadius: 2,
-                fontSize: 14,
-                fontFamily: "inherit",
-                backgroundColor: "var(--card)",
-                color: "var(--ink)"
-              }}
-              value={identifier}
-              onChange={(e) => { setIdentifier(e.target.value); setError(""); }}
-              placeholder="Koji-XXXXXX"
-              autoComplete="username"
-              autoFocus={!identifier}
-            />
-          </div>
-
-          <div style={{ display: "flex", flexDirection: "column", gap: 6 }}>
-            <label style={{ fontSize: 13, fontWeight: 600, color: "var(--ink)" }}>{L.signaturePub.password}</label>
-            <input
-              style={{
-                padding: "10px 12px",
-                border: "1px solid var(--line)",
-                borderRadius: 2,
-                fontSize: 14,
-                fontFamily: "inherit",
-                backgroundColor: "var(--card)",
-                color: "var(--ink)"
-              }}
-              type="password"
-              value={password}
-              onChange={(e) => { setPassword(e.target.value); setError(""); }}
-              placeholder="Koji-XXXX-XXXX"
-              autoComplete="current-password"
-            />
-          </div>
-
-          {error && (
-            <p style={{ color: "#d32f2f", backgroundColor: "rgba(211, 47, 47, 0.08)", padding: "10px 12px", borderRadius: 2, fontSize: 13, margin: 0 }}>
-              {error}
-            </p>
-          )}
-
-          <button
-            type="submit"
-            className="btn btn-main"
-            disabled={loading || !identifier.trim() || !password.trim()}
-            style={{ marginTop: 8 }}
-          >
-            {loading ? L.signaturePub.verifying : L.signaturePub.accessQuote}
-          </button>
-        </form>
-
-        <p style={{ marginTop: 24, fontSize: 12, color: "var(--grey)", textAlign: "center", margin: 0 }}>
-          {L.signaturePub.receivedHint}
-        </p>
-      </section>
+      </main>
     </div>
   );
 }

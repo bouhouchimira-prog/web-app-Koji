@@ -1,5 +1,8 @@
 import { badRequest, ok } from "../../../../../lib/http";
-import { readDb, writeDb } from "../../../../../lib/db";
+import { makeToken, readDb, writeDb } from "../../../../../lib/db";
+import { getVerifiedPortalUserId } from "../../../../../lib/portal-session";
+import { makePortalIdentifier } from "../../../../../lib/client-portal-access";
+import { compteParticulierPourDemande } from "../../../../../lib/compte-particulier-demande";
 import { fixText } from "../../../../../lib/text";
 import { getSupabaseAdmin } from "../../../../../lib/supabase";
 import { buildWebUser } from "../../../../../lib/user-profile";
@@ -59,6 +62,17 @@ export async function POST(request, context) {
   }
 
   const now = new Date().toISOString();
+  // Lot C (PRO-13.2 / 13.5) : la demande est reliée à l'espace Koji Client
+  // du client — le sien s'il est connecté, sinon celui de son adresse
+  // e-mail, créé sans mot de passe s'il n'existe pas (il y entre avec un
+  // code reçu par e-mail). Réponses et visites se font alors dans Koji.
+  const sessionId = await getVerifiedPortalUserId(request, body);
+  const connecte = sessionId ? (db.users || []).find((u) => u.id === sessionId && u.accountType === "particulier" && !u.suspendu) : null;
+  const espace = connecte
+    ? { user: connecte, cree: false }
+    : email
+      ? compteParticulierPourDemande(db, { email, nom: name, telephone: phone, source: "kojipage", maintenant: now, nouvelId: () => makeToken("client"), identifiant: makePortalIdentifier() })
+      : null;
   const lead = {
     id: `lead-${Date.now()}`,
     userId: site.userId,
@@ -74,7 +88,8 @@ export async function POST(request, context) {
     photos: photos.filter(Boolean),
     source: ["carte", "assistant"].includes(body.source) ? body.source : "page",
     consentementLe: now,
-    createdAt: now
+    createdAt: now,
+    ...(espace?.user?.id ? { clientUserId: espace.user.id } : {})
   };
   db.companySiteLeads = [lead, ...(db.companySiteLeads || [])];
   db.notifications.unshift({
@@ -91,5 +106,7 @@ export async function POST(request, context) {
   });
   await writeDb(db);
   await recordFailedAttempt("site-lead", slug);
-  return ok({ ok: true });
+  // La page dit où la réponse arrivera : l'espace Koji (connecté, ou par un
+  // code reçu à cette adresse), sinon par téléphone.
+  return ok({ ok: true, espaceKoji: Boolean(espace?.user?.id), connecte: Boolean(connecte) });
 }

@@ -30,7 +30,8 @@ const GROUPES: { label: string; univers?: 'pro' | 'client'; items: Item[] }[] = 
       { label: 'Particuliers', href: '/dashboard/particuliers' },
       { label: 'Demandes', href: '/dashboard/demandes' },
       { label: 'Conversations', href: '/dashboard/conversations' },
-      { label: 'Support Client', href: '/dashboard/support-client' }
+      { label: 'Support Client', href: '/dashboard/support-client' },
+      { label: 'Suppressions', href: '/dashboard/suppressions' }
     ]
   },
   { label: 'Partenaires', items: [{ label: 'Fournisseurs', href: '/dashboard/fournisseurs' }, { label: 'Produits', href: '/dashboard/products' }] },

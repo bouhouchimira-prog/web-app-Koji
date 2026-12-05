@@ -2,22 +2,13 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
-import 'package:koji/app/account_provider.dart';
 import 'package:koji/apps/client/client_nav.dart';
 import 'package:koji/design/koji_client_charte.dart';
 import 'package:koji/design/koji_icons.dart';
-import 'package:koji/design/koji_shell.dart';
-import 'package:koji/design/koji_tokens.dart';
-import 'package:koji/design/koji_widgets.dart';
-import 'package:koji/features/client/providers/client_providers.dart';
-import 'package:koji/features/client/repository/client_repository.dart';
-import 'package:koji/features/marketplace/providers/marketplace_providers.dart';
 
 /// Frame of every signed-in client page.
 ///
-/// * Wide screens: navy top band + client side menu on the warm page
-///   background (design: "Interface client").
-/// * Phones: the main pages ([clientTabPaths], and those opened from them,
+/// * Phones and tablets: the main pages ([clientTabPaths], and those opened from them,
 ///   see [clientOngletDe]) share the bottom bar of the
 ///   client charter ([ClientBottomBar]); deeper pages (chat, signature…) are
 ///   full screen.
@@ -27,77 +18,16 @@ class ClientShell extends ConsumerWidget {
   final String location;
   final Widget child;
 
-  static const _designedPaths = {
-    '/client-home',
-    '/client/devis',
-    '/client/chantiers',
-    '/client/messages',
-    '/client/paiements',
-    '/client/profil',
-    '/client/parametres',
-    '/client/aide',
-  };
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final wide = MediaQuery.sizeOf(context).width >= KojiBreakpoints.wide;
-    if (wide) return _webLayout(context, ref);
-
+    // Tablette comme téléphone : la barre du bas de la charte Koji (revue du
+    // 30 nov. : l'ancien menu latéral menait à des écrans remplacés).
     final onglet = clientOngletDe(location);
     if (onglet == null) return child;
     return ClientPageAvecBarre(onglet: onglet, child: child);
   }
 
-  Widget _webLayout(BuildContext context, WidgetRef ref) {
-    final p = context.koji;
-    final pending = ref
-            .watch(clientQuotesProvider)
-            .valueOrNull
-            ?.where((q) => ClientRepository.isPending(q['status']))
-            .length ??
-        0;
-    final account = ref.watch(currentAccountProvider).valueOrNull;
-    final unread = ref
-            .watch(clientNotificationsProvider)
-            .valueOrNull
-            ?.where((n) => n['read'] != true)
-            .length ??
-        0;
-    return Material(
-      color: p.page,
-      child: Column(
-        children: [
-          KojiTopband(
-            espace: 'Espace particulier',
-            accountName: account?.displayName ?? 'Koji',
-            onAccount: () => openClientNav(context, ref, 'profil'),
-            unreadCount: unread,
-            onNotifications: () => context.push('/client/notifications'),
-          ),
-          Expanded(
-            child: Row(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                KojiSideNav(
-                  groups: clientNavGroups(pendingDevis: pending),
-                  activeId: clientActiveNav(location),
-                  itemHeight: 42,
-                  header: const _SpaceHeader(),
-                  onSelect: (item) => openClientNav(context, ref, item.id),
-                ),
-                Expanded(
-                  child: KojiContentArea(
-                    maxWidth: _designedPaths.contains(location) ? null : 960,
-                    child: child,
-                  ),
-                ),
-              ],
-            ),
-          ),
-        ],
-      ),
-    );
-  }
 }
 
 /// Page de téléphone avec la barre du bas, [onglet] allumé. Sert à la
@@ -309,52 +239,6 @@ class _Plus extends StatelessWidget {
             ),
           ),
         ),
-      ),
-    );
-  }
-}
-
-/// "KJ · Koji · Espace particulier" box at the top of the client menu.
-class _SpaceHeader extends StatelessWidget {
-  const _SpaceHeader();
-
-  @override
-  Widget build(BuildContext context) {
-    final p = context.koji;
-    return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
-      decoration: BoxDecoration(
-        color: p.isDark ? p.surfaceMuted : KojiColors.pageClient,
-        borderRadius: BorderRadius.circular(12),
-      ),
-      child: Row(
-        children: [
-          Container(
-            width: 34,
-            height: 34,
-            decoration: BoxDecoration(
-              color: KojiColors.navy,
-              borderRadius: BorderRadius.circular(10),
-            ),
-            alignment: Alignment.center,
-            child: const KojiLogo(size: 18, showWord: false),
-          ),
-          const SizedBox(width: 10),
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text('Koji',
-                    style: TextStyle(
-                        fontSize: 14,
-                        fontWeight: FontWeight.w800,
-                        color: p.heading)),
-                Text('Espace particulier',
-                    style: TextStyle(fontSize: 12, color: p.muted)),
-              ],
-            ),
-          ),
-        ],
       ),
     );
   }

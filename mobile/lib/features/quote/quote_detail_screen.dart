@@ -10,7 +10,6 @@ import 'package:printing/printing.dart';
 
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:koji/app/koji_pro_api.dart';
-import 'package:koji/features/quote/services/devis_pdf_service.dart';
 import 'package:koji/features/auth/provider/auth_provider.dart';
 import 'package:koji/features/auth/repository/user_repository.dart';
 import 'package:koji/features/quote/repository/quote_repository.dart';
@@ -25,6 +24,10 @@ import 'package:koji/apps/entreprise/devis/pro_devis_guide_view.dart';
 import 'package:koji/apps/entreprise/devis/devis_envoi.dart';
 import 'package:koji/apps/entreprise/devis/pro_envoi_devis_screen.dart';
 import 'package:koji/apps/entreprise/devis/pro_suivi_devis_view.dart';
+import 'package:koji/apps/entreprise/devis/pro_versions_devis_screen.dart';
+import 'package:koji/apps/entreprise/devis/devis_liste.dart' show estRetracte;
+import 'package:koji/apps/entreprise/devis/devis_suivi.dart' show devisSigneNonModifiable, envoiPourSignature, prochaineVersion;
+import 'package:koji/apps/entreprise/avenant/pro_avenant_screens.dart' show ouvrirAvenant;
 import 'package:koji/apps/entreprise/devis/pro_facture_acompte_screen.dart';
 import 'package:koji/apps/entreprise/devis/pro_faire_signer_screen.dart';
 import 'package:koji/apps/entreprise/devis/signature_lieu.dart' show finRetractation;
@@ -337,17 +340,56 @@ class _QuoteDetailScreenState extends ConsumerState<QuoteDetailScreen> {
   Map<String, dynamic>? _factureAcompte;
   double _dejaFacture = 0;
 
-  bool get _devisSigne {
-    final st = (_statut ?? '').toLowerCase();
-    return st == 'signe' || st == 'signé' || st == 'signed' || widget.data['signed_at'] != null || _suiviWeb?['signatureStatus'] == 'Signe';
+  /// Rétracté par le client (PRO-03.7) : jamais « Signé », plus rien à faire.
+  bool get _devisRetracte {
+    final extras = widget.data['web_extras'] is Map ? widget.data['web_extras'] as Map : const {};
+    return estRetracte({...extras, ...?_suiviWeb});
   }
 
-  bool get _enSuivi => !_editionApresEnvoi && (_devisSigne || _statut == 'Envoye');
+  bool get _devisSigne {
+    if (_devisRetracte) return false;
+    final st = (_statut ?? '').toLowerCase();
+    return st == 'signe' || st == 'signé' || st == 'signed' || st == 'accepte' || widget.data['signed_at'] != null || _suiviWeb?['signatureStatus'] == 'Signe';
+  }
+
+  /// Signé ou rétracté : le devis est figé, lecture seule (toute
+  /// modification passe par un avenant, PRO-05).
+  bool get _devisFige => _devisSigne || _devisRetracte;
+
+  bool get _enSuivi => _devisFige || (!_editionApresEnvoi && _statut == 'Envoye');
+
+  /// Relance automatique des devis à J+7 (audit signature n° 12) : réglage
+  /// du compte, le même que le suivi du site ; nul tant qu'il n'est pas lu.
+  bool? _relanceAuto;
+
+  Future<void> _chargerRelanceAuto() async {
+    try {
+      final actif = await ref.read(proKojiWebProvider).relanceAutoDevis();
+      if (mounted) setState(() => _relanceAuto = actif);
+    } catch (_) {
+      // Hors ligne : la ligne ne s'affiche pas.
+    }
+  }
+
+  Future<void> _changerRelanceAuto(bool actif) async {
+    final avant = _relanceAuto;
+    setState(() => _relanceAuto = actif);
+    try {
+      final enregistre = await ref.read(proKojiWebProvider).changerRelanceAutoDevis(actif);
+      if (mounted) setState(() => _relanceAuto = enregistre);
+    } catch (e) {
+      if (!mounted) return;
+      setState(() => _relanceAuto = avant);
+      ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(content: Text("Le réglage n'a pas pu être enregistré. Réessayez.")));
+    }
+  }
 
   Future<void> _chargerSuivi() async {
     final id = _idDevis;
     if (id == null || id.isEmpty) return;
     _suiviCharge = true;
+    if (_relanceAuto == null) _chargerRelanceAuto();
     final api = ref.read(proKojiWebProvider);
     try {
       final devis = await api.liste('/api/quotes', 'quotes');
@@ -382,7 +424,8 @@ class _QuoteDetailScreenState extends ConsumerState<QuoteDetailScreen> {
         'quoteNumber': _quoteNumber,
         'client': _clientName,
         'clientEmail': _clientEmail,
-        'status': _devisSigne ? 'Signe' : (_statut ?? 'Envoye'),
+        'status': _devisRetracte ? 'Annule' : _devisSigne ? 'Signe' : (_statut ?? 'Envoye'),
+        if (_devisRetracte && '${_suiviWeb?['retracteLe'] ?? ''}'.isEmpty) 'signatureStatus': 'Retracte',
         if (_devisSigne) 'signatureStatus': 'Signe',
         if ((_suiviWeb?['signedAt'] ?? '').toString().isEmpty && widget.data['signed_at'] != null)
           'signedAt': '${widget.data['signed_at']}',
@@ -451,7 +494,77 @@ class _QuoteDetailScreenState extends ConsumerState<QuoteDetailScreen> {
       factureAcompte: _factureAcompte,
       onCreerAcompte: projet.isEmpty ? null : () => _ouvrirAcompte(devis, projet),
       onFaireSigner: () => _faireSigner(devis, projet),
+      // Devis signé : plus de version, toute modification passe par un avenant.
+      onAvenant: () => ouvrirAvenant(context, ref, devis),
+      // Écran Versions (PRO-03.6, audit signature n° 28) : versions envoyées,
+      // en lecture seule depuis le suivi.
+      onVersions: () => _ouvrirVersions(devis),
+      // Fil du devis avec le client (audit signature n° 71).
+      onMessages: _idDevis == null
+          ? null
+          : () => context.push('/quote/messages', extra: {'quoteId': _idDevis, 'clientName': _clientName}),
+      relanceAuto: _relanceAuto,
+      onRelanceAuto: _changerRelanceAuto,
     );
+  }
+
+  /// Lignes de la version en cours (instantané envoyé au serveur, PRO-03.6).
+  List<Map<String, dynamic>> _lignesVersion() => [
+        for (final r in _guide.lotsVisibles)
+          for (final l in _linesByRoom[r]!)
+            if (!l.isComment)
+              {'id': l.taskId, 'label': l.label, 'room': _guide.titreLot(r), 'quantity': l.qty, 'unit': l.unite, 'totalHt': l.totalLigne},
+      ];
+
+  // Versions du devis (maquette PRO-03.6) : depuis le suivi, les versions
+  // envoyées ; pendant la préparation d'une nouvelle version (après
+  // « Modifier »), elle aussi, avec « Envoyer la version N ».
+  Future<void> _ouvrirVersions(Map<String, dynamic> devis) async {
+    final id = _idDevis;
+    final enPreparation = _editionApresEnvoi && !_devisFige;
+    final numero = prochaineVersion(devis);
+    final brouillon = enPreparation
+        ? <String, dynamic>{
+            'number': '$numero'.padLeft(3, '0'),
+            'totalHt': _grandTotalGeneralHT,
+            'totalTtc': _grandTotalTTC,
+            'lines': _lignesVersion(),
+          }
+        : null;
+    String? message;
+    var modifier = false;
+    await Navigator.of(context).push(MaterialPageRoute<void>(
+      builder: (ctx) => ProVersionsDevisScreen(
+        numeroDevis: _quoteNumber,
+        devis: devis,
+        brouillon: brouillon,
+        client: _clientName == 'Client' ? '' : _clientName,
+        tauxTva: _tvaRate,
+        acompteTtc: _grandTotalTTC * _acompte / 100,
+        finValidite: DateFormat('yyyy-MM-dd').format(DateTime.now().add(Duration(days: joursDe(_quoteValidity)))),
+        signe: _devisFige,
+        chargerMessages: id == null
+            ? null
+            : () async => (await ref.read(proKojiWebProvider).liste('/api/quotes/$id/messages', 'messages'))
+                .map((m) => Map<String, dynamic>.from(m))
+                .toList(),
+        onModifier: _devisFige
+            ? null
+            : () {
+                modifier = true;
+                Navigator.of(ctx).pop();
+              },
+        onEnvoyer: brouillon == null
+            ? null
+            : (texte) {
+                message = texte;
+                Navigator.of(ctx).pop();
+              },
+      ),
+    ));
+    if (!mounted) return;
+    if (modifier && !_editionApresEnvoi) setState(() => _editionApresEnvoi = true);
+    if (message != null) await _ouvrirEnvoi(message: message);
   }
 
   // Faire signer sur place (maquette PRO-03.7) : le client lit, coche et
@@ -476,7 +589,14 @@ class _QuoteDetailScreenState extends ConsumerState<QuoteDetailScreen> {
         debut: debut == null ? '' : DateFormat('yyyy-MM-dd').format(debut),
         onEnvoyer: () async {
           Navigator.of(ctx).pop(false);
-          if (await ouvrirRelanceDevis(context, ref, devis)) _chargerSuivi();
+          // Jamais envoyé : l'écran d'envoi (PRO-03.2) ; déjà envoyé : la
+          // relance (audit signature n° 34, la relance refuse un devis non
+          // envoyé).
+          if (envoiPourSignature(devis) == 'envoi') {
+            await _ouvrirEnvoi();
+          } else if (await ouvrirRelanceDevis(context, ref, devis)) {
+            _chargerSuivi();
+          }
         },
         onDecaler: (jour) async {
           _startCtrl.text = DateFormat('dd/MM/yyyy').format(DateTime.parse(jour));
@@ -637,6 +757,9 @@ class _QuoteDetailScreenState extends ConsumerState<QuoteDetailScreen> {
   // Enregistrement après chaque action de Koji : sans quitter l'écran, avec
   // les mêmes limites de formule que le bouton Enregistrer.
   Future<({String id, String le})> _enregistrerAuto() async {
+    // Un devis signé ou rétracté ne se modifie plus (l'app écrit directement
+    // dans Supabase : la garde est ici).
+    if (_devisFige) throw devisSigneNonModifiable;
     final user = ref.read(authProvider).value;
     if (user == null) throw 'Session expirée. Reconnecte-toi.';
     final existingId = _idDevis;
@@ -681,7 +804,7 @@ class _QuoteDetailScreenState extends ConsumerState<QuoteDetailScreen> {
     }
   }
 
-  Future<void> _ouvrirEnvoi() async {
+  Future<void> _ouvrirEnvoi({String? message}) async {
     final lignes = _linesByRoom.values.expand((x) => x).where((l) => !l.isComment).length;
     if (lignes == 0) {
       _snack("Ajoute au moins une ligne avant d'envoyer le devis.", error: true);
@@ -702,6 +825,8 @@ class _QuoteDetailScreenState extends ConsumerState<QuoteDetailScreen> {
         solde: _solde,
         lignes: lignes,
         lots: lots,
+        // Message proposé par l'écran Versions (PRO-03.6), sinon celui par défaut.
+        message: message != null && message.trim().isNotEmpty ? message : null,
         onEnvoyer: _envoyerDevis,
         onApercu: (choix) async {
           _appliquerChoix(choix);
@@ -755,21 +880,17 @@ class _QuoteDetailScreenState extends ConsumerState<QuoteDetailScreen> {
         // Instantané de la version envoyée (maquette PRO-03.6).
         'totalHt': _grandTotalGeneralHT,
         'totalTtc': _grandTotalTTC,
-        'lignes': [
-          for (final r in _guide.lotsVisibles)
-            for (final l in _linesByRoom[r]!)
-              if (!l.isComment)
-                {'id': l.taskId, 'label': l.label, 'room': _guide.titreLot(r), 'quantity': l.qty, 'unit': l.unite, 'totalHt': l.totalLigne},
-        ],
+        'lignes': _lignesVersion(),
       });
       if (mounted) setState(() => _statut = 'Envoye');
       if (c.sms) {
-        final s = r['signature'] is Map ? r['signature'] as Map : const {};
+        // Lien et identifiants créés par le serveur, lus une seule fois ici.
+        final acces = AccesSignatureEnvoye.depuisReponse(r);
         final texte = texteSms(
           message: c.message,
-          lien: (s['lien'] ?? '').toString(),
-          identifiant: (s['identifiant'] ?? '').toString(),
-          motDePasse: (s['motDePasse'] ?? '').toString(),
+          lien: acces.lien,
+          identifiant: acces.identifiant,
+          motDePasse: acces.motDePasse,
           kojiClient: c.kojiClient,
         );
         final tel = c.telephone.replaceAll(RegExp(r'[^\d+]'), '');
@@ -1216,6 +1337,10 @@ class _QuoteDetailScreenState extends ConsumerState<QuoteDetailScreen> {
   // ── Save ─────────────────────────────────────────────────────────────────────
   Future<void> _generateQuote() async {
     if (_isSaving) return;
+    if (_devisFige) {
+      _snack(devisSigneNonModifiable, error: true);
+      return;
+    }
     setState(() => _isSaving = true);
 
     final user = ref.read(authProvider).value;
@@ -1516,7 +1641,10 @@ class _QuoteDetailScreenState extends ConsumerState<QuoteDetailScreen> {
       if (enregistrer) await _enregistrerAuto();
       final id = _idDevis;
       if (id == null) return null;
-      final bytes = await ref.read(kojiProApiProvider).getBytes('/api/quotes/$id/documents', query: {'type': 'devis', 'format': 'pdf'});
+      // type « quote » (audit signature n° 7) : même gabarit que « devis »,
+      // mais un devis signé est servi tel qu'il a été signé (exemplaire
+      // conservé par le serveur, lot B), jamais refabriqué.
+      final bytes = await ref.read(kojiProApiProvider).getBytes('/api/quotes/$id/documents', query: {'type': 'quote', 'format': 'pdf'});
       return bytes.length > 4 ? bytes : null;
     } catch (_) {
       return null;
@@ -1528,30 +1656,17 @@ class _QuoteDetailScreenState extends ConsumerState<QuoteDetailScreen> {
   Map<String, dynamic>? _devisSigneSurPlace;
 
   Future<void> _previewPdf([Map<String, dynamic>? donnees]) async {
-    // Le PDF du site (gabarit Pro, PRO-25) dès que le devis est enregistré ;
-    // sans réseau ou sans enregistrement possible, la version de l'app.
+    // Une seule source (audit signature n° 7) : le PDF du serveur, celui qui
+    // part au client et qui est signé. Plus de PDF fabriqué par l'app pour
+    // l'aperçu : sans réseau, l'aperçu n'est pas possible.
     final site = await _pdfDuSite(enregistrer: donnees == null);
     if (site != null) {
       await Printing.layoutPdf(onLayout: (_) async => site, name: 'Devis_$_quoteNumber.pdf');
       return;
     }
-    try {
-      final quoteData = donnees ?? _buildQuoteData();
-      // Le service charge le logo depuis logoPath si besoin (réseau).
-      final doc = await DevisPdfService().generate(
-        quoteData: quoteData,
-        logoPath: _logoPath,
-      );
-      final Uint8List bytes = await doc.save();
-      await Printing.layoutPdf(
-        onLayout: (_) async => bytes,
-        name: 'Devis_$_quoteNumber.pdf',
-      );
-    } catch (e) {
-      if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-            SnackBar(content: Text(messageErreur(e, defaut: "L'aperçu n'a pas pu être préparé. Vérifiez la connexion et réessayez."))));
-      }
+    if (mounted) {
+      ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(content: Text(messageApercuIndisponible)));
     }
   }
 
@@ -1599,6 +1714,9 @@ class _QuoteDetailScreenState extends ConsumerState<QuoteDetailScreen> {
       onSupprimer: _removeLine,
       onEditionDetaillee: () => setState(() => _vueDetaillee = true),
       onApercu: _previewPdf,
+      // Nouvelle version d'un devis envoyé (après « Modifier ») : l'écran
+      // Versions montre les écarts et propose le message (PRO-03.6).
+      onVersions: _editionApresEnvoi ? () => _ouvrirVersions(_devisSuivi) : null,
       choisirPhoto: _photoPourKoji,
       questionTva: _decisionTva.question.isNotEmpty && _linesByRoom.values.any((l) => l.isNotEmpty) ? questionTva(_decisionTva.question, _clientTva) : null,
       onReponseTva: (valeur) => confirmationTva(_appliquerTva({..._tvaChoix, 'client': _clientTva, 'local': valeur}),

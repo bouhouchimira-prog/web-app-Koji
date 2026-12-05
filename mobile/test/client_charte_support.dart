@@ -114,17 +114,101 @@ class DepotSimule extends MarketplaceRepository {
           {required String entrepriseUserId, required String message}) =>
       _envoi('message:$offerId:$entrepriseUserId:$message', {});
 
+  /// Le site exige l'adresse exacte pour accepter une visite (demande
+  /// publiée avec la ville seule) : refus 400 « adresse_requise » sans elle.
+  bool adresseExigee = false;
+
   @override
   Future<Map<String, dynamic>> respondRdv(String offerId,
-          {required String entrepriseUserId,
-          required String respondsToId,
-          required bool accepted}) =>
-      _envoi('rdv:$respondsToId:$accepted', {});
+      {required String entrepriseUserId,
+      required String respondsToId,
+      required bool accepted,
+      String adresseExacte = ''}) {
+    if (accepted && adresseExigee && adresseExacte.trim().length < 6) {
+      appels.add('rdv-refusé:$respondsToId');
+      throw KojiWebApiException(
+          400,
+          "Indiquez l'adresse exacte du chantier : elle est donnée à cette "
+          'entreprise seulement, pour la visite.',
+          code: 'adresse_requise');
+    }
+    return _envoi(
+        'rdv:$respondsToId:$accepted'
+        '${adresseExacte.isEmpty ? '' : ':$adresseExacte'}',
+        {});
+  }
 
   @override
   Future<Map<String, dynamic>> grantPhotos(String offerId,
           {required String entrepriseUserId}) =>
       _envoi('photos:$offerId:$entrepriseUserId', {});
+
+  @override
+  Future<Map<String, dynamic>> proposeRdv(String offerId,
+      {required String entrepriseUserId,
+      required DateTime rdvDate,
+      String adresseExacte = ''}) {
+    if (adresseExigee && adresseExacte.trim().length < 6) {
+      appels.add('proposition-refusée');
+      throw KojiWebApiException(
+          400,
+          "Indiquez l'adresse exacte du chantier : elle est donnée à cette "
+          'entreprise seulement, pour la visite.',
+          code: 'adresse_requise');
+    }
+    return _envoi(
+        'proposition:$offerId:$entrepriseUserId'
+        '${adresseExacte.isEmpty ? '' : ':$adresseExacte'}',
+        {});
+  }
+
+  // Fils devis et KojiPage (POST /api/client/messages).
+  @override
+  Future<Map<String, dynamic>> sendFilMessage(String fil, String message) =>
+      _envoi('fil:$fil:$message', {});
+
+  // Pièces jointes (audit messagerie n° 20).
+  @override
+  Future<Map<String, dynamic>> sendPiece(String offerId,
+          {required String entrepriseUserId,
+          required Map<String, String> piece,
+          String message = ''}) =>
+      _envoi('piece:$offerId:$entrepriseUserId:${piece['nom']}', {});
+
+  @override
+  Future<Map<String, dynamic>> sendFilPiece(
+          String fil, Map<String, String> piece,
+          {String message = ''}) =>
+      _envoi('piece-fil:$fil:${piece['nom']}', {});
+
+  @override
+  Future<Map<String, dynamic>> respondRdvFil(String fil,
+      {required String respondsToId,
+      required bool accepted,
+      String adresseExacte = ''}) {
+    if (accepted && adresseExigee && adresseExacte.trim().length < 6) {
+      appels.add('rdv-refusé:$respondsToId');
+      throw KojiWebApiException(
+          400,
+          "Indiquez l'adresse exacte du chantier : elle est donnée à cette "
+          'entreprise seulement, pour la visite.',
+          code: 'adresse_requise');
+    }
+    return _envoi(
+        'rdv-fil:$fil:$respondsToId:$accepted'
+        '${adresseExacte.isEmpty ? '' : ':$adresseExacte'}',
+        {});
+  }
+
+  // « Choisir cette entreprise », « Retirer ma demande ».
+  @override
+  Future<Map<String, dynamic>> choisirEntreprise(
+          String offerId, String entrepriseUserId) =>
+      _envoi('choisir:$offerId:$entrepriseUserId', {});
+
+  @override
+  Future<Map<String, dynamic>> retirerDemande(String offerId) =>
+      _envoi('retirer:$offerId', {});
 
   @override
   Future<Map<String, dynamic>> updateClientProfile({
@@ -133,6 +217,8 @@ class DepotSimule extends MarketplaceRepository {
     Map<String, dynamic>? pro,
     String? password,
     String? currentPassword,
+    bool? plusDeDeuxAns,
+    bool envoyerLogement = false,
   }) {
     profilEnvoye = {
       if (personal != null) 'personal': personal,
@@ -140,6 +226,7 @@ class DepotSimule extends MarketplaceRepository {
       if (pro != null) 'pro': pro,
       if (password != null) 'password': password,
       if (currentPassword != null) 'currentPassword': currentPassword,
+      if (envoyerLogement) 'logement': {'plusDeDeuxAns': plusDeDeuxAns},
     };
     return _envoi('profil', profil);
   }
@@ -177,14 +264,94 @@ class DepotSimule extends MarketplaceRepository {
     required bool demandeExpresse,
     required bool consent,
     required String signature,
+    String empreinte = '',
   }) {
     signatureEnvoyee = {
       'mentionTva': mentionTva,
       'demandeExpresse': demandeExpresse,
       'consent': consent,
       'signature': signature,
+      if (empreinte.isNotEmpty) 'empreinte': empreinte,
     };
     return _envoi('signer:$quoteId', reponseSignature);
+  }
+
+  // Onglet Chantier (audit n° 17, 19 à 22) : données fournies par le test.
+  List<Map<String, dynamic>> sousTraitance = const [];
+  Map<String, dynamic>? accordRealisation;
+  List<Map<String, dynamic>> messagesProjet = const [];
+  Map<String, List<Map<String, dynamic>>> filsOuvrages = {};
+
+  /// Derniers champs envoyés par « Signaler quelque chose ».
+  Map<String, dynamic>? signalement;
+
+  @override
+  Future<List<Map<String, dynamic>>> getSousTraitance(String quoteId) async =>
+      sousTraitance;
+
+  /// Réponse de GET /api/client/reserves (« Vos signalements »).
+  List<Map<String, dynamic>> signalements = const [];
+
+  @override
+  Future<List<Map<String, dynamic>>> getSignalementsClient(
+          String quoteId) async =>
+      signalements;
+
+  @override
+  Future<void> repondreSousTraitance(String quoteId, String id, bool accord) =>
+      _envoi('sous-traitance:$id:$accord', null);
+
+  @override
+  Future<Map<String, dynamic>?> getAccordRealisation(String quoteId) async =>
+      accordRealisation;
+
+  @override
+  Future<void> repondreAccordRealisation(String quoteId, bool accord) =>
+      _envoi('realisation:$quoteId:$accord', null);
+
+  @override
+  Future<List<Map<String, dynamic>>> getMessagesProjet(String projectId) async =>
+      messagesProjet;
+
+  @override
+  Future<List<Map<String, dynamic>>> getFilOuvrage(String taskId) async =>
+      filsOuvrages[taskId] ?? const [];
+
+  @override
+  Future<void> validerOuvrageClient(String taskId) =>
+      _envoi('valider:$taskId', null);
+
+  @override
+  Future<Map<String, dynamic>> envoyerNoteOuvrage({
+    required String taskId,
+    required String projectId,
+    String type = 'Note',
+    String titre = '',
+    String texte = '',
+    String nomFichier = '',
+    String url = '',
+  }) =>
+      _envoi('note:$taskId:$type:$texte', <String, dynamic>{});
+
+  @override
+  Future<Map<String, dynamic>> signalerReserveClient({
+    required String quoteId,
+    required String texte,
+    String lieu = '',
+    String type = '',
+    List<String> taskIds = const [],
+    Uint8List? photo,
+    String typePhoto = 'image/jpeg',
+  }) {
+    signalement = {
+      'texte': texte,
+      'type': type,
+      'taskIds': taskIds,
+      'photo': photo?.length,
+    };
+    return _envoi('reserve:$quoteId:$texte', {
+      'reserve': {'numero': 'R2', 'titre': texte},
+    });
   }
 
   @override

@@ -145,6 +145,18 @@ class AuthRepository {
     }
   }
 
+  /// « Renvoyer l'e-mail » de confirmation de l'adresse (audit du 1er déc.
+  /// 2026, n° 16, côté app) : même lien de retour que l'inscription.
+  Future<void> renvoyerConfirmation(String email, {bool isPro = false}) async {
+    await _supabase.auth.resend(
+      type: OtpType.signup,
+      email: email,
+      emailRedirectTo: isPro
+          ? '${KojiWebApiConfig.baseUrl}/login?type=entreprise'
+          : '${KojiWebApiConfig.baseUrl}/',
+    );
+  }
+
   /// Google sign-in in the browser, like the website (13 nov 2026).
   ///
   /// The native Android picker (google_sign_in) needed an Android OAuth
@@ -215,34 +227,6 @@ class AuthRepository {
     } catch (e) {
       _logger.e('❌ [AuthRepository] Sign in with Apple failed', error: e);
       throw AppleSignInFailure(e);
-    }
-  }
-
-  /// Per-chantier client login: verify an access code + password against the
-  /// `login_with_access_code` RPC. Returns the matching quote id, or null when
-  /// the pair is invalid. This does NOT create a Supabase auth session — the
-  /// client is taken straight to that quote's signature view.
-  Future<String?> loginWithAccessCode({
-    required String code,
-    required String password,
-  }) async {
-    _logger.i('🔑 [AuthRepository] Verifying chantier access code');
-    try {
-      final result = await _supabase.rpc('login_with_access_code', params: {
-        'p_code': code.trim(),
-        'p_password': password,
-      });
-      // The RPC returns the quote uuid (text) or null.
-      final quoteId = result?.toString();
-      if (quoteId == null || quoteId.isEmpty || quoteId == 'null') {
-        _logger.w('⚠️ [AuthRepository] Invalid chantier access credentials');
-        return null;
-      }
-      _logger.i('✅ [AuthRepository] Chantier access granted: $quoteId');
-      return quoteId;
-    } catch (e) {
-      _logger.e('❌ [AuthRepository] Chantier access login failed', error: e);
-      rethrow;
     }
   }
 

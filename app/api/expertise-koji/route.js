@@ -4,7 +4,7 @@ import { readDb } from "../../../lib/db";
 import { getVerifiedPortalUserId } from "../../../lib/portal-session";
 import { mergedOuvrages, mergedOuvragesAsync } from "../../../lib/ouvrages";
 import { validateAiQuote, buildItemsFromAiQuote } from "../../../lib/ai-devis-shape";
-import { quoteToRow, nextQuoteNumberFor } from "../../../lib/quote-mapping";
+import { mapQuote, quoteToRow, nextQuoteNumberFor } from "../../../lib/quote-mapping";
 import { applyQuoteTotals } from "../../../lib/quote-calculations";
 import { parsePhoto } from "../../../lib/ai-photo";
 import { getSupabaseAdmin } from "../../../lib/supabase";
@@ -12,6 +12,8 @@ import { resolveAdminUserId } from "../../../lib/admin-account";
 import { fixText } from "../../../lib/text";
 import { parseAiJson } from "../../../lib/ai-json";
 import { limiteurIA, messageLimiteIA } from "../../../lib/limite-ia";
+import { normaliserDonnees } from "../../../lib/radar-chat-engine";
+import { expertiseRemplacable, MESSAGE_ANALYSE_INDISPONIBLE } from "../../../lib/radar-expertise";
 
 // "Expertise koji" — decisions du 4 septembre : plus de budget demande au
 // client, c'est koji qui chiffre. L'IA chiffre a partir de la conversation
@@ -77,7 +79,6 @@ function buildPrompt({ answers, catalogText }) {
 - Description initiale du projet : ${fixText(a.intro || "non précisée")}
 - Adresse du chantier : ${fixText(a.adresse || "non précisée")}
 - Dimensions / surface concernées : ${fixText(a.cotes || "non précisées")}
-- Configuration de la pièce : ${fixText(a.configuration || "non précisée")}
 - Disposition souhaitée : ${fixText(a.disposition || "non précisée")}
 - Fournitures : ${fixText(a.fournitures || "non précisé")}
 - Étage : ${fixText(a.etage || "non précisé")}
@@ -85,6 +86,7 @@ function buildPrompt({ answers, catalogText }) {
 - Accès pour les artisans : ${fixText(a.acces || "non précisé")}
 - Stationnement pour les artisans : ${fixText(a.stationnement || "non précisé")}
 - Nettoyage de fin de chantier : ${fixText(a.nettoyage || "non précisé")}
+- Logement pendant les travaux (occupé ou vide) : ${fixText(a.logementOccupe || "non précisé")}
 - État actuel de la pièce/l'espace (meubles, vide...) : ${fixText(a.etat || "non précisé")}${a.metier ? `\n- Métier principal identifié : ${fixText(a.metier)}` : ""}${roomsText ? `\n- Projet décrit pièce par pièce par le client (utilise ces pièces comme base des lots du devis, un lot par pièce quand c'est pertinent) :\n${roomsText}` : ""}${a.equipements ? `\n- Équipements souhaités : ${fixText(a.equipements)}` : ""}${a.style ? `\n- Style / finitions souhaités : ${fixText(a.style)}` : ""}${a.etatGeneral ? `\n- État général actuel de l'espace : ${fixText(a.etatGeneral)}` : ""}${a.travauxDetail ? `\n- Travaux détaillés demandés : ${fixText(a.travauxDetail)}` : ""}${a.travauxPrecisions ? `\n- Précisions chiffrées sur les travaux (surfaces, quantités) : ${fixText(a.travauxPrecisions)}` : ""}${a.normes ? `\n- Normes de référence pour ce corps de métier (contexte, à respecter dans le chiffrage sans l'affirmer comme une certification) : ${fixText(a.normes)}` : ""}${a.cadragePrecisions ? `\n- Précisions sur la nature exacte des travaux (obtenues en début de conversation) : ${fixText(a.cadragePrecisions)}` : ""}${complementsText ? `\n- Éléments ajoutés par le client en fin de conversation (à chiffrer comme le reste du projet) : ${complementsText}` : ""}${a.photoPropositions ? `\n- Travaux choisis par le client suite à l'analyse de ses photos (à chiffrer comme le reste du projet) : ${fixText(a.photoPropositions)}` : ""}
 
 Bibliothèque de prix interne Koji — SOURCE DE PRIX PRIORITAIRE, obligatoire quand un poste y correspond :
@@ -127,16 +129,20 @@ function validateExpertiseResponse(parsed) {
 
 export async function POST(request) {
   const body = await request.json().catch(() => ({}));
-  const portalUserId = getVerifiedPortalUserId(request, body);
+  const portalUserId = await getVerifiedPortalUserId(request, body);
   if (!portalUserId) return badRequest("Session expirée. Reconnectez-vous.", 401);
   const limite = limiteurIA.autoriser(`expertise:${portalUserId}`);
   if (!limite.ok) return badRequest(messageLimiteIA(limite.reessayerDansS), 429);
 
-  const answers = body.answers && typeof body.answers === "object" ? body.answers : {};
+  // Les photos partent une seule fois, dans `photos` : celles glissées dans
+  // les réponses (brouillon recopié) sont ignorées (audit A6).
+  // Valeurs remises en texte (une liste envoyée par l'IA ne casse rien, A4).
+  const { photos: _photosEnDouble, ...answers } = normaliserDonnees(body.answers && typeof body.answers === "object" ? body.answers : {});
   if (!answers.intro) return badRequest("Pas assez d'informations pour lancer l'expertise.");
 
   if (!process.env.ANTHROPIC_API_KEY) {
-    return badRequest("L'expertise IA n'est pas configurée (clé API manquante).", 500);
+    console.error("[expertise-koji] ANTHROPIC_API_KEY manquante");
+    return badRequest(MESSAGE_ANALYSE_INDISPONIBLE, 500);
   }
 
   const db = await readDb();
@@ -182,12 +188,9 @@ export async function POST(request) {
     const textBlock = response.content.find((block) => block.type === "text");
     aiText = textBlock?.text || "";
   } catch (error) {
-    const message = error?.status === 401
-      ? "Clé API Claude invalide."
-      : error?.status === 429 || /credit/i.test(String(error?.message || ""))
-        ? "Crédits API Claude épuisés."
-        : "L'expertise n'a pas pu se terminer. Réessayez dans quelques instants.";
-    return badRequest(message, 502);
+    // Jamais de détail technique au particulier (audit B13) : trace serveur.
+    console.error("[expertise-koji] appel IA en échec :", error?.status || "", error?.message || error);
+    return badRequest(MESSAGE_ANALYSE_INDISPONIBLE, 502);
   }
 
   let parsed;
@@ -201,7 +204,10 @@ export async function POST(request) {
   }
 
   const adminUserId = await resolveAdminUserId();
-  if (!adminUserId) return badRequest("Configuration interne manquante (compte admin introuvable).", 500);
+  if (!adminUserId) {
+    console.error("[expertise-koji] compte admin introuvable");
+    return badRequest(MESSAGE_ANALYSE_INDISPONIBLE, 500);
+  }
 
   // trustAiPriceForUnmatched:false (1er oct, demande d'Amira) — le particulier
   // ne voit plus jamais un prix invente par l'IA pour un poste absent du
@@ -271,7 +277,25 @@ export async function POST(request) {
   // L'IA fournit un total indicatif ; le vrai total facturable vient du
   // calcul des lignes (applyQuoteTotals) — coherent avec le reste de l'app.
   const { data: inserted, error } = await supabaseAdmin.from("quotes").insert(row).select().single();
-  if (error) return badRequest(`Création de l'expertise impossible: ${error.message}`, 500);
+  if (error) {
+    console.error("[expertise-koji] création de l'analyse :", error.message);
+    return badRequest(MESSAGE_ANALYSE_INDISPONIBLE, 500);
+  }
+
+  // « Relancer l'analyse » (audit D5) : l'analyse remplacée est supprimée si
+  // c'est bien une analyse interne de ce particulier, jamais publiée.
+  // Jamais bloquant.
+  const remplace = String(body.remplaceExpertiseId || "").trim();
+  if (remplace && remplace !== inserted.id) {
+    try {
+      const { data: ancienne } = await supabaseAdmin.from("quotes").select("*").eq("id", remplace).maybeSingle();
+      if (ancienne && expertiseRemplacable(mapQuote(ancienne), { adminUserId, portalUserId, extras: ancienne.web_extras || {} })) {
+        await supabaseAdmin.from("quotes").delete().eq("id", remplace).eq("user_id", adminUserId);
+      }
+    } catch (err) {
+      console.error("[expertise-koji] ancienne analyse non supprimée :", err?.message || err);
+    }
+  }
 
   const missingPriceItems = computed.items
     .filter((it) => it.needsPrice)
@@ -284,7 +308,8 @@ export async function POST(request) {
     // Les montants restent internes : le particulier ne voit aucun prix
     // (décision du 10 nov.), seulement les lots prévus (revue du 30 nov.).
     breakdown: buildBreakdown(computed.calculatedItems).map(({ room }) => ({ room })),
-    delaiEstimeJours: Math.max(1, Math.round(Number(parsed.delaiEstimeJours) || 7)),
+    // Pas de durée estimée au particulier (audit D4) : chiffre inventé par
+    // l'IA, sans base réelle ; elle reste une indication pour les entreprises.
     conseils,
     missingPriceItems
   }, 201);

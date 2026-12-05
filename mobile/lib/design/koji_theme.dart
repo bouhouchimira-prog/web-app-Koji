@@ -16,18 +16,17 @@ abstract final class KojiTheme {
 
   static ThemeData light([KojiAppKind? kind]) {
     if (_isPro(kind)) return _build(KojiPalette.pro, Brightness.light, pro: true);
-    return _build(
-      KojiPalette.light(page: KojiColors.pageClient),
-      Brightness.light,
-    );
+    // Koji : charte de la maquette CLI (revue du 30 nov.), DM Sans, marine,
+    // coins droits.
+    return _build(KojiPalette.client, Brightness.light, client: true);
   }
 
   static ThemeData dark([KojiAppKind? kind]) => _isPro(kind)
       ? _build(KojiPalette.proDark, Brightness.dark, pro: true)
       : _build(KojiPalette.dark, Brightness.dark);
 
-  static ThemeData _build(KojiPalette p, Brightness brightness, {bool pro = false}) {
-    final family = pro ? proFontFamily : fontFamily;
+  static ThemeData _build(KojiPalette p, Brightness brightness, {bool pro = false, bool client = false}) {
+    final family = pro || client ? proFontFamily : fontFamily;
     final base = ThemeData(
       brightness: brightness,
       useMaterial3: true,
@@ -43,8 +42,8 @@ abstract final class KojiTheme {
         color: color);
 
     // Koji Pro : 2 px partout, comme le site (--radius).
-    double r(double legacy) => pro ? 2 : legacy;
-    final accent = pro ? p.heading : (p.isDark ? KojiColors.cream : KojiColors.navy);
+    double r(double legacy) => pro ? 2 : (client ? 0 : legacy);
+    final accent = pro || client ? p.heading : (p.isDark ? KojiColors.cream : KojiColors.navy);
     // Koji Pro : le jaune est réservé à l'action principale ; onglets, puces,
     // cases et interrupteurs sélectionnés sont graphite.
     final selection = pro ? p.heading : p.primary;

@@ -7,7 +7,8 @@ import { Shell } from "../components/Shell";
 import { AssistantWindow } from "../components/AssistantWindow";
 import { RadarMap } from "../components/RadarMap";
 import { ChoisissezVotreEspace } from "./ChoisissezVotreEspace";
-import { apiGet, apiSend, readStoredUser } from "../lib/client-api";
+import { apiGet, readStoredUser } from "../lib/client-api";
+import { statutAccueil } from "../lib/liens-connexion";
 import { DEMARRAGE_SKIP_KEY, demarrageSteps, essentialsDone } from "../lib/demarrage";
 import { euro, shortDate } from "../lib/pricing";
 import { useApi } from "../lib/use-api";
@@ -21,8 +22,8 @@ import "./dashboard.css";
 // uniquement. Prix recommandé (10 nov) : un montant unique calculé avec la
 // bibliothèque et le taux de l'entreprise (lib/prix-recommande.js), jamais
 // de fourchette. Carte (12 nov) : chaque chantier au centre de sa maille
-// de ~2 km, jamais l'adresse (lib/radar-position.js). Pas encore de jetons
-// ni de nombre de positions par chantier (non construits côté serveur).
+// de ~2 km, jamais l'adresse (lib/radar-position.js). « Me positionner »
+// ouvre le panneau de la fiche du Radar (jetons, créneaux, message).
 
 const URGENT_LABELS = { degat: "Dégât", fuite: "Fuite", urgence: "Urgence", incendie: "Incendie", autre: "Alerte" };
 
@@ -233,15 +234,12 @@ function DashboardHome() {
     return () => clearTimeout(timer);
   }, [info]);
 
-  async function positionner(offreId) {
+  // « Me positionner » (lot C) : le même panneau que la fiche du Radar
+  // (message, créneaux de visite, devis estimatif, coût en jetons), ouvert
+  // sur la fiche ; plus de positionnement vide depuis l'accueil.
+  function positionner(offreId) {
     setPositions((prev) => ({ ...prev, [offreId]: { envoi: true } }));
-    try {
-      await apiSend(`/api/marketplace/offres/${offreId}/positionner`, {});
-      setPositions((prev) => ({ ...prev, [offreId]: { positionnee: true } }));
-      setInfo("Positionnement envoyé au client");
-    } catch (error) {
-      setPositions((prev) => ({ ...prev, [offreId]: { erreur: error.message || "Le positionnement n'a pas pu être envoyé." } }));
-    }
+    router.push(`/marketplace/${encodeURIComponent(offreId)}?positionner=1`);
   }
 
   const today = aujourdhui();
@@ -633,6 +631,7 @@ function DashboardHome() {
                             <span>Prix recommandé <b>{prixCourt(offre.prixRecommande)}{prixPartiel(offre.prixRecommande) ? ", partiel" : ""}</b></span>
                             <span>Métier <b>{offre.metier || "Non précisé"}</b></span>
                             {offre.delaiEstimeJours ? <span>Délai estimé <b>{pluriel(offre.delaiEstimeJours, "jour")}</b></span> : null}
+                            {offre.budget ? <span>Budget du client <b>{offre.budget}</b></span> : null}
                             <span>Photos <b>{offre.photosCount || 0}</b></span>
                             {prise ? <span>Suivi <b>{libelleSuivi(suivis[offre.id])}</b></span> : null}
                           </div>
@@ -647,7 +646,7 @@ function DashboardHome() {
                                 disabled={Boolean(etat?.envoi) || limiteAtteinte}
                                 onClick={() => positionner(offre.id)}
                               >
-                                <IconTarget /> {etat?.envoi ? "Envoi…" : "Me positionner"}
+                                <IconTarget /> {etat?.envoi ? "Ouverture…" : "Me positionner"}
                               </button>
                             )}
                             <Link href={`/marketplace/${offre.id}`} className="kp-link">Voir le chantier</Link>
@@ -726,21 +725,27 @@ function DashboardHome() {
 // le meme cache localStorage "koji-user" que Shell.jsx utilise deja pour sa
 // propre verification de session, pour ne jamais monter le tableau de bord
 // (et ses appels API authentifies) tant que la decision n'est pas prise.
+// Particulier connecté (Koji) : son espace est /client (statutAccueil,
+// lib/liens-connexion.js ; audit du 1er déc. 2026, n° 32).
 export default function RootPage() {
-  const [status, setStatus] = useState("checking"); // checking | guest | member
+  const router = useRouter();
+  const [status, setStatus] = useState("checking"); // checking | guest | member | particulier
 
   useEffect(() => {
     if (typeof window === "undefined") return;
     try {
       const raw = window.localStorage.getItem("koji-user");
-      const parsed = raw ? JSON.parse(raw) : null;
-      setStatus(parsed?.id ? "member" : "guest");
+      setStatus(statutAccueil(raw ? JSON.parse(raw) : null));
     } catch {
       setStatus("guest");
     }
   }, []);
 
-  if (status === "checking") return null;
+  useEffect(() => {
+    if (status === "particulier") router.replace("/client");
+  }, [status, router]);
+
+  if (status === "checking" || status === "particulier") return null;
   if (status === "guest") return <ChoisissezVotreEspace />;
   return <DashboardHome />;
 }

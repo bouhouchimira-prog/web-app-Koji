@@ -1,4 +1,4 @@
-import { badRequest, ok } from "../../../lib/http";
+﻿import { badRequest, ok } from "../../../lib/http";
 import { ADMIN_SCOPE, addHistory, findScopedIndex, getUserScope, readDb, resolveUserId, scopedItems, writeDb } from "../../../lib/db";
 import { fixObjectText, fixText } from "../../../lib/text";
 import { getSupabaseAdmin } from "../../../lib/supabase";
@@ -12,7 +12,10 @@ import { calculerSituation } from "../../../lib/situation-travaux";
 import { computeQuoteItem } from "../../../lib/quote-calculations";
 import { avecProfil } from "../../../lib/document-profil.js";
 import { notifFactureEmise, notifPaiementRecu } from "../../../lib/notifications-particulier";
+import { blocageAcompte, estRetracte } from "../../../lib/signature-lieu";
+import { programmation, refusProgrammation } from "../../../lib/acompte-programme";
 import { notifierParticuliersDuDevis } from "../../../lib/notifications-particulier-serveur";
+import { estDevisKoji, refusDocument } from "../../../lib/droits-serveur";
 
 // Quotes/chantiers now live in Supabase; invoices stay local for now (not yet
 // shared with the mobile app), so this fetches the two via the service_role
@@ -29,6 +32,14 @@ function mapChantierLite(row) {
 }
 
 const ACTIVE_INVOICE_STATUSES = new Set(["Brouillon", "Emise", "Payee"]);
+const EMISES = new Set(["Emise", "Payee"]);
+
+// Limite de documents de Start et Standard (propositions d'Imed) : une
+// facture compte à son émission, acompte compris ; celle d'un chantier
+// trouvé sur Koji jamais. Refus 402 ou null.
+async function refusFactureStart(db, ownerId, { factureId = "", quoteId = "" } = {}) {
+  return refusDocument(ownerId, { db, sans: { facture: factureId }, koji: await estDevisKoji(quoteId) });
+}
 const CREDIT_REASONS = new Set(["erreur", "retractation", "geste", "annulation"]);
 const REMINDER_LEVELS = new Set(["aimable", "ferme", "demeure"]);
 const REMINDER_LABELS = { aimable: "Rappel", ferme: "Relance" };
@@ -187,6 +198,10 @@ export async function POST(request) {
 
     const amountTtc = toAmount(body.amountTtc);
     if (amountTtc <= 0) return badRequest("Le montant de la facture doit être supérieur à zéro.", 400);
+    if (EMISES.has(body.status)) {
+      const refus = await refusFactureStart(db, intervention.userId || userId);
+      if (refus) return refus;
+    }
 
     const invoice = {
       id: `fac-${Date.now()}`,
@@ -209,6 +224,7 @@ export async function POST(request) {
       status: body.status || "Brouillon",
       dueDate: body.dueDate || now.slice(0, 10),
       issuedAt: "",
+      ...(EMISES.has(body.status) ? { emiseLe: now } : {}),
       paidAt: "",
       notes: fixText(body.notes || ""),
       createdAt: now,
@@ -312,6 +328,8 @@ export async function POST(request) {
   if (quote.status !== "Signe" && quote.signatureStatus !== "Signe") {
     return badRequest("La facture doit partir d'un devis signe.");
   }
+  // Devis rétracté (lot B, audit n° 24) : plus aucune facture.
+  if (estRetracte(quote)) return badRequest(blocageAcompte(quote), 409);
 
   const before = buildBillingSummary(db, quote, project, userId);
 
@@ -354,6 +372,10 @@ export async function POST(request) {
     ? toAmount((before.remaining / (1 + tauxDevis / 100)) * (1 + Number(body.tauxTva) / 100))
     : before.remaining;
   if (amountTtc > plafond + 0.01) return badRequest("Le montant dépasse le solde restant à facturer.");
+  if (EMISES.has(body.status)) {
+    const refus = await refusFactureStart(db, quote.userId || project.userId || userId, { quoteId: quote.id });
+    if (refus) return refus;
+  }
 
   const invoice = {
     id: `fac-${Date.now()}`,
@@ -380,6 +402,7 @@ export async function POST(request) {
     status: body.status || "Brouillon",
     dueDate: body.dueDate || now.slice(0, 10),
     issuedAt: "",
+    ...(EMISES.has(body.status) ? { emiseLe: now } : {}),
     paidAt: "",
     notes: fixText(body.notes || ""),
     createdAt: now,
@@ -415,6 +438,15 @@ export async function PATCH(request) {
   const etaitBrouillon = invoice.status === "Brouillon";
   let paiementAjoute = null;
 
+  // Limite de Start (note v3, lot 2) : 1 facture émise par mois, acompte
+  // compris, contrôlée avant tout envoi d'e-mail. Un avoir ne compte pas.
+  const vaEmettre = etaitBrouillon && invoice.kind !== "avoir" && !invoice.archived
+    && (["send", "issue", "pay", "programmer"].includes(action) || (action === "update" && EMISES.has(body.status)));
+  if (vaEmettre) {
+    const refus = await refusFactureStart(db, invoice.userId || userId, { factureId: invoice.id, quoteId: invoice.quoteId });
+    if (refus) return refus;
+  }
+
   // Corbeille (16 oct) : "delete" archivait deja la facture avant (statut
   // "Annulee" la plupart du temps) mais la supprimait instantanement et
   // definitivement, sans aucun moyen de la recuperer — contrairement aux
@@ -432,17 +464,33 @@ export async function PATCH(request) {
     db.invoices.splice(index, 1);
   } else if (invoice.kind === "avoir" && (action === "issue" || action === "pay" || action === "send")) {
     return badRequest("Un avoir est émis à sa création et ne se marque pas payé.");
+  } else if (action === "programmer" || action === "deprogrammer") {
+    // Facture d'acompte programmée (PRO-03.4 / PRO-03.7, lot B) : partira
+    // seule le premier jour permis (tâche quotidienne, lib/acompte-programme.js).
+    if (action === "deprogrammer") {
+      invoice.envoiProgramme = null;
+    } else {
+      const { quote: devisLie } = await loadInvoiceContext(invoice);
+      const jourParis = new Intl.DateTimeFormat("en-CA", { timeZone: "Europe/Paris" }).format(new Date());
+      const to = String(body.to || invoice.clientEmail || "").trim();
+      const message = fixText(String(body.message || "").trim().slice(0, 4000));
+      const refus = refusProgrammation(invoice, devisLie, { aujourdhui: jourParis, to, message });
+      if (refus) return badRequest(refus, 409);
+      invoice.envoiProgramme = programmation(devisLie, { to, message, now });
+      invoice.clientEmail = to;
+    }
   } else if (action === "send") {
     // Facture d'acompte envoyée au client (maquette PRO-03.4) : par e-mail
     // avec son PDF quand c'est demandé, puis émise. Rien n'est émis si
     // l'e-mail n'est pas parti.
     if (invoice.status !== "Brouillon") return badRequest("Seul un brouillon s'envoie ; une facture envoyée se relance.");
-    // Devis signé au domicile (PRO-03.7) : aucun paiement avant 7 jours.
+    // Devis signé au domicile (PRO-03.7) : aucun paiement avant 7 jours ; en
+    // ligne : après le délai de rétractation sauf démarrage anticipé demandé ;
+    // devis rétracté : jamais (lot B, lib/signature-lieu.js blocageAcompte).
     const { quote: devisLie } = await loadInvoiceContext(invoice);
     const jourParis = new Intl.DateTimeFormat("en-CA", { timeZone: "Europe/Paris" }).format(new Date());
-    if (devisLie?.acompteAPartirDu && devisLie.acompteAPartirDu > jourParis) {
-      return badRequest(`Signé chez le client : aucun paiement avant le ${devisLie.acompteAPartirDu.split("-").reverse().join("/")}.`, 409);
-    }
+    const blocage = devisLie ? blocageAcompte(devisLie, jourParis) : "";
+    if (blocage) return badRequest(blocage, 409);
     if (body.email !== false) {
       const to = String(body.to || invoice.clientEmail || "").trim();
       if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(to)) return badRequest("Ajoute l'e-mail du client pour lui envoyer la facture.");
@@ -568,6 +616,8 @@ export async function PATCH(request) {
   }
 
   invoice.updatedAt = now;
+  // Première émission datée : la limite de Start compte par mois d'émission.
+  if (etaitBrouillon && EMISES.has(invoice.status) && !invoice.emiseLe) invoice.emiseLe = now;
   if (action !== "purge") db.invoices[index] = invoice;
 
   const supabase = getSupabaseAdmin();

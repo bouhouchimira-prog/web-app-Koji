@@ -1,8 +1,11 @@
 import { badRequest, ok } from "../../../../lib/http";
 import { publicUser } from "../../../../lib/db";
 import { readUsers, writeUsers } from "../../../../lib/particulier-users";
-import { getVerifiedPortalUserId } from "../../../../lib/portal-session";
-import { hashPassword, verifyHashedPassword } from "../../../../lib/password-hash";
+import { getVerifiedPortalUserId, jetonPortailPour, oublierComptesSession } from "../../../../lib/portal-session";
+import { accesSupabaseMotDePasse, aUnMotDePasse, appliquerNouveauMotDePasse, motDePasseCompteValide } from "../../../../lib/mot-de-passe-compte";
+import { erreurMotDePasse } from "../../../../lib/password-rules";
+import { setSessionCookie } from "../../../../lib/session-cookies";
+import { getSupabase, getSupabaseAdmin } from "../../../../lib/supabase";
 import { fixText } from "../../../../lib/text";
 
 const CHAMPS_PERSONNELS = ["firstName", "lastName", "phone", "address", "city", "postalCode"];
@@ -10,7 +13,7 @@ const CHAMPS_PERSONNELS = ["firstName", "lastName", "phone", "address", "city", 
 // Ne touche que les comptes (lib/particulier-users.js, 4 oct) — saute le
 // gros bloc partage koji_web_state, inutile ici.
 export async function GET(request) {
-  const userId = getVerifiedPortalUserId(request);
+  const userId = await getVerifiedPortalUserId(request);
   if (!userId) return badRequest("Session expiree. Reconnectez-vous.", 401);
   const users = await readUsers();
   const user = users.find((entry) => entry.id === userId);
@@ -20,7 +23,7 @@ export async function GET(request) {
 
 export async function PATCH(request) {
   const body = await request.json().catch(() => ({}));
-  const userId = getVerifiedPortalUserId(request, body);
+  const userId = await getVerifiedPortalUserId(request, body);
   if (!userId) return badRequest("Session expiree. Reconnectez-vous.", 401);
 
   const users = await readUsers();
@@ -56,28 +59,38 @@ export async function PATCH(request) {
     user.pro = { ...user.pro, ...body.pro };
   }
 
-  const newPassword = String(body.password || "").trim();
-  if (newPassword) {
-    if (newPassword.length < 8) return badRequest("Le mot de passe doit contenir au moins 8 caracteres.", 400);
+  // Un seul mot de passe (lot E, lib/mot-de-passe-compte.js) : pour un
+  // compte relié à l'app, celui de l'app (Supabase) est redemandé et changé
+  // en même temps. Le mot de passe n'est plus rogné (audit n° 20).
+  const newPassword = String(body.password || "");
+  let motDePasseChange = false;
+  if (newPassword.trim()) {
+    const regle = erreurMotDePasse(newPassword, user.email);
+    if (regle) return badRequest(regle, 400);
+    const acces = accesSupabaseMotDePasse(getSupabaseAdmin(), getSupabase());
     // Redemande le mot de passe actuel (16 oct) — sans ça, n'importe qui
     // utilisant une session active (poste partage, session volee) pouvait
     // changer le mot de passe et prendre le compte sans rien prouver. Un
-    // compte qui n'a encore aucun mot de passe (premiere configuration)
-    // n'a rien a verifier.
-    if (user.passwordHash) {
-      const currentPassword = String(body.currentPassword || "").trim();
-      if (!currentPassword || !verifyHashedPassword(currentPassword, user.passwordSalt, user.passwordHash)) {
+    // compte qui n'a encore aucun mot de passe (premiere configuration,
+    // espace ouvert par code, compte Google ou Apple) n'a rien a verifier.
+    if (await aUnMotDePasse(user, acces)) {
+      if (!(await motDePasseCompteValide(user, String(body.currentPassword || ""), acces))) {
         return badRequest("Mot de passe actuel incorrect.", 403);
       }
     }
-    const { salt, hash } = hashPassword(newPassword);
-    user.passwordHash = hash;
-    user.passwordSalt = salt;
-    delete user.password;
+    try {
+      await appliquerNouveauMotDePasse(user, newPassword, acces);
+    } catch {
+      return badRequest("Mot de passe non modifié. Réessayez dans un instant.", 502);
+    }
+    motDePasseChange = true;
   }
 
   await writeUsers(users);
-  // No portalToken here — the session cookie set at login is still valid and
-  // is the only place the portal token lives now.
-  return ok({ user: publicUser(user) });
+  oublierComptesSession();
+  const response = ok({ user: publicUser(user), motDePasseChange });
+  // Mot de passe changé : les autres appareils sont déconnectés (version du
+  // compte augmentée), celui-ci reçoit une session neuve.
+  if (motDePasseChange) setSessionCookie(response, "portal", jetonPortailPour(user));
+  return response;
 }

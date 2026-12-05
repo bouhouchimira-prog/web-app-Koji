@@ -6,6 +6,8 @@ import 'package:koji/app/session_guard.dart';
 import 'package:koji/apps/entreprise/avenant/pro_avenant_screens.dart' show ProAvenantsScreen;
 import 'package:koji/apps/entreprise/chantiers/pro_fiche_chantier_screen.dart';
 import 'package:koji/apps/entreprise/entreprise_shell.dart';
+import 'package:koji/apps/entreprise/radar/pro_radar_screens.dart' show FicheRadarChargee;
+import 'package:koji/apps/entreprise/radar/pro_radar_liste.dart';
 import 'package:koji/core/route_args.dart';
 import 'package:koji/features/archives/archives_screen.dart';
 import 'package:koji/features/auth/business_info_screen.dart';
@@ -364,6 +366,11 @@ GoRouter buildEntrepriseRouter({bool requireSession = true}) => GoRouter(
                 SuiviInterventionScreen(id: state.pathParameters['id']!),
               ),
             ),
+            // Radar des chantiers (maquette PRO-04) : page du menu.
+            GoRoute(
+              path: proRadarRoute,
+              pageBuilder: (context, state) => _buildPageWithTransition(context, state, const ProRadarListeScreen()),
+            ),
             // Urgences (maquette PRO-17).
             GoRoute(
               path: urgencesRoute,
@@ -518,6 +525,16 @@ GoRouter buildEntrepriseRouter({bool requireSession = true}) => GoRouter(
                 context,
                 state,
                 const CarteKojiPageScreen(),
+              ),
+            ),
+            // Fiche d'un chantier du Radar (maquette PRO-04), depuis un lien
+            // du site (notification, push) : /marketplace/{id}.
+            GoRoute(
+              path: '/marketplace/:id',
+              pageBuilder: (context, state) => _buildPageWithTransition(
+                context,
+                state,
+                FicheRadarChargee(offreId: state.pathParameters['id']!),
               ),
             ),
             // Fil d'une conversation (maquette PRO-12).

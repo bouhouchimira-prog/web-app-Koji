@@ -85,6 +85,22 @@ void main() {
         contains("devis 2026-039 (Reprise cage d'escalier, Paris 20e), envoyé le 14 oct. Il reste valable jusqu'au 13 nov."));
   });
 
+  test('rétracté : « Rétracté », jamais « Signé » ; « accepte » = signé (lot B)', () {
+    final retracte = {..._devis[4], 'status': 'Annule', 'signatureStatus': 'Retracte', 'retracteLe': '2026-10-15T09:00:00Z'};
+    final ancien = {..._devis[4], 'status': 'Annule', 'retracteLe': '2026-10-15T09:00:00Z'};
+    for (final q in [retracte, ancien]) {
+      expect(estRetracte(q), isTrue);
+      expect(estSigneDevis(q), isFalse);
+      expect(statutDevis(q, _auj).label, 'Rétracté');
+      expect(ongletDevis(q, _auj), 'termine');
+      expect(derniereAction(q, _auj), 'Rétracté le 15 oct.');
+      expect(actionDevis(q, _auj).label, 'Voir');
+    }
+    final surPlaceApp = {..._devis[3], 'status': 'accepte', 'signatureStatus': ''};
+    expect(estSigneDevis(surPlaceApp), isTrue);
+    expect(statutDevis(surPlaceApp, _auj).label, 'Signé');
+  });
+
   testWidgets('liste, onglets, relance et duplication', (tester) async {
     tester.view.physicalSize = const Size(390 * 3, 844 * 3);
     tester.view.devicePixelRatio = 3;

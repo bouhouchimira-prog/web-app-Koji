@@ -3,6 +3,7 @@
 import { useMemo, useState } from "react";
 import { apiSend } from "../lib/client-api";
 import { demarragePropose, proposerPlanning } from "../lib/planning-chantier";
+import { controleDemarrage } from "../lib/signature-lieu";
 
 // Lancer le chantier (maquette PRO-02.1, panneau « env-panel wide ») : Koji
 // propose le planning par lot depuis le devis signé (lib/planning-chantier.js),
@@ -44,7 +45,13 @@ function aujourdhui() {
 }
 
 export function LancerChantier({ project, quote, tasks, workers, hoursPerDay = 7, clientPortalAccess, invoices = [], onClose, onDone }) {
-  const [debut, setDebut] = useState(() => demarragePropose(aujourdhui()));
+  // Démarrage proposé hors du délai de rétractation, sauf démarrage
+  // anticipé demandé par le client (lot B, audit n° 19).
+  const [debut, setDebut] = useState(() => {
+    const propose = demarragePropose(aujourdhui());
+    const controle = controleDemarrage(quote || {}, propose);
+    return controle.ok || !controle.proposition ? propose : controle.proposition;
+  });
   const [durees, setDurees] = useState({});
   const [equipes, setEquipes] = useState({}); // lot → workerId ("" = équipe)
   const [modifier, setModifier] = useState(false);
@@ -55,6 +62,7 @@ export function LancerChantier({ project, quote, tasks, workers, hoursPerDay = 7
   const [etat, setEtat] = useState({ status: "idle", fait: 0, total: 0, error: "" });
 
   const planning = useMemo(() => proposerPlanning(quote, { debut, heuresParJour: hoursPerDay, durees }), [quote, debut, hoursPerDay, durees]);
+  const controle = controleDemarrage(quote || {}, planning.debut || debut);
   const acompte = invoices.find((f) => f.kind === "acompte" && f.status !== "Brouillon");
   const signeLe = quote?.signedAt || quote?.signatureDate || "";
 
@@ -200,11 +208,17 @@ export function LancerChantier({ project, quote, tasks, workers, hoursPerDay = 7
           )}
         </div>
 
+        {!controle.ok ? (
+          <p className="err" role="alert">
+            {controle.message}
+            {controle.proposition ? <>{" "}<button type="button" className="link" onClick={() => setDebut(controle.proposition)}>Démarrer le {jour(controle.proposition)}</button></> : null}
+          </p>
+        ) : null}
         {etat.error ? <p className="err" role="alert">{etat.error}</p> : null}
 
         <div className="env-act">
           <button type="button" className="btn btn-sec" onClick={onClose} disabled={envoi}>Plus tard</button>
-          <button type="button" className="btn btn-main" onClick={creer} disabled={envoi || planning.lots.length === 0}>
+          <button type="button" className="btn btn-main" onClick={creer} disabled={envoi || planning.lots.length === 0 || !controle.ok}>
             <IconCheck />
             {envoi ? `Planification… ${etat.fait} / ${etat.total}` : "Créer le chantier"}
           </button>

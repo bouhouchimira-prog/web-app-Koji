@@ -54,6 +54,16 @@ String horodatage(DateTime d, DateTime maintenant, {bool aujourdhui = false}) {
   return '${_jourMois(d, maintenant)} $heure';
 }
 
+/// Date à venir (une visite) : « aujourd'hui 09:00 », « demain 09:00 »,
+/// sinon « ven. 21 nov. 09:00 » ; jamais l'heure seule.
+String dateAVenir(DateTime d, DateTime maintenant) {
+  final ecart = -joursDepuis(d, maintenant);
+  final heure = heureCourte(d);
+  if (ecart == 0) return "aujourd'hui $heure";
+  if (ecart == 1) return 'demain $heure';
+  return '${_jours[d.weekday - 1]} ${_jourMois(d, maintenant)} $heure';
+}
+
 /// Groupe d'une liste par jour : « Aujourd'hui », « Hier », « Cette
 /// semaine », « Plus tôt ».
 String groupeDuJour(DateTime? d, DateTime maintenant) {

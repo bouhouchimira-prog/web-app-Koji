@@ -1,12 +1,16 @@
-import { badRequest, ok } from "../../../../lib/http";
-import { readDb } from "../../../../lib/db";
+﻿import { badRequest, ok } from "../../../../lib/http";
+import { readDb, writeDb } from "../../../../lib/db";
+import { cloturerEncheres } from "../../../../lib/radar-enchere-serveur";
 import { resolveEntreprise } from "../../../../lib/entreprise-auth";
 import { distanceKm } from "../../../../lib/geo";
 import { fixText } from "../../../../lib/text";
 import { maskedCityPostal } from "../../../../lib/offer-privacy";
 import { prixRecommandesPour } from "../../../../lib/prix-recommande-server";
 import { positionApprochee, zoneDeTravail } from "../../../../lib/radar-position";
-import { contexteRadar, decorerOffre } from "../../../../lib/radar-server";
+import { contexteRadar, decorerOffre, jetonsPourPage } from "../../../../lib/radar-server";
+import { particuliersEnBlocage } from "../../../../lib/blocages";
+import { correspondZoneMetier } from "../../../../lib/radar-diffusion";
+import { normaliserAlerte } from "../../../../lib/radar-filtres";
 
 // Cote entreprise (Koji Pro) de Radar des Chantiers : liste des offres
 // publiees par des particuliers. Diffusion par zone/metier (cahier des
@@ -30,6 +34,7 @@ function publicMarketplaceOffer(offer, prixRecommande = null, radar = {}, zone =
     photosCount: Array.isArray(offer.photos) ? offer.photos.length : 0,
     description: fixText(offer.description || ""),
     metier: fixText(offer.metier || ""),
+    budget: fixText(offer.budget || ""),
     address: maskedCityPostal(offer),
     delaiEstimeJours: offer.delaiEstimeJours || null,
     status: offer.status,
@@ -43,23 +48,8 @@ function publicMarketplaceOffer(offer, prixRecommande = null, radar = {}, zone =
   };
 }
 
-function matchesZoneAndMetier(offer, zone, professions) {
-  if (professions.length > 0 && offer.metier) {
-    const metier = offer.metier.toLowerCase();
-    const matchesProfession = professions.some((p) => {
-      const prof = String(p || "").toLowerCase();
-      return prof && (metier.includes(prof) || prof.includes(metier));
-    });
-    if (!matchesProfession) return false;
-  }
-
-  if (zone && Number.isFinite(offer.lat) && Number.isFinite(offer.lon)) {
-    const d = distanceKm(zone.lat, zone.lon, offer.lat, offer.lon);
-    if (d > zone.radiusKm) return false;
-  }
-
-  return true;
-}
+// Même règle que l'alerte « nouveau chantier » (lib/radar-diffusion.js).
+const matchesZoneAndMetier = correspondZoneMetier;
 
 export async function GET(request) {
   const entreprise = await resolveEntreprise(request);
@@ -67,6 +57,8 @@ export async function GET(request) {
 
   const db = await readDb();
   const maintenant = new Date().toISOString();
+  // Enchères terminées : les 3 meilleures mises deviennent des propositions.
+  if (cloturerEncheres(db, maintenant).length) await writeDb(db);
   // Jetons, positions et chantiers masqués (maquette PRO-04).
   const ctx = await contexteRadar(db, entreprise, maintenant);
   const webUser = ctx.webUser;
@@ -77,8 +69,12 @@ export async function GET(request) {
   const professions = Array.isArray(webUser.professions) ? webUser.professions : [];
 
   const mesOffres = new Set(ctx.positions.filter((p) => !p.termine).map((p) => p.pos.offerId));
+  // Bloquer (lib/blocages.js) : les demandes d'un client bloqué, ou qui a
+  // bloqué l'entreprise, quittent son Radar (sauf ses positionnements en cours).
+  const enBlocage = particuliersEnBlocage(db, entreprise.userId);
   const offres = (db.chantierOffres || [])
     .filter((offre) => offre.status === "Publiee" || mesOffres.has(offre.id))
+    .filter((offre) => mesOffres.has(offre.id) || !enBlocage.has(offre.userId))
     .filter((offre) => mesOffres.has(offre.id) || matchesZoneAndMetier(offre, zone, professions))
     .sort((a, b) => String(b.createdAt || "").localeCompare(String(a.createdAt || "")));
   const budgets = new Map();
@@ -95,8 +91,25 @@ export async function GET(request) {
     // Pour centrer et légender la carte : la zone de travail de l'entreprise.
     zone: zoneDeTravail(business),
     metiers: professions,
-    jetons: { ...ctx.solde, prixHt: { start: 15, pro: 10, business: 8 }[ctx.palier] },
-    premierUsage: !(db.chantierPositionnements || []).some((p) => p.entrepriseUserId === entreprise.userId)
+    jetons: jetonsPourPage(ctx),
+    premierUsage: !(db.chantierPositionnements || []).some((p) => p.entrepriseUserId === entreprise.userId),
+    // « Me prévenir » : distance et métiers de l'alerte « nouveau chantier ».
+    alerte: normaliserAlerte(db.radarAlertes?.[entreprise.userId])
   });
+}
+
+// « Me prévenir » (PRO-04, ligne 35) : { alerte: { distanceMax, metiers } }
+// enregistre l'alerte, { alerte: null } la retire.
+export async function PATCH(request) {
+  const body = await request.json().catch(() => ({}));
+  const entreprise = await resolveEntreprise(request, body);
+  if (!entreprise) return badRequest("Session expirée. Reconnectez-vous.", 401);
+  const db = await readDb();
+  db.radarAlertes = db.radarAlertes || {};
+  const alerte = normaliserAlerte(body.alerte);
+  if (alerte) db.radarAlertes[entreprise.userId] = { ...alerte, le: new Date().toISOString() };
+  else delete db.radarAlertes[entreprise.userId];
+  await writeDb(db);
+  return ok({ alerte });
 }
 

@@ -16,6 +16,7 @@ const _homeTabs = {'accueil': 0, 'devis': 1, 'chantiers': 2};
 
 const _routes = {
   'messages': '/messages',
+  'radar': '/radar',
   'factures': '/facturation',
   'avenants': '/avenants',
   'fournitures': '/fournitures',
@@ -43,6 +44,8 @@ const entrepriseNavGroups = [
     KojiNavItem(id: 'chantiers', label: 'Chantiers', icon: KojiIcons.chantiers),
     KojiNavItem(id: 'devis', label: 'Devis', icon: KojiIcons.devis),
     KojiNavItem(id: 'messages', label: 'Messages', icon: KojiIcons.messages),
+    // Radar des chantiers (maquette PRO-04) : liste, tri, filtres.
+    KojiNavItem(id: 'radar', label: 'Radar des chantiers', icon: KojiIcons.radar),
     // Contacts (maquettes PRO-10 à 10.3) : carnet unique.
     KojiNavItem(id: 'contacts', label: 'Contacts', icon: KojiIcons.contacts),
     // KojiPage (maquettes PRO-13 à 13.4) : vitrine, demandes, carte de visite.

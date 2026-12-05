@@ -25,12 +25,21 @@ abstract final class KojiAppConfig {
   /// Legacy `?type=` value still understood by the auth providers.
   static String get loginType => isClient ? 'particulier' : 'entreprise';
 
-  /// Optional links to the *other* app, shown on the connexion page
-  /// ("Vous êtes une entreprise ?"). Pass them at build time:
+  /// Links to the *other* app, shown on the connexion page
+  /// ("Vous êtes une entreprise ?") and opened in the browser. Can be
+  /// overridden at build time:
   ///   --dart-define=KOJI_PRO_URL=https://...
   ///   --dart-define=KOJI_CLIENT_URL=https://...
-  static const _proUrl = String.fromEnvironment('KOJI_PRO_URL');
-  static const _clientUrl = String.fromEnvironment('KOJI_CLIENT_URL');
+  /// Nothing set them in the CI, so the card did nothing (audit du 1er déc.
+  /// 2026, n° 25) : by default, the site page of each app.
+  static const _proUrl = String.fromEnvironment(
+    'KOJI_PRO_URL',
+    defaultValue: 'https://getkoji.io/entreprise',
+  );
+  static const _clientUrl = String.fromEnvironment(
+    'KOJI_CLIENT_URL',
+    defaultValue: 'https://getkoji.io/particulier',
+  );
 
   static String get otherAppUrl => isClient ? _proUrl : _clientUrl;
 

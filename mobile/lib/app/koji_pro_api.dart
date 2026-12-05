@@ -5,6 +5,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:http/http.dart' as http;
 import 'package:supabase_flutter/supabase_flutter.dart';
 
+import 'blocage_start.dart';
 import 'koji_web_api_client.dart' show KojiWebApiException;
 import 'koji_web_api_config.dart';
 
@@ -77,6 +78,8 @@ class KojiProApi {
     }
     final body = decoded is Map<String, dynamic> ? decoded : <String, dynamic>{'value': decoded};
     if (res.statusCode >= 400) {
+      // Limite de Start (note v3) : la feuille neutre s'ouvre.
+      signalerBlocage(body);
       throw KojiWebApiException(
         res.statusCode,
         (body['error'] as String?) ?? 'Erreur serveur (${res.statusCode}).',

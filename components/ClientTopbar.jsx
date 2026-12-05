@@ -4,6 +4,10 @@ import Link from "next/link";
 import { useEffect, useRef, useState } from "react";
 import { usePathname, useRouter } from "next/navigation";
 import KojiWordmark from "./KojiWordmark";
+import { deconnecterNavigateur } from "../lib/deconnexion-navigateur";
+import { compteClient } from "../lib/compte-client-navigateur";
+import { estPourClient } from "../lib/notifications-client";
+import { BandeauHorsLigne } from "./ClientHorsLigne";
 import { DM_Sans, Shippori } from "../app/fonts";
 import "../app/client/client.css";
 
@@ -19,14 +23,6 @@ export const PAIEMENTS_PRET = true;
 // Classes de portée de l'univers Client : variables et polices de la charte.
 export const CHARTE_CLIENT = `lc ${DM_Sans.variable} ${Shippori.variable}`;
 
-const NOTIFS_CLIENT = new Set(["company.reply", "task.started", "task.pending_validation", "radar.message", "radar.positionnement",
-  // CLI-04 (lib/notifications-particulier.js)
-  "devis.a_signer", "devis.nouvelle_version", "visite.confirmee", "facture.emise", "paiement.recu", "reserve.levee"]);
-
-function compteLocal() {
-  if (typeof window === "undefined") return null;
-  try { return JSON.parse(localStorage.getItem("koji-user") || "null"); } catch { return null; }
-}
 
 const prenomDe = (compte) => String(compte?.personal?.firstName || compte?.name || "").trim();
 
@@ -39,7 +35,22 @@ const TRACES = {
   cloche: "M6 16V11a6 6 0 0 1 12 0v5l2 2H4zM10 21h4",
   chevron: "M6 9l6 6 6-6"
 };
-const Trace = ({ nom }) => <svg viewBox="0 0 24 24" aria-hidden="true"><path d={TRACES[nom]} /></svg>;
+// La session du site (30 jours) est prolongée tant que la personne revient
+// (app/api/auth/prolonger-session). Le serveur ne remplace le jeton que s'il
+// a plus d'un jour ; ce garde évite un appel à chaque page.
+const CLE_PROLONGATION = "koji-session-prolongee-le";
+function prolongerSession() {
+  try {
+    const dernier = Number(window.localStorage.getItem(CLE_PROLONGATION) || 0);
+    if (Date.now() - dernier < 12 * 60 * 60 * 1000) return;
+    window.localStorage.setItem(CLE_PROLONGATION, String(Date.now()));
+  } catch {
+    // Stockage indisponible : on demande quand même, le serveur décide.
+  }
+  fetch("/api/auth/prolonger-session", { method: "POST", credentials: "same-origin" }).catch(() => {});
+}
+
+const Trace = ({ nom }) =><svg viewBox="0 0 24 24" aria-hidden="true"><path d={TRACES[nom]} /></svg>;
 
 export function ClientTopbar({ backHref = "/client", showBack = false, titre = "", sousTitre = "", bonjour = "", sansBarre = false }) {
   const router = useRouter();
@@ -53,17 +64,26 @@ export function ClientTopbar({ backHref = "/client", showBack = false, titre = "
   useEffect(() => { setMenu(false); }, [pathname]);
 
   useEffect(() => {
-    const compte = compteLocal();
-    setPrenom(prenomDe(compte));
-    if (!compte?.id) return;
-    fetch(`/api/notifications?userId=${encodeURIComponent(compte.id)}`)
-      .then((r) => r.json())
+    let actif = true;
+    // Audit n° 6 : la session du site décide, pas la copie du navigateur.
+    compteClient()
+      .then((compte) => {
+        if (!actif) return null;
+        setPrenom(prenomDe(compte));
+        // Session prolongée à l'usage, au plus une fois par jour (audit n° 30).
+        if (compte?.id) prolongerSession();
+        return compte?.id ? fetch("/api/notifications", { credentials: "same-origin" }).then((r) => r.json()) : null;
+      })
       .then((data) => {
-        const liste = (data.notifications || []).filter((n) => !n.read && !n.archived);
-        setNonLus(liste.filter((n) => NOTIFS_CLIENT.has(n.type) || String(n.type || "").startsWith("urgence.")).length);
-        setMessages(liste.filter((n) => n.type === "radar.message").length);
+        if (!actif || !data) return;
+        // Audit n° 41 : le même filtre que la page Notifications.
+        const liste = (data.notifications || []).filter((n) => !n.read && estPourClient(n));
+        setNonLus(liste.length);
+        // Lot C : les réponses dans les fils de devis et de KojiPage comptent aussi.
+        setMessages(liste.filter((n) => n.type === "radar.message" || (n.type === "company.reply" && (n.quoteId || n.leadId))).length);
       })
       .catch(() => {});
+    return () => { actif = false; };
   }, []);
 
   useEffect(() => {
@@ -75,9 +95,9 @@ export function ClientTopbar({ backHref = "/client", showBack = false, titre = "
     return () => { document.removeEventListener("mousedown", fermer); document.removeEventListener("keydown", echap); };
   }, [menu]);
 
-  function deconnexion() {
-    window.localStorage.removeItem("koji-user");
-    fetch("/api/auth/logout", { method: "POST" }).catch(() => {});
+  async function deconnexion() {
+    // Ferme aussi la session Google ou Apple du navigateur (audit n° 27).
+    await deconnecterNavigateur();
     router.push("/login?type=particulier");
   }
 
@@ -90,6 +110,7 @@ export function ClientTopbar({ backHref = "/client", showBack = false, titre = "
 
   return (
     <>
+      <BandeauHorsLigne />
       <header className={`${CHARTE_CLIENT} kc-top`}>
         <Link href="/client" className="kc-w" aria-label="Koji, mes projets"><KojiWordmark height={13} /></Link>
         <nav aria-label="Espace client">

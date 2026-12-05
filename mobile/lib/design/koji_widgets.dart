@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_svg/flutter_svg.dart';
 
+import 'package:koji/app/koji_app_config.dart';
 import 'package:koji/design/koji_icons.dart';
 import 'package:koji/design/koji_tokens.dart';
 
@@ -220,13 +221,22 @@ class KojiPageHeader extends StatelessWidget {
       children: [
         Text(
           title,
-          style: TextStyle(
-            fontSize: narrow ? 22 : 26,
-            fontWeight: FontWeight.w800,
-            letterSpacing: -0.3,
-            color: p.heading,
-            height: 1.2,
-          ),
+          // Koji : titres en Shippori Mincho, comme la maquette CLI.
+          style: KojiAppConfig.isClient
+              ? TextStyle(
+                  fontFamily: 'ShipporiMincho',
+                  fontSize: narrow ? 24 : 28,
+                  fontWeight: FontWeight.w600,
+                  color: p.heading,
+                  height: 1.25,
+                )
+              : TextStyle(
+                  fontSize: narrow ? 22 : 26,
+                  fontWeight: FontWeight.w800,
+                  letterSpacing: -0.3,
+                  color: p.heading,
+                  height: 1.2,
+                ),
         ),
         if (subtitle != null) ...[
           const SizedBox(height: 4),
@@ -271,11 +281,18 @@ class KojiSectionTitle extends StatelessWidget {
         Expanded(
           child: Text(
             title,
-            style: TextStyle(
-              fontSize: 16,
-              fontWeight: FontWeight.w800,
-              color: p.heading,
-            ),
+            style: KojiAppConfig.isClient
+                ? TextStyle(
+                    fontFamily: 'ShipporiMincho',
+                    fontSize: 17,
+                    fontWeight: FontWeight.w600,
+                    color: p.heading,
+                  )
+                : TextStyle(
+                    fontSize: 16,
+                    fontWeight: FontWeight.w800,
+                    color: p.heading,
+                  ),
           ),
         ),
         if (action != null)

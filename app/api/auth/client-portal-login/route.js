@@ -1,6 +1,6 @@
 import { badRequest, ok } from "../../../../lib/http";
 import { readDb, writeDb } from "../../../../lib/db";
-import { issuePortalToken } from "../../../../lib/portal-session";
+import { jetonPortailPour } from "../../../../lib/portal-session";
 import { hashPassword, verifyHashedPassword } from "../../../../lib/password-hash";
 import { setSessionCookie } from "../../../../lib/session-cookies";
 import { checkRateLimit, clearRateLimit, rateLimitMessage, recordFailedAttempt } from "../../../../lib/rate-limit";
@@ -66,6 +66,6 @@ export async function POST(request) {
       // No portalToken here anymore — it goes in an HttpOnly cookie below.
     }
   });
-  setSessionCookie(response, "portal", issuePortalToken(user.id));
+  setSessionCookie(response, "portal", jetonPortailPour(user));
   return response;
 }

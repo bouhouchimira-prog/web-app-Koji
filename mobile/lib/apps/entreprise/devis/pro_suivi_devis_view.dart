@@ -1,7 +1,7 @@
 import 'package:flutter/material.dart';
 
 import 'package:koji/apps/entreprise/devis/devis_guide.dart' show euros;
-import 'package:koji/apps/entreprise/devis/devis_liste.dart' show statutDevis;
+import 'package:koji/apps/entreprise/devis/devis_liste.dart' show estRetracte, estSigneDevis, statutDevis;
 import 'package:koji/apps/entreprise/devis/devis_suivi.dart';
 import 'package:koji/apps/entreprise/devis/devis_versions.dart';
 import 'package:koji/apps/entreprise/devis/signature_lieu.dart' show jourCourt;
@@ -40,6 +40,11 @@ class ProSuiviDevisView extends StatelessWidget {
     this.onCreerAcompte,
     this.factureAcompte,
     this.onFaireSigner,
+    this.onAvenant,
+    this.onVersions,
+    this.onMessages,
+    this.relanceAuto,
+    this.onRelanceAuto,
   });
 
   final String titre;
@@ -63,10 +68,26 @@ class ProSuiviDevisView extends StatelessWidget {
   /// Faire signer sur place (maquette PRO-03.7).
   final VoidCallback? onFaireSigner;
 
+  /// Devis signé : lecture seule, toute modification passe par un avenant (PRO-05).
+  final VoidCallback? onAvenant;
+
+  /// Écran « Versions » (maquette PRO-03.6, audit signature n° 28).
+  final VoidCallback? onVersions;
+
+  /// Fil de messages du devis avec le client (audit signature n° 71).
+  final VoidCallback? onMessages;
+
+  /// Relance automatique à J+7, réglage du compte (audit signature n° 12) :
+  /// nul tant qu'il n'est pas lu, la ligne ne s'affiche pas.
+  final bool? relanceAuto;
+  final ValueChanged<bool>? onRelanceAuto;
+
   /// Facture d'acompte déjà faite sur ce devis (brouillon, émise, payée).
   final Map<String, dynamic>? factureAcompte;
 
-  bool get _signe => devis['status'] == 'Signe' || devis['signatureStatus'] == 'Signe';
+  // Rétracté (PRO-03.7) : ni « Signé », ni acompte, ni « Lancer le chantier ».
+  bool get _retracte => estRetracte(devis);
+  bool get _signe => estSigneDevis(devis);
 
   @override
   Widget build(BuildContext context) {
@@ -75,6 +96,7 @@ class ProSuiviDevisView extends StatelessWidget {
     final version = int.tryParse('${((devis['versions'] as List?)?.lastOrNull as Map?)?['number'] ?? devis['versionNumber'] ?? 1}') ?? 1;
     final jalons = (devis['paymentMilestones'] as List?) ?? const [];
     final acompte = jalons.isNotEmpty ? ((jalons.first as Map)['percent'] as num?) ?? 0 : 0;
+    final bloque = acompteBloqueJusquau(devis, aujourdhui);
     return Scaffold(
       backgroundColor: da.page,
       appBar: PreferredSize(
@@ -126,7 +148,22 @@ class ProSuiviDevisView extends StatelessWidget {
           const SizedBox(height: 12),
           Text(noteSuivi(devis, aujourdhui: aujourdhui), style: da.text(13, color: da.grey, height: 1.5)),
           const SizedBox(height: 12),
-          if (!_signe)
+          if (_retracte)
+            Container(
+              padding: const EdgeInsets.all(14),
+              decoration: BoxDecoration(color: da.card, border: Border.all(color: da.line)),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  Text(retracteLeTexte(devis), style: da.text(14, weight: FontWeight.w700)),
+                  const SizedBox(height: 4),
+                  Text('Devis annulé, chantier retiré du planning, aucun acompte à demander.', style: da.text(13, color: da.grey, height: 1.4)),
+                  const SizedBox(height: 4),
+                  Text('$rappelRemboursement.', style: da.text(13, color: da.grey, height: 1.4)),
+                ],
+              ),
+            ),
+          if (!_signe && !_retracte)
             Row(
               children: [
                 if (statut.id != 'expire') ...[
@@ -137,10 +174,11 @@ class ProSuiviDevisView extends StatelessWidget {
                   ),
                   const SizedBox(width: 8),
                 ],
-                Expanded(child: _Secondaire(libelle: 'Modifier', onTap: onModifier)),
+                // « Modifier, version N » comme le site (audit signature n° 14).
+                Expanded(child: _Secondaire(libelle: 'Modifier, version ${prochaineVersion(devis)}', onTap: onModifier)),
               ],
             ),
-          if (!_signe && statut.id != 'expire' && onFaireSigner != null) ...[
+          if (!_signe && !_retracte && statut.id != 'expire' && onFaireSigner != null) ...[
             const SizedBox(height: 8),
             _Secondaire(libelle: 'Faire signer', onTap: onFaireSigner!),
           ],
@@ -159,11 +197,11 @@ class ProSuiviDevisView extends StatelessWidget {
                             style: da.text(13, weight: FontWeight.w600)),
                       ],
                     ),
-                    // Signé au domicile (PRO-03.7) : aucun paiement avant 7 jours.
-                    if ('${devis['acompteAPartirDu'] ?? ''}'.compareTo(aujourdhui) > 0 &&
-                        (factureAcompte == null || factureAcompte!['status'] == 'Brouillon')) ...[
+                    // Signé au domicile, ou en ligne sans demande de démarrage
+                    // anticipé (PRO-03.7, CLI-07) : aucun paiement avant cette date.
+                    if (bloque.isNotEmpty && (factureAcompte == null || factureAcompte!['status'] == 'Brouillon')) ...[
                       const SizedBox(height: 6),
-                      Text("Bloqué jusqu'au ${jourCourt('${devis['acompteAPartirDu']}')} · aucun paiement avant, facture à envoyer à partir de ce jour",
+                      Text("Acompte bloqué jusqu'au ${jourCourt(bloque)} · aucun paiement avant, facture à envoyer à partir de ce jour",
                           style: da.text(12.5, color: da.grey)),
                     ],
                     if (factureAcompte != null && factureAcompte!['status'] != 'Brouillon') ...[
@@ -181,8 +219,12 @@ class ProSuiviDevisView extends StatelessWidget {
                       SizedBox(
                         height: 40,
                         child: _Secondaire(
-                          libelle: factureAcompte != null ? "Envoyer la facture d'acompte" : "Créer la facture d'acompte",
-                          onTap: onCreerAcompte!,
+                          libelle: bloque.isNotEmpty
+                              ? "Acompte bloqué jusqu'au ${jourCourt(bloque)}"
+                              : factureAcompte != null
+                                  ? "Envoyer la facture d'acompte"
+                                  : "Créer la facture d'acompte",
+                          onTap: bloque.isNotEmpty ? null : onCreerAcompte,
                         ),
                       ),
                     ],
@@ -194,8 +236,27 @@ class ProSuiviDevisView extends StatelessWidget {
               ProPrimaryButton(label: 'Lancer le chantier', icon: Icons.add, height: 48, expand: true, onPressed: onLancer)
             else if (chantierLance && onVoirChantier != null)
               SizedBox(height: 44, child: _Secondaire(libelle: 'Voir le chantier', onTap: onVoirChantier!)),
+            if (onAvenant != null) ...[
+              const SizedBox(height: 12),
+              Text('Devis signé : il ne se modifie plus et ne se renvoie plus. Toute modification passe par un avenant.',
+                  style: da.text(12.5, color: da.grey, height: 1.4)),
+              const SizedBox(height: 8),
+              _Secondaire(libelle: 'Faire un avenant', onTap: onAvenant),
+            ],
           ],
+          ..._version(da),
+          if (!_signe && !_retracte) ..._conditions(da),
           ..._ceQuiChange(da),
+          if (onMessages != null) ...[
+            const SizedBox(height: 12),
+            _Carte(
+              da: da,
+              titre: 'Messages',
+              action: 'Ouvrir',
+              onAction: onMessages,
+              children: [Text('Les questions du client sur ce devis et vos réponses.', style: da.text(13, color: da.grey, height: 1.4))],
+            ),
+          ],
           const SizedBox(height: 20),
           Row(
             children: [
@@ -252,6 +313,72 @@ class ProSuiviDevisView extends StatelessWidget {
 }
 
 extension on ProSuiviDevisView {
+  // Version du devis (PRO-03.3) : numéro, date d'envoi, version remplacée,
+  // et l'accès à l'écran Versions (audit signature n° 28 et 70).
+  List<Widget> _version(ProDa da) {
+    final v = versionDevis(devis);
+    return [
+      const SizedBox(height: 16),
+      _Carte(
+        da: da,
+        titre: 'Version',
+        action: onVersions == null ? null : 'Voir les versions',
+        onAction: onVersions,
+        children: [
+          Text(v.titre, style: da.text(14, weight: FontWeight.w600)),
+          const SizedBox(height: 2),
+          Text(v.detail, style: da.text(12.5, color: da.grey)),
+        ],
+      ),
+    ];
+  }
+
+  // « Conditions envoyées » (PRO-03.3, audit signature n° 17) : validité,
+  // acompte, règlement, TVA, canaux, comme le site.
+  List<Widget> _conditions(ProDa da) => [
+        const SizedBox(height: 12),
+        _Carte(
+          da: da,
+          titre: 'Conditions envoyées',
+          children: [
+            for (final (k, v) in conditionsEnvoyees(devis))
+              Padding(
+                padding: const EdgeInsets.only(top: 6),
+                child: Row(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    SizedBox(width: 92, child: Text(k, style: da.text(13, color: da.grey))),
+                    Expanded(child: Text(v, textAlign: TextAlign.right, style: da.text(13, weight: FontWeight.w600))),
+                  ],
+                ),
+              ),
+            // Même réglage que le suivi du site (DevisSuivi.jsx) : relance
+            // par e-mail à J+7, pour tous les devis du compte.
+            if (relanceAuto != null)
+              Padding(
+                padding: const EdgeInsets.only(top: 6),
+                child: Row(
+                  children: [
+                    SizedBox(width: 92, child: Text('Relance automatique', style: da.text(13, color: da.grey))),
+                    Expanded(
+                      child: Text('par e-mail à J+7, tous vos devis',
+                          textAlign: TextAlign.right, style: da.text(13, weight: FontWeight.w600)),
+                    ),
+                    const SizedBox(width: 8),
+                    Switch(
+                      key: const ValueKey('relance-auto-devis'),
+                      value: relanceAuto!,
+                      activeThumbColor: da.card,
+                      activeTrackColor: da.ink,
+                      onChanged: onRelanceAuto,
+                    ),
+                  ],
+                ),
+              ),
+          ],
+        ),
+      ];
+
   // Versions (maquette PRO-03.6) : ce qui a changé depuis la version
   // précédente, lignes concernées seulement.
   List<Widget> _ceQuiChange(ProDa da) {
@@ -304,6 +431,34 @@ extension on ProSuiviDevisView {
       ),
     ];
   }
+}
+
+class _Carte extends StatelessWidget {
+  const _Carte({required this.da, required this.titre, required this.children, this.action, this.onAction});
+  final ProDa da;
+  final String titre;
+  final List<Widget> children;
+  final String? action;
+  final VoidCallback? onAction;
+
+  @override
+  Widget build(BuildContext context) => Container(
+        padding: const EdgeInsets.all(16),
+        decoration: BoxDecoration(color: da.card, border: Border.all(color: da.line)),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Row(
+              children: [
+                Expanded(child: Text(titre, style: da.text(15, weight: FontWeight.w700))),
+                if (action != null && onAction != null) ProPill(label: action!, onTap: onAction!),
+              ],
+            ),
+            const SizedBox(height: 6),
+            ...children,
+          ],
+        ),
+      );
 }
 
 class _Etape extends StatelessWidget {
@@ -387,7 +542,9 @@ class _Sceau extends StatelessWidget {
 class _Secondaire extends StatelessWidget {
   const _Secondaire({required this.libelle, required this.onTap});
   final String libelle;
-  final VoidCallback onTap;
+
+  /// null : bouton désactivé (grisé).
+  final VoidCallback? onTap;
 
   @override
   Widget build(BuildContext context) {
@@ -402,7 +559,7 @@ class _Secondaire extends StatelessWidget {
           height: 44,
           alignment: Alignment.center,
           padding: const EdgeInsets.symmetric(horizontal: 12),
-          child: Text(libelle, style: da.text(14, weight: FontWeight.w600)),
+          child: Text(libelle, style: da.text(14, weight: FontWeight.w600, color: onTap == null ? da.grey : da.ink)),
         ),
       ),
     );

@@ -1,5 +1,5 @@
 const assert = require("assert");
-const { ensureClientPortalAccess } = require("../../lib/client-portal-access");
+const { ensureClientPortalAccess, accesRegenerable } = require("../../lib/client-portal-access");
 
 const NOW = "2026-11-17T12:00:00.000Z";
 const REQUEST = { url: "https://getkoji.example/api/signature" };
@@ -77,6 +77,30 @@ describe("lib/client-portal-access — rattachement à un compte existant", () =
     assert.ok(access.password.startsWith("Koji-"));
     assert.ok(db.users[0].passwordHash);
     assert.notStrictEqual(db.users[0].passwordHash, access.password);
-    assert.ok(db.smsOutbox[0].text.includes(`Mot de passe provisoire : ${access.password}`));
+    // Lot A1 : le brouillon d'envoi ne garde jamais le mot de passe en clair.
+    assert.strictEqual(db.smsOutbox[0].text.includes(access.password), false);
+    assert.ok(db.smsOutbox[0].text.includes("Mot de passe provisoire : envoyé au client, non conservé par Koji"));
+  });
+});
+
+// Faille du 1er déc. 2026 : une entreprise ne doit jamais pouvoir changer le
+// mot de passe d'un compte qu'elle n'a pas créé depuis ce contact.
+describe("accesRegenerable", () => {
+  const contact = { id: "c1" };
+  it("autorise la création d'un nouvel accès", () => {
+    assert.equal(accesRegenerable(null, contact), true);
+  });
+  it("autorise la régénération d'un accès créé par ce contact et jamais utilisé", () => {
+    assert.equal(accesRegenerable({ accountType: "particulier", creeParContactId: "c1" }, contact), true);
+  });
+  it("refuse un compte du particulier créé ailleurs (inscription, urgence, autre entreprise)", () => {
+    assert.equal(accesRegenerable({ accountType: "particulier" }, contact), false);
+    assert.equal(accesRegenerable({ accountType: "particulier", creeParContactId: "autre" }, contact), false);
+  });
+  it("refuse un compte déjà utilisé, relié à l'app, ou un compte d'entreprise", () => {
+    assert.equal(accesRegenerable({ accountType: "particulier", creeParContactId: "c1", lastLoginAt: "2026-11-30T10:00:00Z" }, contact), false);
+    assert.equal(accesRegenerable({ accountType: "particulier", creeParContactId: "c1", supabaseUserId: "sb1" }, contact), false);
+    assert.equal(accesRegenerable({ accountType: "entreprise", creeParContactId: "c1" }, contact), false);
+    assert.equal(accesRegenerable({ creeParContactId: "c1" }, contact), false);
   });
 });

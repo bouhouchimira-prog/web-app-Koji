@@ -10,11 +10,14 @@ import 'package:intl/date_symbol_data_local.dart';
 
 import 'package:koji/app/koji_app_config.dart';
 import 'package:koji/app/koji_web_api_client.dart';
+import 'package:koji/apps/client/client_push_lien.dart';
 import 'package:koji/apps/client/client_router.dart';
 import 'package:koji/apps/entreprise/entreprise_router.dart';
+import 'package:koji/apps/entreprise/pro_push_lien.dart';
 import 'package:koji/core/notification_service.dart';
 import 'package:koji/core/supabase_config.dart';
 import 'package:koji/core/theme_provider.dart';
+import 'package:koji/design/hors_ligne.dart';
 import 'package:koji/design/koji_theme.dart';
 import 'package:koji/features/offline/offline_cache_service.dart';
 import 'package:koji/features/offline/offline_queue.dart';
@@ -22,6 +25,7 @@ import 'package:koji/features/offline/sync_worker.dart';
 import 'package:koji/features/notifications/push_service.dart';
 import 'package:koji/features/quote/repository/quote_repository.dart';
 import 'package:koji/apps/client/lien_compte_site.dart';
+import 'package:koji/features/auth/conditions_site.dart';
 
 /// Shared start-up for both apps. Each entrypoint only picks [kind].
 Future<void> runKojiApp(KojiAppKind kind) async {
@@ -71,6 +75,12 @@ Future<void> runKojiApp(KojiAppKind kind) async {
     await container.read(kojiWebApiClientProvider).restoreSession();
     // Un seul compte (T-55) : se déconnecter de l'app ferme aussi le site.
     fermerSiteALaDeconnexion(container.read(kojiWebApiClientProvider));
+    // Session du site expirée en cours d'usage : rouverte avec celle de
+    // l'app, puis l'appel est rejoué (audit du 1er déc. 2026, n° 31).
+    brancherRenouvellementSite(container.read(kojiWebApiClientProvider));
+    // L'app applique les conditions du site : lues au démarrage, sans
+    // attendre (la copie intégrée sert d'ici là).
+    unawaited(chargerConditionsSite(container.read(kojiWebApiClientProvider)));
   }
 
   // Enregistrement des handlers de replay hors-ligne (SyncWorker).
@@ -123,10 +133,34 @@ class KojiApp extends ConsumerStatefulWidget {
 
 class _KojiAppState extends ConsumerState<KojiApp> {
   late final GoRouter _router =
-      KojiAppConfig.isClient ? buildClientRouter() : buildEntrepriseRouter();
+      KojiAppConfig.isClient
+          // Espace du site ouvert (« Retrouver mon projet ») : compte comme
+          // une session pour le routeur (lot E).
+          ? buildClientRouter(
+              sessionSite: () => ref.read(kojiWebApiClientProvider).isLoggedIn)
+          : buildEntrepriseRouter();
+  StreamSubscription<Map<String, dynamic>>? _pushs;
+
+  @override
+  void initState() {
+    super.initState();
+    // Koji : une notification du téléphone touchée ouvre son écran (le
+    // lancement de l'app par une notification passe par l'écran de
+    // démarrage).
+    if (KojiAppConfig.isClient) {
+      _pushs = PushNotificationService.instance.notificationsOuvertes
+          .listen((data) => _router.go(routeClientDuPush(data)));
+    } else {
+      // Koji Pro : la fiche du Radar, le fil ou la demande KojiPage, par-dessus
+      // l'écran en cours.
+      _pushs = PushNotificationService.instance.notificationsOuvertes
+          .listen((data) => _router.push(routeProDuPush(data)));
+    }
+  }
 
   @override
   void dispose() {
+    _pushs?.cancel();
     _router.dispose();
     super.dispose();
   }
@@ -141,9 +175,14 @@ class _KojiAppState extends ConsumerState<KojiApp> {
       darkTheme: KojiTheme.dark(),
       themeMode: themeMode,
       routerConfig: _router,
-      // Koji Pro : toucher hors d'un champ ferme le clavier.
+      // Koji Pro : toucher hors d'un champ ferme le clavier. Koji : le
+      // bandeau « Hors ligne » sur toutes les pages, plein écran compris
+      // (maquette PRO-19, audit du 1er déc., n° 66).
       builder: KojiAppConfig.isClient
-          ? null
+          ? (context, child) => BandeauHorsLigne(
+                texte: texteHorsLigneClient,
+                child: child ?? const SizedBox.shrink(),
+              )
           : (context, child) =>
               FermeClavierAuToucher(child: child ?? const SizedBox.shrink()),
     );

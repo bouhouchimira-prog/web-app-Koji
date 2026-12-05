@@ -10,7 +10,7 @@ import { compteSuspendu } from "../../../../lib/moderation";
 // « Retrouver mon projet » (maquette CLI-05), étape 1 : demande d'un code
 // par e-mail. POST { email } → toujours { envoye: true, message } : la
 // réponse ne dit jamais si l'adresse existe, ni si la limite d'envoi est
-// atteinte. Le code ne part que vers un compte particulier actif.
+// atteinte. Le code ne part que vers un compte particulier non suspendu.
 const SECRET = process.env.SUPABASE_SERVICE_ROLE_KEY || "";
 const REPONSE = { envoye: true, message: MESSAGE_ENVOI };
 
@@ -31,7 +31,10 @@ export async function POST(request) {
       return ok(REPONSE);
     }
 
-    const compte = (db.users || []).find((u) => u.accountType === "particulier" && u.isActive !== false && !compteSuspendu(u) && adresseNormalisee(u.email) === email);
+    // Compte pas encore activé compris (audit du 1er déc., n° 16) : le code
+    // reçu à l'adresse prouve qu'elle est à la personne, il active le compte
+    // (particulier-code/verifier).
+    const compte = (db.users || []).find((u) => u.accountType === "particulier" && !compteSuspendu(u) && adresseNormalisee(u.email) === email);
     const code = compte ? genererCode() : "";
     const sel = compte ? randomBytes(16).toString("hex") : "";
     db.particulierCodes[cle] = enregistrerDemande(entree, { userId: compte?.id || "", code, sel, secret: SECRET, maintenant });

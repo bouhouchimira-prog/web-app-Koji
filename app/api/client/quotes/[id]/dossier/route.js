@@ -13,7 +13,7 @@ import { assemblerDossier } from "../../../../../../lib/dossier-fin-serveur";
 
 export async function GET(request, context) {
   const { id } = await context.params;
-  const userId = getVerifiedPortalUserId(request);
+  const userId = await getVerifiedPortalUserId(request);
   if (!userId) return badRequest("Session expirée. Reconnectez-vous.", 401);
 
   const db = await readDb();

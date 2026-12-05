@@ -3,7 +3,7 @@ import { badRequest, ok } from "../../../lib/http";
 import { readDb, writeDb } from "../../../lib/db";
 import { resolveEntreprise, loadEntrepriseProfile } from "../../../lib/entreprise-auth";
 import { mapQuote } from "../../../lib/quote-mapping";
-import { etiquettes, nomCourt, parJour, resumeFil } from "../../../lib/messages-pro";
+import { dernierVu, etiquettes, nomCourt, parJour, resumeFil } from "../../../lib/messages-pro";
 import { argentClient, correspondAuContact } from "../../../lib/contacts-pro";
 import { livraisons } from "../../../lib/calendrier-pro";
 import { bonsDe } from "../../../lib/fournitures-serveur";
@@ -14,6 +14,9 @@ import { getSupabaseAdmin } from "../../../lib/supabase";
 import { prefsCompte } from "../../../lib/compte-serveur";
 import { accesReseau } from "../../../lib/reseau";
 import { traductionPublique } from "../../../lib/traduction-messages";
+import { particuliersBloquesPar } from "../../../lib/blocages";
+import { piecesDevis, piecesPubliques } from "../../../lib/pieces-radar";
+import { liensDesPieces, signerPiecesDevis } from "../../../lib/pieces-radar-serveur";
 
 // Messages (maquette PRO-12) : une seule messagerie pour les fils des devis
 // (le client écrit depuis sa page de signature ou Koji Client, table
@@ -41,9 +44,11 @@ async function charger(entreprise, db) {
   const ids = quotes.map((q) => q.id);
   const msgs = [];
   for (let i = 0; i < ids.length; i += 200) {
-    const { data } = await entreprise.supabase.from("quote_messages").select("id, quote_id, text, author_email, author_name, created_at").in("quote_id", ids.slice(i, i + 200));
+    const { data } = await entreprise.supabase.from("quote_messages").select("id, quote_id, text, author_email, author_name, created_at, quote_message_attachments(*)").in("quote_id", ids.slice(i, i + 200));
     msgs.push(...(data || []));
   }
+  // Pièces jointes des fils devis (ligne 20) : liens signés d'une heure.
+  await signerPiecesDevis(msgs.filter((x) => x.quote_message_attachments?.length));
   const fils = [];
   for (const q of quotes) {
     const m = msgs.filter((x) => x.quote_id === q.id);
@@ -51,7 +56,7 @@ async function charger(entreprise, db) {
     fils.push({
       cle: `devis:${q.id}`, type: "client", pro: false, quoteId: q.id, projectId: q.projectId || "",
       titre: q.client || "Client", sousTitre: titres.get(q.projectId) || q.project || q.workDescription?.slice(0, 40) || "",
-      messages: m.map((x) => ({ id: x.id, texte: x.text || "", le: x.created_at, entreprise: Boolean(email) && String(x.author_email || "").toLowerCase() === email, auteur: x.author_name || "" }))
+      messages: m.map((x) => ({ id: x.id, texte: x.text || "", le: x.created_at, entreprise: Boolean(email) && String(x.author_email || "").toLowerCase() === email, auteur: x.author_name || "", pieces: piecesDevis(x.quote_message_attachments) }))
     });
   }
   const radar = new Map();
@@ -59,25 +64,43 @@ async function charger(entreprise, db) {
     if (!radar.has(m.offerId)) radar.set(m.offerId, []);
     radar.get(m.offerId).push(m);
   }
-  for (const [offerId, m] of radar) {
+  // Client bloqué par l'entreprise (lib/blocages.js) : fil marqué « bloque »,
+  // sans ses messages.
+  const clientsBloques = particuliersBloquesPar(db, userId);
+  const liens = await liensDesPieces([...radar.values()].flat().filter((m) => m.pieces?.length));
+  for (const [offerId, tous] of radar) {
     const o = (db.chantierOffres || []).find((x) => x.id === offerId);
     if (!o) continue;
+    const bloque = clientsBloques.has(o.userId);
+    const m = bloque ? tous.filter((x) => x.senderType !== "particulier") : tous;
+    const reponses = new Map(tous.filter((x) => x.kind === "rdv_response" && x.respondsToId).map((x) => [x.respondsToId, x.rdvStatus]));
     fils.push({
-      cle: `radar:${offerId}`, type: "radar", pro: false, offreId: offerId, projectId: "",
+      cle: `radar:${offerId}`, type: "radar", pro: false, offreId: offerId, projectId: "", bloque,
+      // « Vu » : le client a ouvert le fil (Koji Client) à cette date.
+      vuLe: db.filsLusClient?.[o.userId]?.[`${offerId}:${userId}`] || "",
       titre: nomCourt(o.clientName), sousTitre: [o.metier, String(o.description || "").slice(0, 50)].filter(Boolean).join(" · "),
       // traduction : message écrit dans la langue de l'artisan, envoyé en
-      // français (son original reste consultable).
-      messages: m.map((x) => ({ id: x.id, texte: x.message || "", le: x.createdAt, entreprise: x.senderType === "entreprise", kind: x.kind || "text", traduction: traductionPublique(x) }))
+      // français (son original reste consultable). Visites (lot C) : date,
+      // réponse, et si la proposition a déjà reçu sa réponse.
+      messages: m.map((x) => ({
+        id: x.id, texte: x.message || "", le: x.createdAt, entreprise: x.senderType === "entreprise", kind: x.kind || "text", traduction: traductionPublique(x),
+        rdvDate: x.rdvDate || null, respondsToId: x.respondsToId || null, rdvStatus: x.rdvStatus || null,
+        repondu: x.kind === "rdv_proposal" ? reponses.has(x.id) : false, reponse: x.kind === "rdv_proposal" ? reponses.get(x.id) || null : null,
+        auteur: x.auteur || "", pieces: piecesPubliques(x.pieces, liens)
+      }))
     });
   }
   // Demandes reçues par la KojiPage (PRO-13.1) : la demande du client, puis
-  // les réponses envoyées par e-mail.
-  for (const d of (db.companySiteLeads || []).filter((x) => x.userId === userId)) {
+  // les échanges. Lot C : une demande reliée à un compte Koji (clientUserId)
+  // a un fil à double sens (le client répond dans Koji Client).
+  const leads = (db.companySiteLeads || []).filter((x) => x.userId === userId);
+  const liensKojiPage = await liensDesPieces(leads.flatMap((d) => (d.messages || []).filter((m) => m.pieces?.length)));
+  for (const d of leads) {
     const premier = d.message || (d.projet ? texteProjet(d.projet).split(String.fromCharCode(10)).join(" · ") : "Demande de devis");
     fils.push({
-      cle: `kojipage:${d.id}`, type: "kojipage", pro: false, leadId: d.id, projectId: "",
+      cle: `kojipage:${d.id}`, type: "kojipage", pro: false, leadId: d.id, projectId: "", espaceKoji: Boolean(d.clientUserId),
       titre: clientAffiche(d).nom || "Client", sousTitre: `KojiPage · ${d.prestation || d.projet?.piece || "demande de devis"}`,
-      messages: [{ id: `${d.id}-0`, texte: premier, le: d.createdAt, entreprise: false }, ...(d.messages || []).map((m, i) => ({ id: `${d.id}-${i + 1}`, texte: m.texte, le: m.le, entreprise: true }))]
+      messages: [{ id: `${d.id}-0`, texte: premier, le: d.createdAt, entreprise: false }, ...(d.messages || []).map((m, i) => ({ id: m.id || `${d.id}-${i + 1}`, texte: m.texte, le: m.le, entreprise: m.entreprise !== false, kind: m.kind || "text", rdvDate: m.rdvDate || null, rdvStatus: m.rdvStatus || null, pieces: piecesPubliques(m.pieces, liensKojiPage) }))]
     });
   }
   // Échanges du Réseau pro (PRO-14) : les fils « Pros » de la messagerie.
@@ -166,7 +189,9 @@ const OUTIL = {
   }
 };
 
-async function suggestion(db, userId, fil, contexte) {
+// Fils Radar (ligne 32) : seulement deux réponses proposées, aucune mise à
+// jour à reporter (pas de chantier ni de fiche client avant la visite).
+async function suggestion(db, userId, fil, contexte, { reponsesSeules = false } = {}) {
   db.suggestionsMessages = db.suggestionsMessages || {};
   const mes = (db.suggestionsMessages[userId] = db.suggestionsMessages[userId] || {});
   const dernier = [...fil.messages].sort((a, b) => String(a.le).localeCompare(String(b.le))).at(-1);
@@ -181,7 +206,8 @@ async function suggestion(db, userId, fil, contexte) {
       tools: [OUTIL], tool_choice: { type: "tool", name: OUTIL.name },
       messages: [{ role: "user", content: `Chantier : ${contexte?.chantier || "?"}\nLivraisons prévues : ${JSON.stringify(contexte?.bons || [])}\n\nDerniers messages :\n${fil.messages.slice(-6).map((m) => `${m.entreprise ? "Entreprise" : "Client"} : ${m.texte}`).join("\n")}` }]
     });
-    const lu = r.content.find((b) => b.type === "tool_use")?.input || {};
+    const lu = { ...(r.content.find((b) => b.type === "tool_use")?.input || {}) };
+    if (reponsesSeules) lu.action = "rien";
     const bon = (contexte?.bons || []).find((b) => b.id === lu.bonId);
     mes[fil.cle] = {
       messageId: dernier.id, etat: lu.action === "rien" ? "rien" : "propose", action: lu.action === "livraison" && !bon ? "note" : lu.action,
@@ -215,16 +241,16 @@ export async function GET(request) {
     const contexte = f.type === "client" ? contexteDevis(db, userId, f, ctx) : f.type === "reseau" ? { chantier: "Réseau pro", etiquettes: [{ texte: "Réseau pro · sans jeton", alerte: false }, ...(f.retenu ? [{ texte: "Retenu", alerte: false }] : [])], details: [["Sujet", f.sousTitre.replace(/^Réseau pro · /, "")]], documents: [{ titre: "Ouvrir dans le Réseau pro", lien: `/reseau-pro?tab=echanges&e=${f.echangeId}` }], dansCeFil: `${f.titre} et vous, entre professionnels.` } : f.type === "kojipage" ? (() => {
       const d = (db.companySiteLeads || []).find((x) => x.id === f.leadId) || {};
       const etat = etatDemande(d);
-      return { chantier: "Demande KojiPage", etiquettes: [{ texte: "Demande KojiPage · sans jeton", alerte: false }, { texte: ETATS_DEMANDE[etat], alerte: etat === "a_repondre" }], details: [["Demande", (d.projet ? texteProjet(d.projet) : d.message || "").slice(0, 200)], d.city ? ["Ville", d.city] : null].filter(Boolean), documents: [{ titre: "Fiche de la demande", lien: `/kojipage/demandes?id=${d.id}` }], dansCeFil: `${f.titre} et vous. Vos réponses partent par e-mail.` };
+      return { chantier: "Demande KojiPage", etiquettes: [{ texte: "Demande KojiPage · sans jeton", alerte: false }, { texte: ETATS_DEMANDE[etat], alerte: etat === "a_repondre" }], details: [["Demande", (d.projet ? texteProjet(d.projet) : d.message || "").slice(0, 200)], d.city ? ["Ville", d.city] : null].filter(Boolean), documents: [{ titre: "Fiche de la demande", lien: `/kojipage/demandes?id=${d.id}` }], dansCeFil: d.clientUserId ? `${f.titre} et vous. Le client lit vos réponses dans Koji et vous répond ici.` : `${f.titre} et vous. Vos réponses partent par e-mail.` };
     })() : (() => {
       const o = (db.chantierOffres || []).find((x) => x.id === f.offreId);
       return { chantier: o?.metier || "Demande Radar", etiquettes: [{ texte: "Demande du Radar", alerte: false }], details: [["Demande", String(o?.description || "").slice(0, 160)]], documents: [{ titre: "Fiche de la demande", lien: `/marketplace/${f.offreId}` }], dansCeFil: `${f.titre} et vous.` };
     })();
     db.messagesLus = db.messagesLus || {};
     db.messagesLus[userId] = { ...(db.messagesLus[userId] || {}), [cle]: new Date().toISOString() };
-    const { s } = f.type === "client" ? await suggestion(db, userId, f, contexte) : { s: null };
+    const { s } = f.type === "client" ? await suggestion(db, userId, f, contexte) : f.type === "radar" && !f.bloque ? await suggestion(db, userId, f, contexte, { reponsesSeules: true }) : { s: null };
     await writeDb(db);
-    return ok({ fil: { ...resumeFil(f, { luLe: new Date().toISOString(), aujourdhui: today() }), quoteId: f.quoteId || "", offreId: f.offreId || "", leadId: f.leadId || "", echangeId: f.echangeId || "" }, jours: parJour(f.messages, today()), contexte, suggestion: s, langue: prefsCompte(db, userId).langue, reponses: db.reponsesEnregistrees?.[userId] || REPONSES_DEFAUT });
+    return ok({ fil: { ...resumeFil(f, { luLe: new Date().toISOString(), aujourdhui: today() }), quoteId: f.quoteId || "", offreId: f.offreId || "", leadId: f.leadId || "", espaceKoji: Boolean(f.espaceKoji), echangeId: f.echangeId || "", vuId: dernierVu(f.messages, f.vuLe || "") }, jours: parJour(f.messages, today()), contexte, suggestion: s, langue: prefsCompte(db, userId).langue, reponses: db.reponsesEnregistrees?.[userId] || REPONSES_DEFAUT });
   }
   return ok(vueListe(db, userId, ctx.fils));
 }

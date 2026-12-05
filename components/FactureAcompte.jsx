@@ -40,8 +40,11 @@ export function FactureAcompte({ quote, totals, client, debut, pourcentagePrevu,
   const [erreur, setErreur] = useState("");
 
   const montant = brouillon ? Number(brouillon.amountTtc) || 0 : montantAcompte(totals.ttc, pourcentage);
-  // Signé au domicile (PRO-03.7) : aucun paiement avant 7 jours.
+  // Signé au domicile (PRO-03.7) : aucun paiement avant 7 jours ; signé en
+  // ligne : après le délai de rétractation, sauf démarrage anticipé (lot B).
+  // La facture se programme : elle partira seule ce jour-là, au matin.
   const bloqueJusquau = quote?.acompteAPartirDu && quote.acompteAPartirDu > aujourdhui() ? quote.acompteAPartirDu : "";
+  const domicile = quote?.signatureLieu === "domicile";
   const tva = tvaIncluse(montant, totals.vatRate);
   const signeLe = quote?.signedAt ? ` · signé le ${jourCourt(quote.signedAt)}` : "";
 
@@ -78,6 +81,12 @@ export function FactureAcompte({ quote, totals, client, debut, pourcentagePrevu,
       if (!facture) facture = await creer();
       if (!envoyer) {
         onDone?.(facture, `Facture d'acompte ${facture.invoiceNumber} enregistrée en brouillon.`);
+        return;
+      }
+      if (bloqueJusquau) {
+        if (!email) throw new Error("L'envoi programmé part par e-mail : coche « E-mail avec le PDF ».");
+        const { invoice } = await apiSend("/api/invoices", { id: facture.id, action: "programmer", to: adresse.trim(), message }, "PATCH");
+        onDone?.(invoice, `Facture d'acompte ${invoice.invoiceNumber} programmée : elle partira le ${jourCourt(bloqueJusquau)} au matin à ${adresse.trim()}.`);
         return;
       }
       const { invoice } = await apiSend("/api/invoices", { id: facture.id, action: "send", email, to: adresse.trim(), message }, "PATCH");
@@ -165,7 +174,10 @@ export function FactureAcompte({ quote, totals, client, debut, pourcentagePrevu,
         </div>
 
         {bloqueJusquau ? (
-          <p className="notice">Signé chez le client : aucun paiement avant le {jourCourt(bloqueJusquau)} (Code de la consommation, L221-10). Enregistre la facture en brouillon ; elle pourra partir à partir de cette date.</p>
+          <p className="notice">{domicile
+            ? <>Signé chez le client : aucun paiement avant le {jourCourt(bloqueJusquau)} (Code de la consommation, L221-10).</>
+            : <>Délai de rétractation en cours, sans demande de démarrage anticipé : l'acompte se demande à partir du {jourCourt(bloqueJusquau)}.</>}
+            {" "}Programme la facture : Koji l'enverra ce jour-là, au matin.</p>
         ) : null}
         {erreur ? <p className="err" role="alert">{erreur}</p> : null}
 
@@ -173,8 +185,8 @@ export function FactureAcompte({ quote, totals, client, debut, pourcentagePrevu,
           {!brouillon ? (
             <button type="button" className="btn btn-sec" onClick={() => valider(false)} disabled={Boolean(envoi)}>{envoi === "brouillon" ? "Enregistrement…" : "Enregistrer en brouillon"}</button>
           ) : null}
-          <button type="button" className="btn btn-main" onClick={() => valider(true)} disabled={Boolean(envoi) || Boolean(bloqueJusquau)}>
-            <IconSend />{envoi === "envoi" ? "Envoi…" : "Envoyer la facture d'acompte"}
+          <button type="button" className="btn btn-main" onClick={() => valider(true)} disabled={Boolean(envoi) || Boolean(brouillon?.envoiProgramme?.le && bloqueJusquau)}>
+            <IconSend />{envoi === "envoi" ? "Envoi…" : bloqueJusquau ? (brouillon?.envoiProgramme?.le ? `Programmée pour le ${jourCourt(bloqueJusquau)}` : `Programmer l'envoi le ${jourCourt(bloqueJusquau)}`) : "Envoyer la facture d'acompte"}
           </button>
         </div>
       </section>

@@ -1,0 +1,43 @@
+/* Koji Client · écrans de compte du particulier (connexion par mot de
+   passe, inscription, mot de passe oublié, nouveau mot de passe, lien
+   expiré). Charte Client (audit du 1er déc., n° 26, 35, 36, 37) : marine
+   #101529, sable #E7D8C5, riz #F8F6F1, lignes #E6E2DA, gris #6B6A66,
+   angles droits, ni ombre, ni dégradé, ni jaune. */
+
+.kc-auth .kc3-spc{gap:14px}
+.kc-auth .kc-fld .kc-auth-mdp{position:relative;display:flex}
+.kc-auth .kc-fld .kc-auth-mdp input{padding-right:44px}
+.kc-auth .kc-fld .kc-auth-oeil{position:absolute;right:6px;top:50%;transform:translateY(-50%);background:none;border:0;padding:6px;color:#6B6A66;cursor:pointer}
+.kc-auth .kc-auth-ligne{display:flex;justify-content:space-between;align-items:baseline;gap:12px}
+
+/* Onglets Connexion / Créer un compte. */
+.kc-auth .kc-auth-onglets{display:flex;border-bottom:1px solid #E6E2DA;margin-bottom:6px}
+.kc .kc-auth-onglets button{flex:1;padding:10px 12px;font:inherit;font-size:14px;font-weight:600;color:#6B6A66;background:transparent;border:0;border-bottom:2px solid transparent;cursor:pointer}
+.kc .kc-auth-onglets button.on{color:#101529;border-bottom-color:#101529}
+
+/* Règles du mot de passe (PRO-00.1), cochées au fur et à mesure. */
+.kc-auth .kc-auth-regles{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:6px;font-size:13px;color:#6B6A66}
+.kc-auth .kc-auth-regles li{display:flex;gap:8px;align-items:center}
+.kc-auth .kc-auth-regles li::before{content:"";width:14px;height:14px;border:1px solid #B9BBC6;flex:none}
+.kc-auth .kc-auth-regles li.ok{color:#101529}
+.kc-auth .kc-auth-regles li.ok::before{background:#101529;border-color:#101529;box-shadow:inset 0 0 0 3px #FFFFFF}
+
+/* Boutons Google et Apple (components/SsoButtons.jsx) dans la charte. */
+.kc-auth .btn.btn-sec{display:flex;align-items:center;justify-content:center;gap:8px;height:46px;background:#FFFFFF;color:#101529;border:1px solid #101529;border-radius:0;font:inherit;font-size:14px;font-weight:600;cursor:pointer}
+.kc-auth .btn.btn-sec:hover{background:#F8F6F1}
+.kc-auth .btn.btn-sec[disabled]{opacity:.6;cursor:not-allowed}
+
+/* Liens et case à cocher de components/ConsentementInscription.jsx. */
+.kc-auth a.link{color:#101529;text-decoration:underline}
+.kc-auth input[type="checkbox"]{accent-color:#101529}
+.kc-auth .kc-auth-carte{display:flex;justify-content:space-between;align-items:center;gap:12px;width:100%;padding:14px 16px;border:1px solid #E6E2DA;background:#FFFFFF;color:#101529;font:inherit;font-size:14px;cursor:pointer;text-align:left}
+.kc-auth .kc-auth-carte span{color:#6B6A66;font-size:13px}
+
+/* Cadre « unique » (components/ClientAuthCadre.jsx) : un seul formulaire. */
+@media (max-width:899px){
+  .kc-auth .kc-auth-unique{padding:16px 16px 24px}
+  .kc-auth .kc-auth-unique .kc3-a,.kc-auth .kc-auth-unique .kc-auth-titre{display:none}
+}
+
+/* Variables lues par components/SsoButtons.jsx et ConsentementInscription.jsx. */
+.kc-auth{--ink:#101529;--grey:#6B6A66;--line:#E6E2DA;--card:#FFFFFF}

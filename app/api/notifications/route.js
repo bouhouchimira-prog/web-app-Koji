@@ -6,6 +6,7 @@ import { sendClientAccessEmail } from "../../../lib/mailer";
 import { isEmail } from "../../../lib/validators";
 import { findUserById } from "../../../lib/users";
 import { categorieDe, estArchivee } from "../../../lib/notifications-pro";
+import { notificationsVisibles } from "../../../lib/blocages";
 
 // Notifications are read by both company/pro accounts (Supabase session) and
 // particulier client-portal accounts (signed portal token, see
@@ -14,7 +15,7 @@ import { categorieDe, estArchivee } from "../../../lib/notifications-pro";
 async function resolveRequesterId(request, body, db) {
   const companyScope = body ? await resolveUserId(request, body, db) : await getUserScope(request, db);
   if (companyScope) return companyScope;
-  return getVerifiedPortalUserId(request, body);
+  return await getVerifiedPortalUserId(request, body);
 }
 
 function normalizeNotification(notification) {
@@ -37,7 +38,8 @@ async function isCompanyAccount(db, requesterId) {
 }
 
 async function forRequester(items, db, requesterId) {
-  if (!(await isCompanyAccount(db, requesterId))) return items;
+  // Particulier : rien des entreprises qu'il a bloquées (lib/blocages.js).
+  if (!(await isCompanyAccount(db, requesterId))) return notificationsVisibles(db, requesterId, items);
   return items.filter((n) => n.audience !== "worker" && n.accountType !== "particulier");
 }
 
@@ -72,12 +74,15 @@ export async function PATCH(request) {
     if (!email) return badRequest("Aucune adresse email disponible pour ce destinataire.");
     const emailError = isEmail(email);
     if (emailError) return badRequest(emailError);
+    // Le mot de passe provisoire n'est plus gardé dans la notification
+    // (lot A1) : sans lui, l'e-mail renvoie vers « Mot de passe oublié ».
     const { ok: sent, error: mailError } = await sendClientAccessEmail({
       email,
       identifier: meta.portalIdentifier,
-      password: meta.password,
+      password: meta.password || "",
       loginUrl: meta.loginUrl,
-      quoteNumber: meta.quoteNumber
+      quoteNumber: meta.quoteNumber,
+      existingAccount: !meta.password
     });
     if (!sent) return badRequest(`Envoi impossible: ${mailError || "erreur inconnue"}`, 502);
     return ok({ sent: true });

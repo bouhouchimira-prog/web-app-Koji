@@ -25,6 +25,7 @@ class ProEnvoiDevisScreen extends StatefulWidget {
     required this.lignes,
     required this.lots,
     required this.onEnvoyer,
+    this.message,
     this.onApercu,
     this.maintenant = DateTime.now,
   });
@@ -45,6 +46,10 @@ class ProEnvoiDevisScreen extends StatefulWidget {
 
   /// Envoie et renvoie une erreur à afficher, ou null si c'est parti.
   final Future<String?> Function(EnvoiDevisChoix choix) onEnvoyer;
+
+  /// Message déjà préparé (écran Versions, PRO-03.6) ; sinon le message
+  /// proposé par défaut.
+  final String? message;
   final Future<void> Function(EnvoiDevisChoix choix)? onApercu;
   final DateTime Function() maintenant;
 
@@ -58,7 +63,7 @@ class _ProEnvoiDevisScreenState extends State<ProEnvoiDevisScreen> {
   late String _solde = soldeDe(widget.solde);
   late num _tva = widget.tva;
   late final _message = TextEditingController(
-      text: messageEnvoi(client: widget.client, projet: widget.projet, debut: widget.debut));
+      text: widget.message ?? messageEnvoi(client: widget.client, projet: widget.projet, debut: widget.debut));
   late final _adresse = TextEditingController(text: widget.email);
   late final _telephone = TextEditingController(text: widget.telephone);
   late bool _modifierClient = widget.email.isEmpty;
@@ -310,6 +315,12 @@ class _ProEnvoiDevisScreenState extends State<ProEnvoiDevisScreen> {
                 ),
               ],
             ),
+          // Client sans e-mail (audit 1, n° 8) : prévenu, pas bloqué.
+          if (avertissementSansEmail(kojiClient: _kojiClient, adresse: _adresse.text).isNotEmpty) ...[
+            const SizedBox(height: 6),
+            Text(avertissementSansEmail(kojiClient: _kojiClient, adresse: _adresse.text),
+                style: da.text(12, color: da.grey)),
+          ],
           const SizedBox(height: 14),
           _lab(da, 'Devis ${widget.numero}'),
           const SizedBox(height: 2),

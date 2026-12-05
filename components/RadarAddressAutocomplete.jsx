@@ -27,20 +27,26 @@ function PinIcon() {
 // — sans ca, un client qui tape une adresse precise sans jamais cliquer de
 // suggestion reste bloque sans aucun moyen de continuer (bug remonte le 7
 // septembre).
-export function RadarAddressAutocomplete({ value, onChange, onSelect, onManualSubmit }) {
+//
+// variante="ville" (maquette PRO-13.5, 30 nov.) : seules les communes sont
+// proposées (`type=municipality`), chacune avec son code postal ; sert à
+// « Ville du chantier », l'adresse exacte n'étant demandée qu'à la
+// confirmation d'une visite. Sans variante, le comportement est inchangé.
+export function RadarAddressAutocomplete({ value, onChange, onSelect, onManualSubmit, variante = "adresse", id, autoFocus = true, placeholder }) {
   const [suggestions, setSuggestions] = useState([]);
+  const ville = variante === "ville";
 
   useEffect(() => {
     const query = value.trim();
     if (query.length < 3) { setSuggestions([]); return; }
     const handle = setTimeout(() => {
-      fetch(`https://api-adresse.data.gouv.fr/search/?q=${encodeURIComponent(query)}&limit=5`)
+      fetch(`https://api-adresse.data.gouv.fr/search/?q=${encodeURIComponent(query)}&limit=5${ville ? "&type=municipality" : ""}`)
         .then((r) => r.json())
         .then((data) => setSuggestions(data.features || []))
         .catch(() => setSuggestions([]));
     }, 350);
     return () => clearTimeout(handle);
-  }, [value]);
+  }, [value, ville]);
 
   function handleSubmit(event) {
     event.preventDefault();
@@ -53,14 +59,15 @@ export function RadarAddressAutocomplete({ value, onChange, onSelect, onManualSu
     <label className="radar-field radar-address-field">
       <form className="address-autocomplete-row" onSubmit={handleSubmit}>
         <input
+          id={id}
           type="text"
           value={value}
           onChange={(e) => onChange(e.target.value)}
-          placeholder="Numéro, rue, ville, code postal"
+          placeholder={placeholder || (ville ? "Ville ou code postal" : "Numéro, rue, ville, code postal")}
           autoComplete="off"
-          autoFocus
+          autoFocus={autoFocus}
         />
-        <button type="submit" className="radar-chat-send" disabled={!value.trim()} aria-label="Valider cette adresse">
+        <button type="submit" className="radar-chat-send" disabled={!value.trim()} aria-label={ville ? "Valider cette ville" : "Valider cette adresse"}>
           <SendIcon />
         </button>
       </form>
@@ -70,7 +77,7 @@ export function RadarAddressAutocomplete({ value, onChange, onSelect, onManualSu
             <li key={feature.properties.id}>
               <button type="button" onClick={() => { onSelect(feature); setSuggestions([]); }}>
                 <PinIcon />
-                {feature.properties.label}
+                {ville && feature.properties.postcode ? `${feature.properties.label} (${feature.properties.postcode})` : feature.properties.label}
               </button>
             </li>
           ))}

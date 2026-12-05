@@ -6,6 +6,9 @@ import { ClientTopbar, CHARTE_CLIENT } from "../../../components/ClientTopbar";
 import { ClientNotifIcone } from "../../../components/ClientNotifIcone";
 import { estPourClient, heureNotification, parJour, CE_QUE_KOJI_ENVOIE, OU_LES_RETROUVER } from "../../../lib/notifications-client";
 import "../cli03.css";
+import { LienConnexionRetour } from "../../../components/LienConnexionRetour";
+import { compteClient } from "../../../lib/compte-client-navigateur";
+import { PrevenirSupport } from "../../../components/PrevenirSupport";
 
 // Koji Client · Notifications (maquette CLI-04). Liste par jour ; non lue =
 // titre gras et point marine ; l'action attend dans le détail
@@ -13,17 +16,13 @@ import "../cli03.css";
 // lit la session (cookie du particulier), jamais un identifiant envoyé par
 // le navigateur.
 
-function compteLocal() {
-  if (typeof window === "undefined") return null;
-  try { return JSON.parse(localStorage.getItem("koji-user") || "null"); } catch { return null; }
-}
-
 export default function ClientNotificationsPage() {
   const [etat, setEtat] = useState("chargement"); // chargement | pret | erreur | deconnecte
   const [notifications, setNotifications] = useState([]);
 
-  const charger = useCallback(() => {
-    if (!compteLocal()?.id) { setEtat("deconnecte"); return; }
+  const charger = useCallback(async () => {
+    // Audit n° 6 : sans copie dans le navigateur, le site dit si la session vaut.
+    if (!(await compteClient())?.id) { setEtat("deconnecte"); return; }
     setEtat("chargement");
     fetch("/api/notifications", { credentials: "same-origin" })
       .then(async (r) => {
@@ -50,7 +49,7 @@ export default function ClientNotificationsPage() {
         <main className="kc-m">
           <div className="kc-body" style={{ maxWidth: 520 }}>
             <p className="kc-p">Connectez-vous pour retrouver vos notifications.</p>
-            <Link className="kc-btn" href="/login?type=particulier">Se connecter</Link>
+            <LienConnexionRetour />
           </div>
         </main>
       </div>
@@ -72,7 +71,7 @@ export default function ClientNotificationsPage() {
     </div>
   ));
   const corps = etat === "erreur" ? (
-    <div className="kc-err"><span>Vos notifications n'ont pas pu être chargées.</span><button type="button" className="kc-sec" onClick={charger}>Réessayer</button></div>
+    <div className="kc-err"><span>Vos notifications n'ont pas pu être chargées.</span><button type="button" className="kc-sec" onClick={charger}>Réessayer</button><PrevenirSupport /></div>
   ) : etat === "chargement" ? (
     <p className="kc-vide">Chargement…</p>
   ) : notifications.length === 0 ? (
@@ -112,7 +111,7 @@ export default function ClientNotificationsPage() {
           {etat === "erreur" ? (
             <>
               <p className="kc-s">Vos notifications n'ont pas pu être chargées.</p>
-              <button type="button" className="kc-sec" onClick={charger}>Réessayer</button>
+              <button type="button" className="kc-sec" onClick={charger}>Réessayer</button><PrevenirSupport />
             </>
           ) : etat === "chargement" ? (
             <p className="kc-s">Chargement…</p>

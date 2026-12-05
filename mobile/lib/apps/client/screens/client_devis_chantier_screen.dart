@@ -5,16 +5,20 @@ import 'package:url_launcher/url_launcher.dart';
 
 import 'package:koji/app/koji_web_api_client.dart';
 import 'package:koji/app/koji_web_api_config.dart';
+import 'package:koji/apps/client/client_chantier_suivi.dart';
 import 'package:koji/apps/client/client_chantier_widgets.dart';
+import 'package:koji/apps/client/client_devis_demandes.dart';
+import 'package:koji/apps/client/client_fin_chantier.dart';
 import 'package:koji/apps/client/client_paiement_en_ligne.dart';
 import 'package:koji/apps/client/client_photos_chantier.dart';
 import 'package:koji/apps/client/client_shell.dart';
 import 'package:koji/apps/client/client_signature_pad.dart';
+import 'package:koji/apps/client/signature_lien/signature_lien_api.dart' show empreinteVersion, messageNouvelleVersion;
 import 'package:koji/design/koji_client_charte.dart';
 import 'package:koji/design/koji_icons.dart';
-import 'package:koji/design/koji_tokens.dart';
 import 'package:koji/features/marketplace/providers/marketplace_providers.dart';
 import 'package:koji/features/marketplace/repository/marketplace_repository.dart';
+import 'package:koji/apps/client/client_prevenir_support.dart';
 
 const _onglets = [
   ('devis', 'Devis'),
@@ -86,11 +90,12 @@ class _ClientDevisChantierScreenState
   // « Photos du chantier » (Documents) ouvertes.
   bool _galerie = false;
 
-  // « Signaler quelque chose ».
+  // « Signaler quelque chose » (pendant les travaux) ouvert.
   bool _signaler = false;
-  final _message = TextEditingController();
-  bool _envoiAlerte = false;
-  String _etatAlerte = '';
+
+  // Fin de chantier : « », « probleme » ou « avis » ouvert.
+  String _finVue = '';
+  final _finCle = GlobalKey();
 
   @override
   void initState() {
@@ -108,7 +113,6 @@ class _ClientDevisChantierScreenState
   void dispose() {
     _signature.removeListener(_rafraichir);
     _signature.dispose();
-    _message.dispose();
     super.dispose();
   }
 
@@ -157,6 +161,10 @@ class _ClientDevisChantierScreenState
   Future<void> _actualiser() async {
     setState(() => _vueSignee = null);
     ref.invalidate(clientChantierSiteProvider(widget.quoteId));
+    ref.invalidate(clientSousTraitanceProvider(widget.quoteId));
+    ref.invalidate(clientAccordRealisationProvider(widget.quoteId));
+    ref.invalidate(clientMessagesProjetProvider);
+    ref.invalidate(clientFilOuvrageProvider);
   }
 
   Future<void> _signer(Map<String, dynamic> regles) async {
@@ -178,6 +186,9 @@ class _ClientDevisChantierScreenState
                 demandeExpresse: regles['demarrage'] != null && _demarrage,
                 consent: _accord,
                 signature: image,
+                empreinte: empreinteVersion(_vueSignee ??
+                    ref.read(clientChantierSiteProvider(widget.quoteId)).valueOrNull ??
+                    const {}),
               );
       final exemplaire = mapSite(reponse['exemplaire']);
       final vue = reponse['vue'];
@@ -194,6 +205,15 @@ class _ClientDevisChantierScreenState
       ref.invalidate(clientProjetsProvider);
     } catch (err) {
       if (!mounted) return;
+      if (err is KojiWebApiException && err.statusCode == 409) {
+        // Nouvelle version envoyée pendant la lecture (PRO-03.6) : la page
+        // se recharge, le client la lit avant de signer.
+        await _actualiser();
+        if (mounted) {
+          setState(() => _erreur = err.message.isNotEmpty ? err.message : messageNouvelleVersion);
+        }
+        return;
+      }
       setState(() => _erreur = err is KojiWebApiException
           ? err.message
           : "La signature n'a pas pu être enregistrée.");
@@ -231,28 +251,6 @@ class _ClientDevisChantierScreenState
           : "La rétractation n'a pas pu être enregistrée.");
     } finally {
       if (mounted) setState(() => _envoiRetractation = false);
-    }
-  }
-
-  Future<void> _envoyerAlerte(Map<String, dynamic> vue) async {
-    final texte = _message.text.trim();
-    if (texte.isEmpty || _envoiAlerte) return;
-    setState(() {
-      _envoiAlerte = true;
-      _etatAlerte = '';
-    });
-    try {
-      await ref.read(marketplaceRepositoryProvider).signalerChantier(
-            quoteId: widget.quoteId,
-            projectId: texteSite(vue['projectId']),
-            message: texte,
-          );
-      _message.clear();
-      if (mounted) setState(() => _etatAlerte = 'envoye');
-    } catch (_) {
-      if (mounted) setState(() => _etatAlerte = 'erreur');
-    } finally {
-      if (mounted) setState(() => _envoiAlerte = false);
     }
   }
 
@@ -338,8 +336,8 @@ class _ClientDevisChantierScreenState
     );
 
     // Téléphone : la barre du bas, sauf pendant la signature (maquette).
-    final telephone = MediaQuery.sizeOf(context).width < KojiBreakpoints.wide;
-    if (!telephone || sansBarre) return page;
+    // Tablette comme téléphone (revue du 30 nov.).
+    if (sansBarre) return page;
     return ClientPageAvecBarre(
       onglet: onglet == 'paiements' ? '/client/paiements' : '/client-home',
       child: page,
@@ -377,6 +375,7 @@ class _ClientDevisChantierScreenState
           secondaire: true,
           onPressed: () =>
               ref.invalidate(clientChantierSiteProvider(widget.quoteId))),
+      ClPrevenirSupport(page: 'app/client/devis/${widget.quoteId}'),
     ];
   }
 
@@ -407,6 +406,48 @@ class _ClientDevisChantierScreenState
           '${texteSite(vue['entreprise'])}${version > 1 ? ' · version $version' : ''}'
         );
     }
+  }
+
+  /// « Signer l'avenant » : la page de signature de l'avenant sur le site
+  /// (même écran et mêmes preuves que le lien reçu par e-mail).
+  Future<void> _ouvrirLienSite(String lien) async {
+    final uri = Uri.tryParse('${KojiWebApiConfig.baseUrl}$lien');
+    if (uri == null) return;
+    try {
+      await launchUrl(uri, mode: LaunchMode.externalApplication);
+    } catch (_) {
+      _dire("Impossible d'ouvrir l'avenant.");
+    }
+  }
+
+  /// Avenants du devis signé (PRO-05 ; audit 5, n° 57) : à signer, signés,
+  /// refusés ou expirés, avec le PDF.
+  List<Widget> _avenants() {
+    final avenants =
+        ref.watch(clientAvenantsDevisProvider(widget.quoteId)).valueOrNull ??
+            const <Map<String, dynamic>>[];
+    if (avenants.isEmpty) return const [];
+    return [
+      const ClSection('Avenants'),
+      for (final a in avenants) ...[
+        ClRangee(
+          icone: ClIcones.document,
+          titre: '${texteSite(a['titre'])}'
+              '${a['etat'] == 'a_signer' ? ' · à signer' : a['etat'] == 'signe' ? ' · signé' : ''}',
+          detail: [texteSite(a['detail']), texteSite(a['motif'])]
+              .where((t) => t.isNotEmpty)
+              .join(' · '),
+        ),
+        if (a['etat'] == 'a_signer' && texteSite(a['lienSignature']).isNotEmpty)
+          ClBouton("Signer l'avenant",
+              onPressed: () => _ouvrirLienSite(texteSite(a['lienSignature']))),
+        if (texteSite(a['pdf']).isNotEmpty)
+          ClBouton('Télécharger le PDF',
+              secondaire: true,
+              onPressed: () =>
+                  _ouvrirFichier(texteSite(a['pdf']), texteSite(a['titre']))),
+      ],
+    ];
   }
 
   // ─── Devis ──────────────────────────────────────────────────────────
@@ -481,6 +522,7 @@ class _ClientDevisChantierScreenState
         if (devis['etat'] == 'signe')
           ClNote('Le devis est établi et signé avec $entreprise. Koji '
               'conserve la preuve de signature (date, heure, appareil).'),
+        if (devis['etat'] == 'signe') ..._avenants(),
       ],
     ];
   }
@@ -594,6 +636,12 @@ class _ClientDevisChantierScreenState
       ClBouton('Signer le devis',
           charge: _envoi,
           onPressed: complet ? () => _signer(regles) : null),
+      // « Demander une modification » (PRO-03.6 ; audit 5, n° 31) : la
+      // demande part dans le fil du devis, l'entreprise est prévenue.
+      ClDemandeModification(
+          onEnvoyer: (texte) => ref
+              .read(clientDevisDemandesProvider)
+              .demanderModification(widget.quoteId, texte)),
       if (contact.isNotEmpty)
         ClBouton("Poser une question à l'entreprise",
             secondaire: true, onPressed: () => _contacter(contact)),
@@ -621,7 +669,7 @@ class _ClientDevisChantierScreenState
     final signaler = mapSite(c['signaler']);
     final contact = mapSite(vue['contact']);
     final etapes = listeSite(c['etapes']);
-    return [
+    final blocs = <Widget>[
       Semantics(
         label: 'Avancement',
         value: '${(pourcent * 100).round()} %',
@@ -650,19 +698,32 @@ class _ClientDevisChantierScreenState
           titre: texteSite(prochaine['titre']),
           detail: texteSite(prochaine['texte']),
         ),
-      // Après la réception, une réserve se signale avec la fin de chantier,
-      // que l'app n'a pas encore : seule l'alerte d'avant la réception.
-      if (signaler['mode'] == 'alerte')
+      // Après la réception, pendant la garantie : « Signaler quelque chose »
+      // ouvre « Signaler un problème » de la fin de chantier (une réserve).
+      if (signaler['mode'] == 'reserve')
+        Builder(
+          builder: (ligne) => ClRangee(
+            icone: _icPhoto,
+            titre: 'Signaler quelque chose',
+            detail: texteSite(signaler['sousTitre']),
+            onTap: () => _versProbleme(ligne),
+          ),
+        )
+      // Pendant les travaux : photo et message, reçus par l'entreprise
+      // comme une réserve proposée (audit n° 17, maquette PRO-02.3).
+      else if (signaler['mode'] == 'alerte')
         _signaler
-            ? _formulaireAlerte(vue)
+            ? ClSignalement(
+                quoteId: widget.quoteId,
+                entreprise: texteSite(vue['entreprise']),
+                taches: listeSite(c['taches']),
+                onFermer: () => setState(() => _signaler = false),
+              )
             : ClRangee(
                 icone: _icPhoto,
                 titre: 'Signaler quelque chose',
                 detail: texteSite(signaler['sousTitre']),
-                onTap: () => setState(() {
-                  _signaler = true;
-                  _etatAlerte = '';
-                }),
+                onTap: () => setState(() => _signaler = true),
               ),
       if (contact.isNotEmpty)
         ClRangee(
@@ -672,53 +733,68 @@ class _ClientDevisChantierScreenState
           onTap: () => _contacter(contact),
         ),
       if (etapes.isNotEmpty) _Etapes(etapes),
+      // Fonctions de la page du site, gardées dans l'app (audit n° 19 à 22).
+      if (listeSite(c['taches']).isNotEmpty)
+        ClOuvrages(
+          quoteId: widget.quoteId,
+          projectId: texteSite(vue['projectId']),
+          entreprise: texteSite(vue['entreprise']),
+          taches: listeSite(c['taches']),
+          onValide: () {
+            ref.invalidate(clientChantierSiteProvider(widget.quoteId));
+            setState(() => _vueSignee = null);
+          },
+        ),
+      if (ClFinChantier.aAfficher(mapSite(vue['finChantier'])))
+        ClFinChantier(
+          key: _finCle,
+          quoteId: widget.quoteId,
+          fin: mapSite(vue['finChantier']),
+          entreprise: texteSite(vue['entreprise']),
+          vue: _finVue,
+          onVue: (v) => setState(() => _finVue = v),
+        ),
+    ];
+    // Réalisation, sous-traitant, messages de l'entreprise : seulement s'il
+    // y a quelque chose (chargés à part) ; collés au dernier bloc, pour ne
+    // pas laisser d'espace vide en bas de la page.
+    final suite = [
+      ClAccordRealisation(
+          quoteId: widget.quoteId, entreprise: texteSite(vue['entreprise'])),
+      ClSousTraitance(quoteId: widget.quoteId),
+      ClSignalements(quoteId: widget.quoteId),
+      ClMessagesEntreprise(projectId: texteSite(vue['projectId'])),
+    ];
+    final dernier = blocs.removeLast();
+    return [
+      ...blocs,
+      Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [dernier, ...suite],
+      ),
     ];
   }
 
-  Widget _formulaireAlerte(Map<String, dynamic> vue) {
-    final fermer = ClBouton('Fermer',
-        secondaire: true, onPressed: () => setState(() => _signaler = false));
-    return Container(
-      padding: const EdgeInsets.all(14),
-      decoration: BoxDecoration(
-        color: ClCharte.blanc,
-        border: Border.all(color: ClCharte.marine),
-      ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: _etatAlerte == 'envoye'
-            ? [
-                ClInfo("C'est envoyé : ${texteSite(vue['entreprise'])} est "
-                    'prévenue et vous répond.'),
-                const SizedBox(height: 10),
-                fermer,
-              ]
-            : [
-                ClChamp(
-                  label: 'Votre message',
-                  controller: _message,
-                  maxLines: 3,
-                  hint: 'Ce que vous avez remarqué, où, depuis quand.',
-                  onChanged: (_) => setState(() {}),
-                ),
-                if (_etatAlerte == 'erreur') ...[
-                  const SizedBox(height: 8),
-                  Text("Le message n'est pas parti. Réessayez.",
-                      style: ClCharte.texte(13, graisse: FontWeight.w600)),
-                ],
-                const SizedBox(height: 10),
-                ClBouton('Envoyer',
-                    charge: _envoiAlerte,
-                    onPressed: _message.text.trim().isEmpty
-                        ? null
-                        : () => _envoyerAlerte(vue)),
-                const SizedBox(height: 10),
-                ClBouton('Annuler',
-                    secondaire: true,
-                    onPressed: () => setState(() => _signaler = false)),
-              ],
-      ),
-    );
+  /// « Signaler quelque chose » après la réception : ouvre le formulaire de
+  /// la fin de chantier (`#avis` sur le site) et le fait défiler à l'écran.
+  void _versProbleme(BuildContext ligne) {
+    setState(() => _finVue = 'probleme');
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      var cible = _finCle.currentContext;
+      if (cible == null && ligne.mounted) {
+        // Fin de chantier pas encore construite (bas de la liste) : on
+        // descend d'abord, puis on la cadre.
+        final position = Scrollable.maybeOf(ligne)?.position;
+        position?.jumpTo(position.maxScrollExtent);
+      }
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        cible = _finCle.currentContext;
+        if (cible != null && cible!.mounted) {
+          Scrollable.ensureVisible(cible!,
+              duration: const Duration(milliseconds: 250));
+        }
+      });
+    });
   }
 
   // ─── Paiements ──────────────────────────────────────────────────────
@@ -744,8 +820,9 @@ class _ClientDevisChantierScreenState
                   texteSite(aPayer['pdf']), texteSite(aPayer['detail']))),
       ] else if (listeSite(p['lignes']).isNotEmpty)
         const ClInfo('Rien à payer pour le moment.'),
-      if (!enLigne && texteSite(p['note']).isNotEmpty)
-        ClNote(texteSite(p['note'])),
+      // Toujours, comme le site (audit n° 30) : « Koji ne détient pas les
+      // fonds » reste lisible même quand « Payer » est proposé.
+      if (texteSite(p['note']).isNotEmpty) ClNote(texteSite(p['note'])),
     ];
   }
 
@@ -959,15 +1036,27 @@ class _DocDevis extends StatelessWidget {
   }
 }
 
-/// Écarts avec la version précédente (`.kc2-ecarts`).
-class _Ecarts extends StatelessWidget {
+/// Écarts avec la version précédente (`.kc2-ecarts`), et « Voir la
+/// version 1 en entier » en lecture seule, comme la page du lien
+/// (PRO-03.6 ; audit 5, n° 32).
+class _Ecarts extends StatefulWidget {
   const _Ecarts(this.changements);
 
   final Map<String, dynamic> changements;
 
   @override
+  State<_Ecarts> createState() => _EcartsState();
+}
+
+class _EcartsState extends State<_Ecarts> {
+  bool _avantEnEntier = false;
+
+  @override
   Widget build(BuildContext context) {
+    final changements = widget.changements;
     final avant = mapSite(changements['avant']);
+    final lignesAvant = listeSite(avant['lignes']);
+    final titreAvant = texteSite(avant['titre']);
     Widget rangee(Widget gauche, String droite) => Padding(
           padding: const EdgeInsets.only(bottom: 6),
           child: Row(
@@ -1019,6 +1108,60 @@ class _Ecarts extends StatelessWidget {
               child: Text(texteSite(changements['note']),
                   style: ClCharte.texte(12, couleur: ClCharte.gris)),
             ),
+          if (lignesAvant.isNotEmpty && titreAvant.isNotEmpty) ...[
+            Padding(
+              padding: const EdgeInsets.only(bottom: 6),
+              child: Align(
+                alignment: Alignment.centerLeft,
+                child: ClLien(
+                  _avantEnEntier
+                      ? 'Masquer la ${titreAvant.toLowerCase()}'
+                      : 'Voir la ${titreAvant.toLowerCase()} en entier',
+                  taille: 13,
+                  onTap: () =>
+                      setState(() => _avantEnEntier = !_avantEnEntier),
+                ),
+              ),
+            ),
+            if (_avantEnEntier)
+              Semantics(
+                label: '$titreAvant, lecture seule',
+                container: true,
+                child: Container(
+                  margin: const EdgeInsets.only(bottom: 8),
+                  padding: const EdgeInsets.fromLTRB(12, 8, 12, 4),
+                  decoration: BoxDecoration(
+                    color: ClCharte.blanc,
+                    border: Border.all(color: ClCharte.ligne),
+                  ),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      Text('$titreAvant · travaux',
+                          style: ClCharte.texte(12,
+                              couleur: ClCharte.gris,
+                              graisse: FontWeight.w600)),
+                      const SizedBox(height: 4),
+                      for (final l in lignesAvant)
+                        Padding(
+                          padding: const EdgeInsets.only(bottom: 6),
+                          child: Row(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Expanded(
+                                  child: Text(texteSite(l['libelle']),
+                                      style: ClCharte.texte(13))),
+                              const SizedBox(width: 12),
+                              Text(texteSite(l['montantHt']),
+                                  style: ClCharte.texte(13)),
+                            ],
+                          ),
+                        ),
+                    ],
+                  ),
+                ),
+              ),
+          ],
         ],
       ),
     );

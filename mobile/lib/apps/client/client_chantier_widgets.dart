@@ -22,9 +22,25 @@ Map<String, dynamic> mapSite(dynamic v) =>
 List<Map<String, dynamic>> listeSite(dynamic v) =>
     ((v is List) ? v : const []).whereType<Map<String, dynamic>>().toList();
 
+/// Pages de l'espace client qui ont la même adresse sur le site et dans
+/// l'app (une seule rubrique, sans identifiant).
+const _memesRubriques = {
+  'paiements',
+  'notifications',
+  'profil',
+  'parametres',
+  'aide',
+  'urgence',
+};
+
 /// Page de l'app pour un lien du site, ou nul quand l'app n'en a pas :
 /// `/client/chantier/{id}` ouvre l'écran CLI-02, la conversation d'une
-/// demande ouvre son fil dans Messages, `/client/paiements` l'onglet.
+/// demande (`/client/radar/{id}?entreprise=…`) ou un fil
+/// (`/client/messages?fil=…`) l'ouvre dans Messages, une demande seule
+/// (`/client/radar/{id}`) ses propositions, `/client/projet/{id}` et
+/// `/client/urgence/{id}` la même page dans l'app, `/client` l'accueil.
+/// Une seule règle pour les notifications (liste et téléphone), les
+/// liens reçus et les boutons (audit du 1er déc., n° 44 et 64).
 String? routeAppDuLienSite(String lien) {
   final uri = Uri.tryParse(lien.trim());
   if (uri == null) return null;
@@ -32,6 +48,20 @@ String? routeAppDuLienSite(String lien) {
     return null;
   }
   final morceaux = uri.pathSegments.where((m) => m.isNotEmpty).toList();
+  if (morceaux.isEmpty || morceaux[0] != 'client') return null;
+  if (morceaux.length == 1) return '/client-home';
+  if (morceaux.length == 2 && _memesRubriques.contains(morceaux[1])) {
+    return '/client/${morceaux[1]}';
+  }
+  if (morceaux.length == 3 &&
+      (morceaux[1] == 'projet' || morceaux[1] == 'urgence')) {
+    return '/client/${morceaux[1]}/${Uri.encodeComponent(morceaux[2])}';
+  }
+  if (morceaux.length == 4 &&
+      morceaux[1] == 'urgence' &&
+      morceaux[2] == 'nouvelle') {
+    return '/client/urgence/nouvelle/${Uri.encodeComponent(morceaux[3])}';
+  }
   if (morceaux.length == 3 &&
       morceaux[0] == 'client' &&
       morceaux[1] == 'chantier') {
@@ -46,10 +76,22 @@ String? routeAppDuLienSite(String lien) {
     final fil = '${morceaux[2]}:${uri.queryParameters['entreprise']}';
     return '/client/messages?fil=${Uri.encodeQueryComponent(fil)}';
   }
+  // Une demande du site sans entreprise : ses propositions dans l'app.
+  if (morceaux.length == 3 &&
+      morceaux[1] == 'radar' &&
+      morceaux[2] != 'new' &&
+      morceaux[2] != 'new-chat') {
+    return '/client/projet/${Uri.encodeComponent(morceaux[2])}';
+  }
+  // Fil de Messages : « ?fil=<demande>:<entreprise> », « ?fil=devis:<id> »
+  // (« Écrire à l'entreprise » d'un chantier), « ?fil=kojipage:<id> ».
   if (morceaux.length == 2 &&
       morceaux[0] == 'client' &&
-      morceaux[1] == 'paiements') {
-    return '/client/paiements';
+      morceaux[1] == 'messages') {
+    final fil = uri.queryParameters['fil'] ?? '';
+    return fil.isEmpty
+        ? '/client/messages'
+        : '/client/messages?fil=${Uri.encodeQueryComponent(fil)}';
   }
   return null;
 }

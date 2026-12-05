@@ -2,12 +2,18 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
+import 'package:supabase_flutter/supabase_flutter.dart';
+
 import 'package:koji/app/account_provider.dart';
+import 'package:koji/app/koji_pro_api.dart';
 import 'package:koji/app/koji_web_api_client.dart';
 import 'package:koji/apps/client/client_nav.dart';
+import 'package:koji/apps/client/lien_compte_site.dart';
+import 'package:koji/features/auth/regles_connexion.dart';
 import 'package:koji/design/koji_client_charte.dart';
 import 'package:koji/features/marketplace/providers/marketplace_providers.dart';
 import 'package:koji/features/marketplace/repository/marketplace_repository.dart';
+import 'package:koji/apps/client/client_prevenir_support.dart';
 
 String _s(dynamic v) => v is String ? v.trim() : '';
 
@@ -34,11 +40,55 @@ String masquerEmail(String email) {
 
 enum _Vue { liste, coordonnees, logement }
 
-/// « Profil » (maquette CLI-03) : Coordonnées masquées, Mon logement, Mes
-/// données, puis Aide. Les champs viennent du compte du site
-/// (/api/client/profile, lib/particulier-users.js) : prénom, nom, téléphone,
-/// adresse, code postal, ville, mot de passe. Langue et réglages des
-/// notifications n'existent pas encore : leurs lignes sont absentes.
+/// Quel mot de passe Profil › Mot de passe change (lot E, audit n° 23 :
+/// « un seul compte, un seul mot de passe ») :
+/// - [app] : compte de l'app avec e-mail et mot de passe. Celui de l'app
+///   (Supabase) change par /api/auth/change-password ; le site recopie le
+///   même mot de passe sur l'espace relié (lib/mot-de-passe-compte.js).
+/// - [fournisseur] : compte de l'app ouvert avec Google ou Apple, sans mot de
+///   passe : rien à changer, la ligne le dit.
+/// - [site] : espace du site seul (« Retrouver mon projet ») : son mot de
+///   passe, par /api/client/profile (le site le recopie sur un compte de
+///   l'app relié).
+enum ModeMotDePasse { app, fournisseur, site }
+
+ModeMotDePasse modeMotDePasse({required bool sessionApp, required List<String> fournisseurs}) {
+  if (!sessionApp) return ModeMotDePasse.site;
+  return fournisseurs.contains('email') ? ModeMotDePasse.app : ModeMotDePasse.fournisseur;
+}
+
+ModeMotDePasse _modeCourant() {
+  try {
+    final session = Supabase.instance.client.auth.currentSession;
+    final p = session?.user.appMetadata['providers'];
+    final fournisseurs = p is List
+        ? p.map((e) => '$e').toList()
+        : [(session?.user.appMetadata['provider'] ?? '').toString()];
+    return modeMotDePasse(sessionApp: session != null, fournisseurs: fournisseurs);
+  } catch (_) {
+    return ModeMotDePasse.site; // Supabase non initialisé (tests).
+  }
+}
+
+/// Mode du mot de passe pour ce téléphone (remplaçable dans les tests).
+final modeMotDePasseProvider = Provider<ModeMotDePasse Function()>((ref) => _modeCourant);
+
+/// Change le mot de passe du compte de l'app, puis rouvre l'espace du site
+/// (ses anciennes sessions sont fermées par le changement).
+final changerMotDePasseAppProvider =
+    Provider<Future<void> Function(String actuel, String nouveau)>((ref) =>
+        (actuel, nouveau) async {
+          await ref.read(kojiProApiProvider).post('/api/auth/change-password',
+              {'currentPassword': actuel, 'newPassword': nouveau});
+          await renouvelerSessionSite(ref.read(kojiWebApiClientProvider));
+        });
+
+/// « Profil » (maquette CLI-03) : Coordonnées masquées, Mon logement (avec
+/// son ancienneté, utile pour la TVA), Langue, Notifications, Paramètres,
+/// puis Aide. Les champs viennent du compte du site (/api/client/profile,
+/// lib/particulier-users.js) : prénom, nom, téléphone, adresse, code
+/// postal, ville, ancienneté du logement, mot de passe. Langue et
+/// notifications se règlent dans Paramètres (audit du 1er déc., n° 48 à 51).
 class ClientProfilScreen extends ConsumerStatefulWidget {
   const ClientProfilScreen({super.key});
 
@@ -59,6 +109,9 @@ class _ClientProfilScreenState extends ConsumerState<ClientProfilScreen> {
 
   _Vue _vue = _Vue.liste;
   bool _rempli = false;
+  // Le logement a-t-il plus de 2 ans ? null : « Je ne sais pas ».
+  bool? _plusDeDeuxAns;
+  bool _logementModifie = false;
   bool _enregistrement = false;
   String? _erreur;
 
@@ -93,6 +146,9 @@ class _ClientProfilScreenState extends ConsumerState<ClientProfilScreen> {
     _adresse.text = _s(perso['address']);
     _codePostal.text = _s(perso['postalCode']);
     _ville.text = _s(perso['city']);
+    final logement = user['logement'];
+    final v = logement is Map ? logement['plusDeDeuxAns'] : null;
+    _plusDeDeuxAns = v is bool ? v : null;
   }
 
   void _ouvrirVue(_Vue vue) => setState(() {
@@ -103,13 +159,28 @@ class _ClientProfilScreenState extends ConsumerState<ClientProfilScreen> {
   /// Enregistre les coordonnées et l'adresse ; le type de compte et la
   /// structure déjà saisis ne sont pas envoyés, donc restent tels quels.
   Future<void> _enregistrer() async {
-    final nouveau = _nouveauMotDePasse.text.trim();
-    final actuel = _motDePasse.text.trim();
+    // Plus de rognage (audit n° 20) : une espace fait partie du mot de passe.
+    final nouveau = _nouveauMotDePasse.text;
+    final actuel = _motDePasse.text;
+    final mode = ref.read(modeMotDePasseProvider)();
+    if (nouveau.isNotEmpty) {
+      final regle = regleMotDePasse(nouveau, _email.text.trim());
+      if (regle != null) {
+        setState(() => _erreur = regle);
+        return;
+      }
+    }
     setState(() {
       _enregistrement = true;
       _erreur = null;
     });
     try {
+      final motDePasseApp = mode == ModeMotDePasse.app && nouveau.isNotEmpty;
+      if (motDePasseApp) {
+        if (actuel.isEmpty) throw KojiWebApiException(400, 'Saisissez votre mot de passe actuel.');
+        await ref.read(changerMotDePasseAppProvider)(actuel, nouveau);
+      }
+      final motDePasseSite = mode == ModeMotDePasse.site && nouveau.isNotEmpty;
       await ref.read(marketplaceRepositoryProvider).updateClientProfile(
             personal: {
               'firstName': _prenom.text.trim(),
@@ -119,16 +190,21 @@ class _ClientProfilScreenState extends ConsumerState<ClientProfilScreen> {
               'city': _ville.text.trim(),
               'postalCode': _codePostal.text.trim(),
             },
-            password: nouveau.isEmpty ? null : nouveau,
-            currentPassword: actuel.isEmpty ? null : actuel,
+            password: motDePasseSite ? nouveau : null,
+            currentPassword: motDePasseSite && actuel.isNotEmpty ? actuel : null,
+            plusDeDeuxAns: _plusDeDeuxAns,
+            envoyerLogement: _logementModifie,
           );
+      _logementModifie = false;
       _motDePasse.clear();
       _nouveauMotDePasse.clear();
       ref.invalidate(clientPortalProfileProvider);
       if (!mounted) return;
       setState(() => _vue = _Vue.liste);
-      ScaffoldMessenger.of(context)
-          .showSnackBar(const SnackBar(content: Text('Profil enregistré.')));
+      ScaffoldMessenger.of(context).showSnackBar(SnackBar(
+          content: Text(nouveau.isNotEmpty && mode != ModeMotDePasse.fournisseur
+              ? 'Profil et mot de passe enregistrés. Vos autres appareils sont déconnectés.'
+              : 'Profil enregistré.')));
     } catch (err) {
       if (mounted) {
         setState(() => _erreur = err is KojiWebApiException
@@ -182,6 +258,11 @@ class _ClientProfilScreenState extends ConsumerState<ClientProfilScreen> {
           .where((p) => p.isNotEmpty)
           .join(' '),
     ].where((p) => p.isNotEmpty).join(', ');
+    final age = _plusDeDeuxAns == null
+        ? ''
+        : (_plusDeDeuxAns! ? 'plus de 2 ans' : 'moins de 2 ans');
+    final ligneLogement =
+        [logement, age].where((p) => p.isNotEmpty).join(' · ');
 
     final blocs = <Widget>[
       if (!connecte) ...[
@@ -207,6 +288,7 @@ class _ClientProfilScreenState extends ConsumerState<ClientProfilScreen> {
         ClBouton('Réessayer',
             secondaire: true,
             onPressed: () => ref.invalidate(clientPortalProfileProvider)),
+        const ClPrevenirSupport(page: 'app/client/profil'),
       ] else ...[
         ClRangee(
           titre: 'Coordonnées',
@@ -215,13 +297,27 @@ class _ClientProfilScreenState extends ConsumerState<ClientProfilScreen> {
         ),
         ClRangee(
           titre: 'Mon logement',
-          detail: logement.isEmpty ? 'adresse à compléter' : logement,
+          detail: ligneLogement.isEmpty
+              ? 'adresse et ancienneté à préciser'
+              : ligneLogement,
           onTap: () => _ouvrirVue(_Vue.logement),
         ),
       ],
+      // Langue et notifications se règlent dans Paramètres (même écran que
+      // la maquette CLI-06).
       ClRangee(
-        titre: 'Mes données',
-        detail: 'télécharger, supprimer mon compte',
+        titre: 'Langue',
+        detail: 'français',
+        onTap: () => context.push('/client/parametres'),
+      ),
+      ClRangee(
+        titre: 'Notifications',
+        detail: 'téléphone et e-mail · régler',
+        onTap: () => context.push('/client/parametres'),
+      ),
+      ClRangee(
+        titre: 'Paramètres',
+        detail: 'mes données, supprimer mon compte, pages légales',
         onTap: () => context.push('/client/parametres'),
       ),
       ClRangee(
@@ -267,14 +363,26 @@ class _ClientProfilScreenState extends ConsumerState<ClientProfilScreen> {
             keyboardType: TextInputType.phone),
         ClChamp(label: 'E-mail', controller: _email, lectureSeule: true),
         const ClSection('Mot de passe'),
-        ClChamp(
-            label: 'Mot de passe actuel', controller: _motDePasse, masque: true),
-        ClChamp(
-            label: 'Nouveau mot de passe',
-            controller: _nouveauMotDePasse,
-            masque: true),
-        Text("Laissez-les vides pour garder votre mot de passe.",
-            style: ClCharte.texte(12, couleur: ClCharte.gris)),
+        if (ref.read(modeMotDePasseProvider)() == ModeMotDePasse.fournisseur)
+          const ClInfo('Vous vous connectez avec Google ou Apple : aucun mot '
+              'de passe Koji à changer.')
+        else ...[
+          ClChamp(
+              label: 'Mot de passe actuel', controller: _motDePasse, masque: true),
+          ClChamp(
+              label: 'Nouveau mot de passe',
+              controller: _nouveauMotDePasse,
+              masque: true,
+              onChanged: (_) => setState(() {})),
+          // Les trois règles du site, cochées en direct (audit n° 15).
+          if (_nouveauMotDePasse.text.isNotEmpty)
+            ClReglesMotDePasse(
+                motDePasse: _nouveauMotDePasse.text, email: _email.text),
+          Text(
+              "Le même pour l'app et le site getkoji.io. Laissez-les vides "
+              'pour le garder.',
+              style: ClCharte.texte(12, couleur: ClCharte.gris)),
+        ],
         if (_erreur != null)
           Text(_erreur!, style: ClCharte.texte(13, graisse: FontWeight.w600)),
         ClBouton('Enregistrer',
@@ -303,6 +411,24 @@ class _ClientProfilScreenState extends ConsumerState<ClientProfilScreen> {
             keyboardType: TextInputType.number,
             textInputAction: TextInputAction.next),
         ClChamp(label: 'Ville', controller: _ville),
+        Text('Le logement a-t-il plus de 2 ans ?',
+            style: ClCharte.texte(14, graisse: FontWeight.w700)),
+        for (final (valeur, libelle) in const [
+          (true, 'Oui'),
+          (false, 'Non, il est neuf'),
+          (null, 'Je ne sais pas'),
+        ])
+          ClCase(
+            cochee: _plusDeDeuxAns == valeur,
+            label: libelle,
+            onChanged: (_) => setState(() {
+              _plusDeDeuxAns = valeur;
+              _logementModifie = true;
+            }),
+          ),
+        const ClInfo('Dans un logement achevé depuis plus de 2 ans, la plupart '
+            'des travaux de rénovation sont à 10 % de TVA au lieu de 20 %. '
+            "L'entreprise confirme le taux sur son devis."),
         if (_erreur != null)
           Text(_erreur!, style: ClCharte.texte(13, graisse: FontWeight.w600)),
         ClBouton('Enregistrer',

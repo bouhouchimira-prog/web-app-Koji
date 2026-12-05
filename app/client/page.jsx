@@ -4,6 +4,8 @@ import Link from "next/link";
 import { useCallback, useEffect, useState } from "react";
 import { ClientTopbar, CHARTE_CLIENT } from "../../components/ClientTopbar";
 import UrgenceEntree from "../../components/UrgenceEntree";
+import { LienConnexionRetour } from "../../components/LienConnexionRetour";
+import { PrevenirSupport } from "../../components/PrevenirSupport";
 
 // Koji Client · « Mes projets » (maquette CLI-01). Une seule liste : les
 // chantiers, les demandes publiées avec leurs propositions, les brouillons.
@@ -15,11 +17,6 @@ import UrgenceEntree from "../../components/UrgenceEntree";
 // maquette écrit « prix recommandé » sous une demande, on n'affiche que le
 // nombre de propositions.
 
-function compteLocal() {
-  if (typeof window === "undefined") return null;
-  try { return JSON.parse(localStorage.getItem("koji-user") || "null"); } catch { return null; }
-}
-
 // Lien interne (navigation du site) ou externe (page de signature).
 function Lien({ href, className, children }) {
   return /^https?:/.test(href) ? <a href={href} className={className}>{children}</a> : <Link href={href} className={className}>{children}</Link>;
@@ -30,7 +27,7 @@ export default function MesProjets() {
   const [vue, setVue] = useState({ bonjour: "", projets: [], attendus: [] });
 
   const charger = useCallback(() => {
-    if (!compteLocal()?.id) { setEtat("deconnecte"); return; }
+    // Audit n° 6 : le 401 du site décide, jamais la copie du navigateur.
     setEtat("chargement");
     fetch("/api/client/projets", { credentials: "same-origin" })
       .then(async (r) => {
@@ -54,7 +51,7 @@ export default function MesProjets() {
         <main className="kc-m">
           <div className="kc-body" style={{ maxWidth: 520 }}>
             <p className="kc-p">Connectez-vous pour retrouver vos projets, vos propositions et vos messages.</p>
-            <Link className="kc-btn" href="/login?type=particulier">Se connecter</Link>
+            <LienConnexionRetour />
           </div>
         </main>
       </div>
@@ -80,7 +77,7 @@ export default function MesProjets() {
           </div>
 
           {etat === "erreur" ? (
-            <div className="kc-err"><span>Vos projets n'ont pas pu être chargés.</span><button type="button" className="kc-sec" onClick={charger}>Réessayer</button></div>
+            <div className="kc-err"><span>Vos projets n'ont pas pu être chargés.</span><button type="button" className="kc-sec" onClick={charger}>Réessayer</button><PrevenirSupport /></div>
           ) : etat === "chargement" ? (
             <p className="kc-vide">Chargement de vos projets…</p>
           ) : nombre === 0 ? (
@@ -113,7 +110,7 @@ export default function MesProjets() {
           {etat === "erreur" ? (
             <>
               <p className="kc-s">Vos projets n'ont pas pu être chargés.</p>
-              <button type="button" className="kc-sec" onClick={charger}>Réessayer</button>
+              <button type="button" className="kc-sec" onClick={charger}>Réessayer</button><PrevenirSupport />
             </>
           ) : etat === "chargement" ? (
             <p className="kc-s">Chargement de vos projets…</p>

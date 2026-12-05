@@ -2,8 +2,9 @@ import { ok, badRequest } from "../../../lib/http";
 import { ADMIN_SCOPE, addHistory, getUserScope, readDb, writeDb } from "../../../lib/db";
 import { fixText } from "../../../lib/text";
 import { getSupabaseAdmin } from "../../../lib/supabase";
-import { mapQuote, quoteToRow } from "../../../lib/quote-mapping";
+import { mapQuote } from "../../../lib/quote-mapping";
 import { ensureClientPortalAccess } from "../../../lib/client-portal-access";
+import { sansMotDePasse } from "../../../lib/acces-signature";
 
 export async function GET(request) {
   const db = await readDb();
@@ -106,7 +107,8 @@ export async function POST(request) {
     clientPortalPhone: clientAccess.phone,
     clientPortalLoginUrl: clientAccess.loginUrl,
     clientPortalAccessSentAt: now,
-    clientPortalAccess: clientAccess
+    // Le mot de passe n'est rendu qu'une fois, dans la réponse (lot A1).
+    clientPortalAccess: sansMotDePasse(clientAccess)
   };
 
   db.notifications.unshift({
@@ -121,7 +123,6 @@ export async function POST(request) {
     actionLabel: "Voir le chantier",
     meta: {
       portalIdentifier: clientAccess.portalIdentifier || "",
-      password: clientAccess.password || "",
       email: clientAccess.email || "",
       phone: clientAccess.phone || "",
       loginUrl: clientAccess.loginUrl || "",
@@ -142,8 +143,21 @@ export async function POST(request) {
 
   await writeDb(db);
 
-  const row = quoteToRow(updated, updated.userId);
-  const { error: updateError } = await supabase.from("quotes").update(row).eq("id", updated.id);
+  // Écriture ciblée (lot B, suite du lot A1) : seuls les champs de l'accès
+  // Koji Client changent. La réécriture complète (quoteToRow) effaçait
+  // metadata.recap, lots, mentions des devis de l'app et les champs de
+  // web_extras qu'elle ne connaît pas (version figée, exemplaire signé).
+  const ligne = (quoteRows || []).find((r) => r.id === updated.id) || {};
+  const web_extras = {
+    ...(ligne.web_extras || {}),
+    clientPortalUserId: updated.clientPortalUserId,
+    clientPortalAccess: updated.clientPortalAccess,
+    clientPortalEmail: updated.clientPortalEmail,
+    clientPortalPhone: updated.clientPortalPhone,
+    clientPortalLoginUrl: updated.clientPortalLoginUrl,
+    clientPortalAccessSentAt: now
+  };
+  const { error: updateError } = await supabase.from("quotes").update({ web_extras, updated_at: now }).eq("id", updated.id);
   if (updateError) return badRequest(`Enregistrement de l'accès impossible: ${updateError.message}`, 500);
 
   return ok({

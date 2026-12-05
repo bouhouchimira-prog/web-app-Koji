@@ -1,10 +1,11 @@
 import { ok, badRequest } from "../../../../../lib/http";
 import { readDb, writeDb } from "../../../../../lib/db";
-import { issuePortalToken } from "../../../../../lib/portal-session";
+import { jetonPortailPour } from "../../../../../lib/portal-session";
 import { setSessionCookie } from "../../../../../lib/session-cookies";
 import { requestLogger } from "../../../../../lib/logger";
 import { adresseNormalisee, cleAdresse, nettoyerCodes, verifierCode, ERREUR_CODE, ERREUR_EPUISE } from "../../../../../lib/code-particulier";
 import { compteSuspendu } from "../../../../../lib/moderation";
+import { activerParPreuveEmail } from "../../../../../lib/activation-particulier";
 
 // « Retrouver mon projet » (maquette CLI-05), étape 2 : POST { email, code }.
 // Code juste : il est consommé et la même session que
@@ -31,8 +32,12 @@ export async function POST(request) {
     else delete db.particulierCodes[cle];
 
     const compte = resultat.ok
-      ? (db.users || []).find((u) => u.id === resultat.userId && u.accountType === "particulier" && u.isActive !== false && !compteSuspendu(u) && adresseNormalisee(u.email) === email)
+      ? (db.users || []).find((u) => u.id === resultat.userId && u.accountType === "particulier" && !compteSuspendu(u) && adresseNormalisee(u.email) === email)
       : null;
+    // Le code reçu prouve l'adresse : un compte jamais activé l'est
+    // maintenant (audit du 1er déc., n° 16). Le mot de passe choisi avant
+    // cette preuve est oublié (voir lib/activation-particulier.js).
+    if (compte) activerParPreuveEmail(compte, { oublierMotDePasse: true });
     await writeDb(db);
 
     if (!compte) return badRequest(resultat.raison === "epuise" ? ERREUR_EPUISE : ERREUR_CODE, 401);
@@ -48,7 +53,7 @@ export async function POST(request) {
         clientAccess: compte.clientAccess || {}
       }
     });
-    setSessionCookie(response, "portal", issuePortalToken(compte.id));
+    setSessionCookie(response, "portal", jetonPortailPour(compte));
     return response;
   } catch (error) {
     log.fail(error);

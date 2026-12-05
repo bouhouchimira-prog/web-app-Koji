@@ -7,6 +7,8 @@ const Map<String, String> kMarketplaceStatusLabel = {
   'En attente': 'En attente',
   'Terminee': 'Terminée',
   'SansSuite': 'Sans suite',
+  // Retirée par le particulier (« Retirer ma demande ») ou la modération.
+  'Retiree': 'Retirée',
 };
 
 String marketplaceStatusLabel(String? status) =>
@@ -17,5 +19,6 @@ KojiTone marketplaceStatusTone(String? status) => switch (status) {
       'En attente' => KojiTone.amber,
       'Terminee' => KojiTone.green,
       'SansSuite' => KojiTone.navy,
+      'Retiree' => KojiTone.grey,
       _ => KojiTone.navy,
     };

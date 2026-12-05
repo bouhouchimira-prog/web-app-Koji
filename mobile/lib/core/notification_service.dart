@@ -37,6 +37,10 @@ class NotificationService {
 
   final _plugin = FlutterLocalNotificationsPlugin();
   bool _initialised = false;
+
+  /// Notification locale d'un push (app ouverte) touchée : reçoit ses
+  /// données (JSON) ; posé par PushNotificationService.
+  void Function(String payload)? surToucheNotificationPush;
   Future<void>? _initialising;
 
   /// Safe to call concurrently: on first launch this waits for the user's
@@ -58,7 +62,15 @@ class NotificationService {
     );
     const settings = InitializationSettings(android: android, iOS: ios);
 
-    await _plugin.initialize(settings);
+    await _plugin.initialize(
+      settings,
+      onDidReceiveNotificationResponse: (reponse) {
+        final payload = reponse.payload;
+        if (payload != null && payload.isNotEmpty) {
+          surToucheNotificationPush?.call(payload);
+        }
+      },
+    );
 
     // Request runtime permission where applicable.
     await _plugin
@@ -254,7 +266,8 @@ class NotificationService {
   /// Immediate notification raised when a remote push (FCM) arrives while the
   /// app is in the foreground. Background/terminated pushes are displayed by
   /// the OS itself.
-  Future<void> notifyPush({required String title, required String body}) async {
+  Future<void> notifyPush(
+      {required String title, required String body, String? payload}) async {
     try {
       if (!_initialised) await init();
       final id = DateTime.now().millisecondsSinceEpoch % 100000;
@@ -272,6 +285,7 @@ class NotificationService {
           ),
           iOS: DarwinNotificationDetails(),
         ),
+        payload: payload,
       );
     } catch (e) {
       if (kDebugMode) debugPrint('notifyPush error: $e');

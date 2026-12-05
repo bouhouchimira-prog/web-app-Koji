@@ -8,6 +8,7 @@ import 'package:koji/apps/client/screens/client_propositions_screen.dart';
 import 'package:koji/design/koji_client_charte.dart';
 import 'package:koji/design/koji_theme.dart';
 import 'package:koji/features/marketplace/providers/marketplace_providers.dart';
+import 'package:koji/features/marketplace/repository/marketplace_repository.dart';
 
 import 'client_charte_support.dart';
 
@@ -51,10 +52,11 @@ Map<String, dynamic> _vue({bool vide = false, bool aSigner = false}) => {
           'Les entreprises sont classées par date de réponse, pas par paiement.',
     };
 
-List<Override> _donnees({bool vide = false, bool connecte = true, bool aSigner = false}) => [
+List<Override> _donnees({bool vide = false, bool connecte = true, bool aSigner = false, Map<String, dynamic>? vue, DepotSimule? depot}) => [
       kojiWebApiClientProvider
           .overrideWithValue(connecte ? ApiConnectee() : ApiDeconnectee()),
-      clientPropositionsProvider('radar-17').overrideWith((ref) async => _vue(vide: vide, aSigner: aSigner)),
+      clientPropositionsProvider('radar-17').overrideWith((ref) async => vue ?? _vue(vide: vide, aSigner: aSigner)),
+      if (depot != null) marketplaceRepositoryProvider.overrideWithValue(depot),
     ];
 
 Widget _avecRouteur(List<Override> overrides) {
@@ -66,7 +68,7 @@ Widget _avecRouteur(List<Override> overrides) {
         path: '/client/projet/:offerId',
         builder: (_, s) => ClientPropositionsScreen(offerId: s.pathParameters['offerId']!),
       ),
-      for (final chemin in ['/client/marketplace/:offerId', '/client/marketplace/login', '/client-home', '/client/devis/:quoteId'])
+      for (final chemin in ['/client/marketplace/:offerId', '/client/marketplace/login', '/client-home', '/client/devis/:quoteId', '/client/messages'])
         GoRoute(path: chemin, builder: (_, s) => arrivee(s)),
     ],
   );
@@ -100,8 +102,9 @@ void main() {
     expect(tester.takeException(), isNull);
   });
 
-  testWidgets('choisir une autre carte change le bouton, qui ouvre la demande',
-      (tester) async {
+  testWidgets(
+      'choisir une autre carte change le bouton, qui ouvre le fil de cette '
+      'entreprise', (tester) async {
     cadreTelephone(tester);
     await tester.pumpWidget(_avecRouteur(_donnees()));
     await tester.pumpAndSettle();
@@ -111,9 +114,92 @@ void main() {
     expect(find.text('Voir la proposition de Rénov Est'), findsOneWidget);
     expect(find.text("Voir la proposition d'ABL Expert Renov"), findsNothing);
 
+    // « /client/radar/radar-17?entreprise=u2 » du site : le fil dans Messages.
     await tester.tap(find.text('Voir la proposition de Rénov Est'));
     await tester.pumpAndSettle();
+    expect(find.text('→ /client/messages?fil=radar-17%3Au2'), findsOneWidget);
+  });
+
+  testWidgets('sans lien du site : le détail de la demande', (tester) async {
+    cadreTelephone(tester);
+    final vue = _vue();
+    final propositions = vue['propositions'] as List;
+    propositions[0] = {
+      ...propositions[0] as Map<String, dynamic>,
+      'action': {'type': 'voir', 'libelle': 'Voir', 'lien': ''},
+    };
+    await tester.pumpWidget(_avecRouteur(_donnees(vue: vue)));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text("Voir la proposition d'ABL Expert Renov"));
+    await tester.pumpAndSettle();
     expect(find.text('→ /client/marketplace/radar-17'), findsOneWidget);
+  });
+
+  testWidgets(
+      'choisir cette entreprise (confirmée), étiquette « Choisie », délai de '
+      'réponse, page Koji', (tester) async {
+    cadreTelephone(tester);
+    final vue = _vue()..['peutChoisir'] = true;
+    final propositions = vue['propositions'] as List;
+    propositions[0] = {
+      ...propositions[0] as Map<String, dynamic>,
+      'choisie': false,
+      'delaiReponse': 'répond en 2 h en moyenne',
+      'kojiPage': {'page': '/site/abl-expert-renov', 'carte': '/site/abl-expert-renov/carte'},
+    };
+    final depot = DepotSimule();
+    await tester.pumpWidget(_avecRouteur(_donnees(vue: vue, depot: depot)));
+    await tester.pumpAndSettle();
+
+    expect(find.text('répond en 2 h en moyenne'), findsOneWidget);
+    expect(find.text('Voir sa page Koji'), findsOneWidget);
+    expect(find.text('Sa carte de visite'), findsOneWidget);
+
+    // Annuler : rien ne part.
+    await tester.tap(find.widgetWithText(ClBouton, 'Choisir cette entreprise'));
+    await tester.pumpAndSettle();
+    expect(find.text('Choisir ABL Expert Renov ?'), findsOneWidget);
+    await tester.tap(find.text('Annuler'));
+    await tester.pumpAndSettle();
+    expect(depot.appels, isEmpty);
+
+    await tester.tap(find.widgetWithText(ClBouton, 'Choisir cette entreprise'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.widgetWithText(TextButton, 'Choisir'));
+    await tester.pumpAndSettle();
+    expect(depot.appels, ['choisir:radar-17:u1']);
+
+    // Déjà choisie : l'étiquette, plus de bouton.
+    propositions[0] = {...propositions[0] as Map<String, dynamic>, 'choisie': true};
+    await tester.pumpWidget(const SizedBox());
+    await tester.pumpWidget(_avecRouteur(_donnees(vue: vue, depot: depot)));
+    await tester.pumpAndSettle();
+    expect(find.text('Choisie'), findsOneWidget);
+    expect(find.widgetWithText(ClBouton, 'Choisir cette entreprise'), findsNothing);
+  });
+
+  testWidgets('retirer ma demande, après confirmation', (tester) async {
+    cadreTelephone(tester);
+    final vue = _vue()..['peutRetirer'] = true;
+    final depot = DepotSimule();
+    await tester.pumpWidget(_avecRouteur(_donnees(vue: vue, depot: depot)));
+    await tester.pumpAndSettle();
+    expect(find.widgetWithText(ClBouton, 'Choisir cette entreprise'), findsNothing);
+
+    await tester.tap(find.text('Retirer ma demande'));
+    await tester.pumpAndSettle();
+    expect(find.text('Retirer ma demande ?'), findsOneWidget);
+    await tester.tap(find.widgetWithText(TextButton, 'Retirer'));
+    await tester.pumpAndSettle();
+    expect(depot.appels, ['retirer:radar-17']);
+
+    // Demande retirée : le site le dit, plus d'action.
+    final retiree = _vue()..['projet'] = {'id': 'radar-17', 'titre': 'Salle de bain, Paris 10e', 'etat': 'retiree'};
+    await tester.pumpWidget(const SizedBox());
+    await tester.pumpWidget(_avecRouteur(_donnees(vue: retiree, depot: depot)));
+    await tester.pumpAndSettle();
+    expect(find.text('Vous avez retiré cette demande.'), findsOneWidget);
+    expect(find.text('Retirer ma demande'), findsNothing);
   });
 
   testWidgets('« Voir et signer » vers /client/chantier/{id} : la page du devis dans l\'app',
@@ -135,6 +221,11 @@ void main() {
     expect(find.textContaining("Aucune entreprise n'a encore répondu"), findsOneWidget);
     expect(find.byType(ClCarteOffre), findsNothing);
     expect(find.byType(ClBouton), findsNothing);
+
+    // Audit n° 9 : la demande s'ouvre quand même (en attente ou expirée).
+    await tester.tap(find.text('Voir ma demande'));
+    await tester.pumpAndSettle();
+    expect(find.text('→ /client/marketplace/radar-17'), findsOneWidget);
   });
 
   testWidgets('sans session du site : vers la connexion', (tester) async {

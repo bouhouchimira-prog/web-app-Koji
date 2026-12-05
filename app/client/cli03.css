@@ -73,6 +73,9 @@ button.kc3-lien{padding:0;background:none;border:0}
 .kc3-bub.rdv{border:1px solid #101529}
 .kc3-bact{display:flex;gap:8px;margin-top:6px;white-space:normal}
 .kc3-bact .kc-btn.sm,.kc3-bact .kc-sec{height:36px;font-size:13px;padding:0 14px}
+/* Adresse exacte demandée avec « Accepter » une visite (maquette PRO-13.5) */
+.kc3-adr{margin-top:8px;white-space:normal}
+.kc3-adr input{font-size:14px;padding:9px 10px}
 .kc3-in{display:flex;align-items:center;background:#FFFFFF;border:1px solid #101529;margin-top:14px}
 .kc .kc3-in input{flex:1;min-width:0;border:0;background:transparent;font:inherit;font-size:14px;color:#101529;padding:11px 12px;outline:none}
 .kc3-in input::placeholder{color:#6B6A66}
@@ -153,3 +156,11 @@ button.kc3-lien{padding:0;background:none;border:0}
   .kc3-duo.cp{grid-template-columns:110px 1fr}
   .kc3-code i{height:52px}
 }
+
+/* Paramètres › Notifications (CLI-06) : interrupteur d'une ligne. */
+.kc3-sw{flex:none;width:40px;height:24px;border-radius:12px;background:#E6E2DA;position:relative;transition:background .15s}
+.kc3-sw::after{content:"";position:absolute;top:3px;left:3px;width:18px;height:18px;border-radius:50%;background:#FFFFFF;transition:left .15s}
+.kc3-sw.on{background:#101529}
+.kc3-sw.on::after{left:19px}
+.kc .kc3-row[role="switch"]{cursor:pointer;font:inherit}
+.kc .kc3-row[role="switch"]:disabled{cursor:default;opacity:.6}

@@ -37,6 +37,27 @@ export async function GET(request) {
       updatedAt: conv.updatedAt
     });
   }
+  // Depuis le 2 déc. (audit B15), le site n'écrit plus le journal dans
+  // db.radarConversations : chaque tour est journalisé par le serveur dans
+  // ai_conversations. Les deux sources sont réunies ici.
+  try {
+    const { data: lignes } = await getSupabaseAdmin()
+      .from("ai_conversations")
+      .select("conversation_id, particulier_user_id, draft_id, turns, started_at, updated_at")
+      .eq("kind", "radar")
+      .order("updated_at", { ascending: false })
+      .limit(500);
+    for (const l of lignes || []) {
+      const userId = String(l.particulier_user_id || "");
+      if (!userId) continue;
+      if (!radarByUser.has(userId)) radarByUser.set(userId, []);
+      const liste = radarByUser.get(userId);
+      if (liste.some((c) => c.id === l.conversation_id)) continue;
+      const offre = l.draft_id ? (db.chantierOffres || []).find((o) => o.draftId === l.draft_id) : null;
+      liste.push({ id: l.conversation_id, metier: offre?.metier || "", chantierOffreId: offre?.id || null, turns: Array.isArray(l.turns) ? l.turns : [], createdAt: l.started_at, updatedAt: l.updated_at });
+    }
+  } catch { /* la vue reste sur l'ancien journal */ }
+
   const radarClients = Array.from(radarByUser.entries()).map(([userId, conversations]) => {
     const user = (db.users || []).find((u) => u.id === userId);
     conversations.sort((a, b) => String(b.updatedAt || "").localeCompare(String(a.updatedAt || "")));

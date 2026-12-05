@@ -17,7 +17,9 @@ import 'package:koji/app/koji_web_api_config.dart';
 ///   valide, 401 → session à refaire ;
 /// - POST /api/signatures/{jeton} → `{ quote, vue, clientAccess, exemplaire }` ;
 /// - POST /api/signatures/{jeton}/retractation → `{ quote }` ;
-/// - GET /api/signatures/{jeton}/pdf → le PDF.
+/// - GET /api/signatures/{jeton}/pdf → le PDF ;
+/// - POST /api/signatures/nouveau-lien { email } → « Recevoir un nouveau
+///   lien » : même réponse qu'un devis existe ou non.
 /// Le cookie est gardé comme celui de la session Koji Client
 /// (KojiWebApiClient) : lu dans `Set-Cookie`, rangé dans le stockage
 /// sécurisé, renvoyé à chaque appel. Rien d'autre n'est gardé.
@@ -64,6 +66,19 @@ class LienSignatureInvalide implements Exception {
     identifiant: (uri.queryParameters['identifier'] ?? '').trim(),
   );
 }
+
+/// Empreinte de la version envoyée que le client lit (`version.empreinte`
+/// des réponses GET /api/signatures/{jeton} et GET /api/client/chantier/{id}) :
+/// renvoyée avec la signature, pour que le serveur refuse (409) de faire
+/// signer une version que le client n'a pas lue (PRO-03.6). "" si absente.
+String empreinteVersion(Map<String, dynamic> reponse) {
+  final v = reponse['version'];
+  return v is Map && v['empreinte'] is String ? (v['empreinte'] as String).trim() : '';
+}
+
+/// 409 à la signature : une nouvelle version est partie entre-temps.
+const messageNouvelleVersion =
+    "Une nouvelle version du devis vient d'être envoyée. Rechargez la page pour la lire avant de signer.";
 
 class SignatureLienApi {
   SignatureLienApi({http.Client? httpClient, FlutterSecureStorage? storage})
@@ -160,7 +175,8 @@ class SignatureLienApi {
     return _verifier(res, 'Le devis n\'a pas pu être chargé.');
   }
 
-  /// Signe : `{ signerName, mentionTva, demandeExpresse, consent, signature }`.
+  /// Signe : `{ signerName, mentionTva, demandeExpresse, consent, signature,
+  /// empreinte }` ; 409 si la version lue n'est plus la dernière envoyée.
   Future<Map<String, dynamic>> signer(
       String jeton, Map<String, dynamic> corps) async {
     final res = await _http.post(_uri(_devis(jeton)),
@@ -173,6 +189,32 @@ class SignatureLienApi {
     final res = await _http.post(_uri('${_devis(jeton)}/retractation'),
         headers: await _entetes(), body: '{}');
     return _verifier(res, "La rétractation n'a pas pu être enregistrée.");
+  }
+
+  /// « Demander une modification » (PRO-03.6 ; audit 5, n° 31) : la demande
+  /// part dans le fil du devis ; renvoie la confirmation à montrer.
+  Future<String> demanderModification(String jeton, String texte) async {
+    final res = await _http.post(_uri('${_devis(jeton)}/modification'),
+        headers: await _entetes(), body: jsonEncode({'texte': texte}));
+    final corps = _verifier(res, "La demande n'est pas partie. Réessayez.");
+    final confirmation = '${corps['confirmation'] ?? ''}';
+    return confirmation.isEmpty ? "Demande envoyée à l'entreprise." : confirmation;
+  }
+
+  /// « Recevoir un nouveau lien » : renvoie le message à montrer.
+  Future<String> nouveauLien(String email) async {
+    final res = await _http.post(
+      _uri('/api/signatures/nouveau-lien'),
+      headers: {'Content-Type': 'application/json'},
+      body: jsonEncode({'email': email}),
+    );
+    final corps = _json(res.body);
+    if (res.statusCode >= 400) {
+      throw KojiWebApiException(res.statusCode,
+          (corps['error'] as String?) ?? "La demande n'a pas pu être envoyée.");
+    }
+    return (corps['message'] as String?) ??
+        'Si un devis vous attend à cette adresse, un nouveau lien vient de partir par e-mail.';
   }
 
   /// Le PDF du devis (signé ou à signer).

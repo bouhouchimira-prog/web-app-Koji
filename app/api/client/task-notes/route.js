@@ -23,7 +23,7 @@ export async function POST(request) {
   const body = await request.json();
   const db = await readDb();
   const now = new Date().toISOString();
-  const userId = getVerifiedPortalUserId(request, body);
+  const userId = await getVerifiedPortalUserId(request, body);
   const taskId = body.taskId || "";
   if (!userId) return badRequest("Session expiree. Reconnectez-vous.", 401);
   if (particulierSuspendu(db, userId)) return badRequest(MESSAGE_SUSPENDU, 403);
@@ -135,7 +135,7 @@ export async function POST(request) {
 
 export async function GET(request) {
   const db = await readDb();
-  const userId = getVerifiedPortalUserId(request);
+  const userId = await getVerifiedPortalUserId(request);
   if (!userId) return badRequest("Session expiree. Reconnectez-vous.", 401);
 
   const user = await findUserById(db, userId);

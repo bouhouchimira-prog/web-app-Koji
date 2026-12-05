@@ -2,16 +2,15 @@ import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
 
 import 'package:koji/app/router_location.dart';
-import 'package:koji/app/session_guard.dart';
+import 'package:supabase_flutter/supabase_flutter.dart';
 import 'package:koji/apps/client/client_shell.dart';
 import 'package:koji/apps/client/signature_lien/client_signature_lien_screen.dart';
 import 'package:koji/apps/client/screens/client_accueil_screen.dart';
 import 'package:koji/apps/client/client_widgets.dart';
+import 'package:koji/apps/client/liens_entrants.dart';
 import 'package:koji/apps/client/screens/client_aide_screen.dart';
 import 'package:koji/apps/client/screens/client_chantier_detail_screen.dart';
-import 'package:koji/apps/client/screens/client_chantiers_screen.dart';
 import 'package:koji/apps/client/screens/client_devis_chantier_screen.dart';
-import 'package:koji/apps/client/screens/client_devis_screen.dart';
 import 'package:koji/apps/client/screens/client_messages_inbox_screen.dart';
 import 'package:koji/apps/client/screens/client_notifications_screen.dart';
 import 'package:koji/apps/client/screens/client_paiements_screen.dart';
@@ -20,10 +19,8 @@ import 'package:koji/apps/client/screens/client_profil_screen.dart';
 import 'package:koji/apps/client/screens/client_propositions_screen.dart';
 import 'package:koji/apps/client/screens/client_retrouver_screen.dart';
 import 'package:koji/apps/client/screens/client_urgence_screen.dart';
+import 'package:koji/design/koji_client_charte.dart';
 import 'package:koji/features/auth/koji_auth_screen.dart';
-import 'package:koji/features/client/client_messages_screen.dart';
-import 'package:koji/features/client/client_tasks_screen.dart';
-import 'package:koji/features/marketplace/marketplace_home_screen.dart';
 import 'package:koji/features/marketplace/marketplace_login_screen.dart';
 import 'package:koji/features/marketplace/marketplace_new_screen.dart';
 import 'package:koji/features/marketplace/marketplace_offer_detail_screen.dart';
@@ -53,23 +50,68 @@ GoRoute _page(String path, Widget Function(GoRouterState state) build) =>
       pageBuilder: (context, state) => _fade(state, build(state)),
     );
 
-GoRouter buildClientRouter({bool requireSession = true}) => GoRouter(
+bool _sessionAppOuverte() {
+  try {
+    return Supabase.instance.client.auth.currentSession != null;
+  } catch (_) {
+    return false; // Supabase non initialisé (tests).
+  }
+}
+
+/// [sessionSite] : l'espace du site est-il ouvert (KojiWebApiClient) ? Lot E
+/// (audit du 1er déc. 2026, n° 3 et 11) : une personne entrée par « Retrouver
+/// mon projet » (sans compte de l'app) n'est plus renvoyée à la connexion ;
+/// un lien du site (App Links, Universal Links) ouvre la page de l'app qui
+/// lui correspond ; sans session, « Retrouver mon projet » puis la page.
+GoRouter buildClientRouter({
+  bool requireSession = true,
+  bool Function()? sessionSite,
+}) =>
+    GoRouter(
       initialLocation: '/splash',
-      redirect: requireSession
-          ? kojiSessionGuard(const {'/splash', '/login', '/signup'})
-          : null,
+      // Route inconnue (maquette PRO-19, audit n° 65) : une page de la
+      // charte client, en français, avec le retour à Mes projets.
+      errorBuilder: (context, state) => const ClientPageIntrouvable(),
+      redirect: (context, state) {
+        if (!requireSession) {
+          final t = routeAppDuLienEntrant(state.uri,
+              chantierCharge: state.extra is ClientChantier);
+          return t != null && t != state.uri.toString() ? t : null;
+        }
+        return redirectionClient(
+          state.uri,
+          sessionApp: _sessionAppOuverte(),
+          sessionSite: sessionSite?.call() ?? false,
+          chantierCharge: state.extra is ClientChantier,
+        );
+      },
       routes: [
         _page('/splash', (_) => const SplashScreen()),
         // Retour d'un paiement en ligne (com.koji.client://paiement).
         GoRoute(path: '/paiement', redirect: (_, __) => '/client/paiements'),
-        _page('/login', (_) => const KojiAuthScreen()),
-        _page('/signup',
-            (_) => const KojiAuthScreen(initialTab: KojiAuthTab.signup)),
+        _page(
+          '/login',
+          (state) => KojiAuthScreen(
+            ensuite: cheminRetourApp(state.uri.queryParameters['next']),
+          ),
+        ),
+        _page(
+          '/signup',
+          (state) => KojiAuthScreen(
+            initialTab: KojiAuthTab.signup,
+            ensuite: cheminRetourApp(state.uri.queryParameters['next']),
+          ),
+        ),
         // Session du site absente : « Retrouver mon projet » par code
         // (maquette CLI-05). L'adresse historique est gardée, tous les
         // écrans y envoient déjà ; le mot de passe reste en lien secondaire.
-        _page('/client/marketplace/login',
-            (_) => const ClientRetrouverScreen()),
+        _page(
+          '/client/marketplace/login',
+          (state) => ClientRetrouverScreen(
+            ensuite: cheminRetourApp(state.uri.queryParameters['next']),
+            suspendu: state.uri.queryParameters['suspendu'] == '1',
+          ),
+        ),
         _page('/client/connexion', (_) => const MarketplaceLoginScreen()),
         // « J'ai reçu un lien de signature » (maquette CLI-07) : le devis
         // reçu par e-mail se signe dans l'app, sans compte. « ?lien= » : le
@@ -125,38 +167,33 @@ GoRouter buildClientRouter({bool requireSession = true}) => GoRouter(
           ),
           routes: [
             _page('/client-home', (_) => const ClientAccueilScreen()),
-            _page('/client/devis', (_) => const ClientDevisScreen()),
-            _page('/client/chantiers', (_) => const ClientChantiersScreen()),
             GoRoute(
               path: '/client/chantier/:key',
               // Rouvert sans ses données (app restaurée, lien) : la liste,
               // au lieu d'un plantage (revue du 30 nov.).
-              redirect: (context, state) => state.extra is ClientChantier ? null : '/client/chantiers',
+              redirect: (context, state) => state.extra is ClientChantier ? null : '/client-home',
               pageBuilder: (context, state) => _fade(
                 state,
                 ClientChantierDetailScreen(chantier: state.extra as ClientChantier),
               ),
             ),
-            _page('/client/tasks', (_) => const ClientTasksScreen()),
-            // /client/messages is the Radar des Chantiers inbox on the site
-            // (app/client/messages/page.jsx) — a different feature from the
-            // per-devis chat below (ClientChatScreen, Supabase
-            // quote_messages). ClientMessagesPage (per-devis list) has no
-            // confirmed site equivalent at this route; kept but no longer
-            // wired here — see the mobile mission report for this call.
-            // « ?fil=demande:entreprise » ouvre un fil (notification).
+            // « Messages » du site (app/client/messages/page.jsx) : fils du
+            // Radar, des devis et des demandes KojiPage, tous par
+            // /api/client/messages. « ?fil=demande:entreprise »,
+            // « ?fil=devis:<id> » ou « ?fil=kojipage:<id> » ouvre un fil.
             _page(
               '/client/messages',
               (state) => ClientMessagesInboxScreen(
                 fil: state.uri.queryParameters['fil'],
               ),
             ),
-            _page(
-              '/client/messages/:quoteId',
-              (state) => ClientChatScreen(
-                quoteId: state.pathParameters['quoteId']!,
-                artisanName: state.extra as String?,
-              ),
+            // Ancienne adresse des messages d'un devis : le fil
+            // « devis:<id> » de Messages (lecture et envoi par le site, avec
+            // la notification de l'entreprise).
+            GoRoute(
+              path: '/client/messages/:quoteId',
+              redirect: (context, state) => '/client/messages?fil='
+                  '${Uri.encodeQueryComponent('devis:${state.pathParameters['quoteId']}')}',
             ),
             _page('/client/paiements', (_) => const ClientPaiementsScreen()),
             _page('/client/profil', (_) => const ClientProfilScreen()),
@@ -164,8 +201,6 @@ GoRouter buildClientRouter({bool requireSession = true}) => GoRouter(
             _page('/client/aide', (_) => const ClientAideScreen()),
             _page('/client/notifications',
                 (_) => const ClientNotificationsScreen()),
-            _page('/client/marketplace',
-                (_) => const MarketplaceHomeScreen()),
             _page(
               '/client/marketplace/:offerId',
               (state) => MarketplaceOfferDetailScreen(
@@ -179,3 +214,26 @@ GoRouter buildClientRouter({bool requireSession = true}) => GoRouter(
         ),
       ],
     );
+
+/// « Cette page n'existe plus » (maquette PRO-19) : rien n'est perdu, retour
+/// à Mes projets.
+class ClientPageIntrouvable extends StatelessWidget {
+  const ClientPageIntrouvable({super.key});
+
+  @override
+  Widget build(BuildContext context) {
+    return ClEcran(
+      titre: 'Page introuvable',
+      onRetour: () => context.go('/client-home'),
+      corps: ClCorps(children: [
+        Text("Cette page n'existe plus.", style: ClCharte.titre(22)),
+        Text(
+            'Le lien est peut-être ancien. Vos projets, vos messages et vos '
+            'documents sont toujours là.',
+            style: ClCharte.texte(14, hauteur: 1.5)),
+        ClBouton('Retour à mes projets',
+            onPressed: () => context.go('/client-home')),
+      ]),
+    );
+  }
+}

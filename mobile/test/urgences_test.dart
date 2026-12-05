@@ -5,6 +5,7 @@ import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 import 'package:koji/apps/client/screens/client_urgence_screen.dart';
+import 'package:koji/design/koji_client_charte.dart';
 import 'package:koji/features/urgences/urgences_logic.dart';
 import 'package:koji/features/urgences/urgences_pro.dart';
 
@@ -318,6 +319,40 @@ void main() {
       await expectLater(find.byType(UrgenceSuiviView), matchesGoldenFile('goldens/pro17_client_suivi.png'));
       await tester.tap(find.bySemanticsLabel('Appeler'));
       expect(liens.single.toString(), 'tel:0612345678');
+    });
+
+    testWidgets('fin : facture puis « Noter l’intervention » (audit n° 39)', (tester) async {
+      final notes = <String>[];
+      final u = {
+        ..._urgence('terminee'),
+        'suivi': {
+          'titre': 'Intervention terminée',
+          'sousTitre': '',
+          'etapes': [
+            {'libelle': 'Confirmée', 'fait': true},
+            {'libelle': 'Facture', 'fait': true},
+          ],
+          'note': '',
+        },
+        'avis': {'possible': true},
+      };
+      await _ecran(tester, UrgenceSuiviView(urgence: u, onAgir: (_) {}, onRetour: () {}, onNoter: (note, texte) async {
+        notes.add('$note:$texte');
+        return null;
+      }));
+      expect(find.text("Comment s'est passée l'intervention ?"), findsOneWidget);
+      final bouton = find.widgetWithText(ClBouton, 'Publier mon avis');
+      await tester.ensureVisible(bouton);
+      expect(tester.widget<ClBouton>(bouton).onPressed, isNull);
+      await tester.tap(find.bySemanticsLabel('4 sur 5'));
+      await tester.pump();
+      await tester.enterText(find.byType(TextField), 'Rapide et propre');
+      await tester.tap(bouton);
+      await tester.pumpAndSettle();
+      expect(notes, ['4:Rapide et propre']);
+
+      await _ecran(tester, UrgenceSuiviView(urgence: {...u, 'avis': const {'donne': true, 'note': 4}}, onAgir: (_) {}, onRetour: () {}));
+      expect(find.text('Merci : vous avez noté cette intervention 4 sur 5.'), findsOneWidget);
     });
 
     testWidgets('recherche puis aucun artisan : relancer', (tester) async {

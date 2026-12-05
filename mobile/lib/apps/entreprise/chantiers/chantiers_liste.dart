@@ -117,8 +117,11 @@ String _heure(String hhmm) {
   return ' $h h$m';
 }
 
+// Rétracté (PRO-03.7) : plus rien à lancer.
 bool _signe(Map<String, dynamic>? devis) =>
     devis != null &&
+    '${devis['retracteLe'] ?? ''}'.isEmpty &&
+    devis['signatureStatus'] != 'Retracte' &&
     (devis['status'] == 'Signe' || devis['signatureStatus'] == 'Signe');
 
 /// Même clé que la fiche chantier du site.

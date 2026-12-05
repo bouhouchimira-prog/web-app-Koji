@@ -1,6 +1,8 @@
 "use client";
 
 import { useState } from "react";
+import { CLE_CONSENTEMENT_SSO, MESSAGE_CONSENTEMENT_REQUIS } from "../lib/consentement-inscription";
+import { CLE_RETOUR_SSO } from "../lib/retour-connexion";
 
 // Connexion Google et Apple (Supabase OAuth), partagée par /login (Koji et
 // Koji Pro) et /signup. `variant` : "row" (deux boutons côte à côte puis
@@ -35,12 +37,34 @@ function AppleIcon() {
 // app/api/auth/google/finish-particulier retrouve ou cree le compte dans
 // db.users et pose un jeton de portail (voir app/auth/google/callback pour
 // le branchement des deux, via ?profile=... dans redirectTo).
-export function SsoButtons({ profile, L, variant = "row" }) {
+//
+// Lot E (audit du 1er déc. 2026, n° 11 et 13) : à l'inscription d'un
+// particulier (`consentementRequis`), Google et Apple attendent la case des
+// conditions (`consenti`) ; l'accord et la page à rouvrir (`next`) sont
+// gardés le temps de l'aller-retour (sessionStorage), puis lus par
+// app/auth/google/callback.
+export function SsoButtons({ profile, L, variant = "row", consentementRequis = false, consenti = false, next = "" }) {
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState("");
 
+  // Vrai si l'on peut partir chez le fournisseur.
+  function preparerDepart() {
+    if (consentementRequis && !consenti) {
+      setError(MESSAGE_CONSENTEMENT_REQUIS);
+      return false;
+    }
+    try {
+      if (profile === "particulier" && consenti) window.sessionStorage.setItem(CLE_CONSENTEMENT_SSO, String(Date.now()));
+      else window.sessionStorage.removeItem(CLE_CONSENTEMENT_SSO);
+      if (next) window.sessionStorage.setItem(CLE_RETOUR_SSO, next);
+      else window.sessionStorage.removeItem(CLE_RETOUR_SSO);
+    } catch { /* stockage indisponible : la page de retour redemandera la case */ }
+    return true;
+  }
+
   async function handleGoogle() {
     setError("");
+    if (!preparerDepart()) return;
     setLoading(true);
     try {
       const { getSupabaseBrowser } = await import("../lib/supabase-browser");
@@ -67,6 +91,7 @@ export function SsoButtons({ profile, L, variant = "row" }) {
 
   async function handleApple() {
     setError("");
+    if (!preparerDepart()) return;
     setLoading(true);
     try {
       const { getSupabaseBrowser } = await import("../lib/supabase-browser");

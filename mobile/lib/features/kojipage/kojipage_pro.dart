@@ -1,8 +1,11 @@
 import 'dart:convert';
+import 'dart:io';
+import 'dart:typed_data';
 
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
+import 'package:path_provider/path_provider.dart';
 import 'package:share_plus/share_plus.dart';
 import 'package:url_launcher/url_launcher.dart';
 
@@ -42,6 +45,9 @@ class KojiPageRepository {
   Future<Json> demandes() => _api.get('/api/kojipage/demandes');
   Future<Json> demande(String id) => _api.get('/api/kojipage/demandes', query: {'id': id});
   Future<Json> agir(String id, Json corps) => _api.post('/api/kojipage/demandes', {'id': id, ...corps});
+  /// PDF de la carte de visite (planche A4 de 10 cartes, traits de coupe),
+  /// téléchargé avec la session de l'app (audit du 1er déc., ligne 50).
+  Future<Uint8List> cartePdf({String format = 'planche'}) => _api.getBytes('/api/kojipage/carte', query: {'format': format});
 }
 
 List<Json> _liste(Object? v) => (v as List? ?? const []).whereType<Map>().map((x) => Map<String, dynamic>.from(x)).toList();
@@ -128,6 +134,19 @@ class _KojiPageScreenState extends ConsumerState<KojiPageScreen> {
           KojiKpi(label: 'Réponse', value: delaiTexte(d['delai'])),
           KojiKpi(label: 'Avis', value: num2(av['nombre']) > 0 ? _note(av['moyenne']) : '—'),
         ]),
+        // Programme pionniers : badge affiché sur la page publique.
+        if (d['pionnier'] == true)
+          KojiCard(
+            padding: const EdgeInsets.all(14),
+            child: Row(children: [
+              const Icon(Icons.auto_awesome, size: 18, color: Color(0xFFC9A227)),
+              const SizedBox(width: 10),
+              Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                Text('Pionnier Koji', style: TextStyle(fontWeight: FontWeight.w700, color: p.heading)),
+                Text('Badge affiché sur votre KojiPage', style: TextStyle(fontSize: 12.5, color: p.muted)),
+              ])),
+            ]),
+          ),
         if (nouvelles.isNotEmpty) ...[
           KojiSectionTitle('${nouvelles.length} nouvelle${nouvelles.length > 1 ? 's' : ''} demande${nouvelles.length > 1 ? 's' : ''}', action: 'Toutes', onAction: () => context.push(demandesKojiPageRoute)),
           for (final x in nouvelles.take(2))
@@ -204,6 +223,12 @@ class DemandesKojiPageScreen extends ConsumerWidget {
               const SizedBox(height: 4),
               Text([x['client'], x['ville'], depuis(_s(x['createdAt']))].where((v) => _s(v).isNotEmpty).join(' · '), style: TextStyle(fontSize: 12.5, color: p.muted)),
               Text(x['etat'] == 'declinee' ? 'déclinée · ${x['declinMotif']}' : [x['sourceTexte'], x['budget']].where((v) => _s(v).isNotEmpty).join(' · '), style: TextStyle(fontSize: 12.5, color: p.muted)),
+              // Note v3 : délai avant que Koji propose au client le Radar.
+              if (x['radar'] is Map)
+                Text(
+                  num2((x['radar'] as Map)['heuresRestantes']) > 0 ? 'Part sur le Radar dans ${num2((x['radar'] as Map)['heuresRestantes']).round()} h sans réponse' : 'Sans réponse : proposée au client pour le Radar',
+                  style: TextStyle(fontSize: 12.5, color: p.heading, fontWeight: FontWeight.w600),
+                ),
             ]),
           ),
       ],
@@ -295,6 +320,11 @@ class _DemandeKojiPageScreenState extends ConsumerState<DemandeKojiPageScreen> {
       main: [
         Row(children: [Expanded(child: Text([client['nom'], d['ville']].where((v) => _s(v).isNotEmpty).join(' · '), style: TextStyle(color: p.heading, fontWeight: FontWeight.w600))), KojiPill(_s(d['etatTexte']), tone: KojiTone.navy)]),
         Text(client['masque'] == true ? 'Coordonnées complètes après votre réponse.' : [client['telephone'], client['email']].where((v) => _s(v).isNotEmpty).join(' · '), style: TextStyle(fontSize: 13, color: p.muted)),
+        // Note v3 : prévenir avant que la demande ne parte sur le Radar.
+        if (d['radar'] is Map)
+          KojiCard(padding: const EdgeInsets.all(14), child: Text(_s((d['radar'] as Map)['texte']), style: TextStyle(color: p.heading, fontWeight: FontWeight.w600)))
+        else if (_s(d['radarPublieLe']).isNotEmpty)
+          KojiCard(padding: const EdgeInsets.all(14), child: Text('Le client a soumis cette demande sur le Radar des chantiers.', style: TextStyle(color: p.heading))),
         if (_s(d['message']).isNotEmpty) KojiCard(padding: const EdgeInsets.all(14), child: Text('« ${d['message']} »', style: TextStyle(color: p.heading))),
         if (projet.isNotEmpty) ...[
           const KojiSectionTitle('Projet décrit avec Koji'),
@@ -514,6 +544,16 @@ class _ReglagesKojiPageScreenState extends ConsumerState<ReglagesKojiPageScreen>
   }
 }
 
+/// « Imprimer » : le PDF de la carte proposé au partage (impression,
+/// imprimeur, fichiers). Remplacé dans les tests.
+final imprimerCarteProvider = Provider<Future<void> Function()>((ref) => () async {
+      final octets = await ref.read(kojiPageRepositoryProvider).cartePdf();
+      final dossier = await getTemporaryDirectory();
+      final fichier = File('${dossier.path}/koji-carte-de-visite.pdf');
+      await fichier.writeAsBytes(octets);
+      await Share.shareXFiles([XFile(fichier.path, mimeType: 'application/pdf')]);
+    });
+
 /// Carte de visite (maquette PRO-13.4, téléphone) : partage et QR code.
 class CarteKojiPageScreen extends ConsumerWidget {
   const CarteKojiPageScreen({super.key});
@@ -565,7 +605,13 @@ class CarteKojiPageScreen extends ConsumerWidget {
         Row(children: [
           Expanded(child: KojiButton(label: 'Fiche contact', variant: KojiButtonVariant.secondary, onPressed: () => _ouvrir('${_s(d['url']).replaceFirst('/site/', '/api/site/')}/vcf'))),
           const SizedBox(width: 8),
-          Expanded(child: KojiButton(label: 'Imprimer', variant: KojiButtonVariant.secondary, onPressed: () => _ouvrir('${Uri.parse(_s(d['url'])).origin}/kojipage/carte'))),
+          Expanded(child: KojiButton(label: 'Imprimer', variant: KojiButtonVariant.secondary, onPressed: () async {
+            try {
+              await ref.read(imprimerCarteProvider)();
+            } catch (e) {
+              if (context.mounted) showFacturesMessage(context, errorText(e));
+            }
+          })),
         ]),
         Row(children: [
           Expanded(child: FactureKv('Ouvertures 30 j', '${num2(_map(d['carte'])['ouvertures']).round()}')),

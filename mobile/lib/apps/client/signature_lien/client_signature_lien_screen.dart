@@ -10,6 +10,7 @@ import 'package:url_launcher/url_launcher.dart';
 
 import 'package:koji/app/koji_web_api_client.dart';
 import 'package:koji/apps/client/client_chantier_widgets.dart';
+import 'package:koji/apps/client/client_devis_demandes.dart' show ClDemandeModification;
 import 'package:koji/apps/client/client_signature_pad.dart';
 import 'package:koji/apps/client/signature_lien/signature_lien_api.dart';
 import 'package:koji/design/koji_client_charte.dart';
@@ -43,6 +44,15 @@ class _ClientSignatureLienScreenState
   final _identifiant = TextEditingController();
   final _motDePasse = TextEditingController();
   final _nom = TextEditingController();
+  // E-mail facultatif pour l'exemplaire signé (audit signature n° 48), comme
+  // la page du site : vide = l'adresse donnée à l'entreprise.
+  final _emailExemplaire = TextEditingController();
+  // « Recevoir un nouveau lien » (CLI-07).
+  final _emailNouveauLien = TextEditingController();
+  bool _nouveauLienOuvert = false;
+  bool _nouveauLienEnvoi = false;
+  String _nouveauLienMessage = '';
+  String _nouveauLienErreur = '';
   bool _envoi = false;
   String _erreur = '';
 
@@ -51,6 +61,8 @@ class _ClientSignatureLienScreenState
   Map<String, dynamic> _vue = const {};
   Map<String, dynamic> _entreprise = const {};
   Map<String, dynamic> _exemplaire = const {};
+  // Version lue par le client (PRO-03.6), renvoyée avec la signature.
+  String _empreinte = '';
 
   bool _detail = false;
   bool _mentionTva = false;
@@ -85,6 +97,8 @@ class _ClientSignatureLienScreenState
     _identifiant.dispose();
     _motDePasse.dispose();
     _nom.dispose();
+    _emailExemplaire.dispose();
+    _emailNouveauLien.dispose();
     super.dispose();
   }
 
@@ -129,9 +143,15 @@ class _ClientSignatureLienScreenState
       await _charger();
     } catch (err) {
       if (!mounted) return;
-      setState(() => _erreur = err is KojiWebApiException
-          ? err.message
-          : 'Connexion impossible. Vérifiez votre réseau et réessayez.');
+      setState(() {
+        _erreur = err is KojiWebApiException
+            ? err.message
+            : 'Connexion impossible. Vérifiez votre réseau et réessayez.';
+        // Lien expiré : le formulaire « Recevoir un nouveau lien » s'ouvre.
+        if (err is KojiWebApiException && err.statusCode == 410) {
+          _nouveauLienOuvert = true;
+        }
+      });
     } finally {
       if (mounted) setState(() => _envoi = false);
     }
@@ -161,6 +181,54 @@ class _ClientSignatureLienScreenState
     }
   }
 
+  Future<void> _demanderNouveauLien() async {
+    final email = _emailNouveauLien.text.trim();
+    if (_nouveauLienEnvoi || email.isEmpty) return;
+    setState(() {
+      _nouveauLienEnvoi = true;
+      _nouveauLienErreur = '';
+    });
+    try {
+      final message = await _api.nouveauLien(email);
+      if (mounted) setState(() => _nouveauLienMessage = message);
+    } catch (err) {
+      if (!mounted) return;
+      setState(() => _nouveauLienErreur = err is KojiWebApiException
+          ? err.message
+          : "La demande n'a pas pu être envoyée. Vérifiez votre connexion.");
+    } finally {
+      if (mounted) setState(() => _nouveauLienEnvoi = false);
+    }
+  }
+
+  /// « Recevoir un nouveau lien · e-mail donné à l'entreprise » (maquette
+  /// CLI-07) : la réponse ne dit jamais si l'adresse existe.
+  List<Widget> _blocNouveauLien() {
+    if (_nouveauLienMessage.isNotEmpty) return [ClInfo(_nouveauLienMessage)];
+    return [
+      ClChamp(
+        label: "Recevoir un nouveau lien · e-mail donné à l'entreprise",
+        controller: _emailNouveauLien,
+        hint: 'vous@exemple.fr',
+        keyboardType: TextInputType.emailAddress,
+        textInputAction: TextInputAction.send,
+        onChanged: (_) => setState(() => _nouveauLienErreur = ''),
+        onSubmitted: (_) => _demanderNouveauLien(),
+      ),
+      if (_nouveauLienErreur.isNotEmpty)
+        Text(_nouveauLienErreur,
+            style: ClCharte.texte(13, couleur: const Color(0xFFA4161A))),
+      ClBouton('Recevoir le lien',
+          secondaire: true,
+          charge: _nouveauLienEnvoi,
+          onPressed: _emailNouveauLien.text.trim().isEmpty
+              ? null
+              : _demanderNouveauLien),
+      const ClNote('Si un devis vous attend, le lien revient par e-mail ; '
+          "sinon rien n'est envoyé et nous ne disons pas si l'adresse existe."),
+    ];
+  }
+
   void _seReconnecter() {
     if (!mounted) return;
     setState(() {
@@ -178,10 +246,12 @@ class _ClientSignatureLienScreenState
     setState(() {
       if (quote.isNotEmpty) _quote = {..._quote, ...quote};
       if (vue.isNotEmpty) _vue = vue;
+      _empreinte = empreinteVersion(reponse);
       if (_nom.text.isEmpty) _nom.text = texteSite(vue['nom']);
       final regles = mapSite(devis['signature']);
-      _etape = _quote['retracteLe'] is String &&
-              (_quote['retracteLe'] as String).isNotEmpty
+      _etape = (_quote['retracteLe'] is String &&
+                  (_quote['retracteLe'] as String).isNotEmpty) ||
+              _quote['signatureStatus'] == 'Retracte'
           ? _Etape.retracte
           : devis['etat'] == 'signe'
               ? _Etape.signe
@@ -205,10 +275,12 @@ class _ClientSignatureLienScreenState
       }
       final reponse = await _api.signer(_jeton, {
         'signerName': _nom.text.trim(),
+        if (_emailExemplaire.text.trim().isNotEmpty) 'signerEmail': _emailExemplaire.text.trim(),
         'mentionTva': regles['mentionTva'] != null && _mentionTva,
         'demandeExpresse': regles['demarrage'] != null && _demarrage,
         'consent': _accord,
         'signature': image,
+        if (_empreinte.isNotEmpty) 'empreinte': _empreinte,
       });
       _exemplaire = mapSite(reponse['exemplaire']);
       _montrer(reponse);
@@ -221,10 +293,21 @@ class _ClientSignatureLienScreenState
           _etape = _Etape.invalide;
         });
       }
+    } on KojiWebApiException catch (err) {
+      if (!mounted) return;
+      if (err.statusCode == 409) {
+        // Nouvelle version envoyée pendant la lecture : on la recharge, le
+        // client la lit avant de signer.
+        await _charger();
+        if (mounted) {
+          setState(() => _erreur = err.message.isNotEmpty ? err.message : messageNouvelleVersion);
+        }
+        return;
+      }
+      setState(() => _erreur = err.message);
     } catch (err) {
       if (!mounted) return;
-      setState(() => _erreur =
-          err is KojiWebApiException ? err.message : 'Signature impossible.');
+      setState(() => _erreur = 'Signature impossible.');
     } finally {
       if (mounted) setState(() => _envoi = false);
     }
@@ -360,7 +443,9 @@ class _ClientSignatureLienScreenState
       ClChamp(
         label: 'Identifiant',
         controller: _identifiant,
-        hint: 'Ex. Koji-CH8594',
+        // Format des identifiants de signature (lib/acces-signature.js) ;
+        // Koji-CH… est celui de l'espace client, pas d'une signature.
+        hint: 'Ex. Koji-7K2M9Q',
         onChanged: (_) => setState(() => _erreur = ''),
       ),
       ClChamp(
@@ -376,8 +461,16 @@ class _ClientSignatureLienScreenState
           charge: _envoi, onPressed: pret ? _connexion : null),
       const ClNote(
           "L'identifiant et le mot de passe sont dans l'e-mail du devis. Un "
-          'lien vaut 30 jours, comme le devis ; une nouvelle version '
+          'lien vaut le temps de validité du devis ; une nouvelle version '
           'remplace le lien précédent.'),
+      if (_nouveauLienOuvert)
+        ..._blocNouveauLien()
+      else
+        Align(
+          alignment: Alignment.centerLeft,
+          child: ClLien('Lien expiré ou perdu ? Recevoir un nouveau lien',
+              onTap: () => setState(() => _nouveauLienOuvert = true)),
+        ),
     ];
   }
 
@@ -426,6 +519,14 @@ class _ClientSignatureLienScreenState
         controller: _nom,
         onChanged: (_) => setState(() {}),
       ),
+      ClChamp(
+        label: 'E-mail pour recevoir votre exemplaire (facultatif)',
+        controller: _emailExemplaire,
+        hint: texteSite(_vue['emailMasque']).isNotEmpty
+            ? 'Vide : ${texteSite(_vue['emailMasque'])}'
+            : 'vous@exemple.fr',
+        keyboardType: TextInputType.emailAddress,
+      ),
       if (texteSite(regles['retractation']).isNotEmpty)
         ClInfo(texteSite(regles['retractation'])),
       if (mention.isNotEmpty)
@@ -451,6 +552,10 @@ class _ClientSignatureLienScreenState
       if (_erreur.isNotEmpty) _message(),
       ClBouton('Signer le devis',
           charge: _envoi, onPressed: complet ? () => _signer(regles) : null),
+      // « Demander une modification » (PRO-03.6 ; audit 5, n° 31), comme la
+      // page du lien sur le site.
+      ClDemandeModification(
+          onEnvoyer: (texte) => _api.demanderModification(_jeton, texte)),
       if (texteSite(regles['preuve']).isNotEmpty)
         ClNote(texteSite(regles['preuve'])),
     ];
@@ -586,7 +691,7 @@ class _ClientSignatureLienScreenState
       Text("Ce lien n'ouvre plus de devis", style: ClCharte.titre(24)),
       Text(
           'Déjà signé : votre exemplaire est dans vos e-mails. Expiré ou '
-          'remplacé : demandez un nouveau lien à l\'entreprise.',
+          'remplacé : demandez un nouveau lien ci-dessous.',
           style: ClCharte.texte(14, hauteur: 1.5)),
       const ClRangee(
           titre: 'Déjà signé ?',
@@ -594,12 +699,13 @@ class _ClientSignatureLienScreenState
               'de la signature.'),
       const ClRangee(
           titre: 'Lien expiré ?',
-          detail: 'Un lien de signature vaut 30 jours, comme le devis. '
-              "L'entreprise peut vous renvoyer le devis."),
+          detail: 'Un lien de signature vaut le temps de validité du '
+              'devis. Demandez-en un nouveau ci-dessous.'),
       const ClRangee(
           titre: 'Nouvelle version ?',
           detail: 'Utilisez le lien et le mot de passe du dernier e-mail '
               'reçu ; les versions précédentes ne se signent plus.'),
+      ..._blocNouveauLien(),
       const ClInfo('Vous avez un compte Koji Client avec l\'e-mail donné à '
           "l'entreprise ? Le devis à signer y est aussi."),
       if (email.isNotEmpty)

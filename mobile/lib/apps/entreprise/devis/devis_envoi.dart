@@ -5,6 +5,11 @@ import 'package:koji/apps/entreprise/devis/devis_guide.dart' show euros;
 // Envoyer le devis (maquette PRO-03.2) : port de lib/devis-envoi.js, mêmes
 // exemples dans test/devis_envoi_test.dart et tests/unit/devis-envoi.test.js.
 
+/// Aperçu du devis sans le PDF du serveur (audit signature n° 7) : l'app ne
+/// fabrique plus son propre PDF, qui différait de celui envoyé au client.
+const messageApercuIndisponible =
+    "Aperçu indisponible hors ligne : le PDF envoyé au client est fabriqué par Koji. Vérifiez la connexion et réessayez.";
+
 const validites = [15, 30, 45, 60, 90];
 const acomptes = [0, 10, 20, 30, 40, 50];
 
@@ -93,12 +98,95 @@ String erreurEnvoi({
   return '';
 }
 
+/// Client sans e-mail (audit 1, n° 8) : même règle que lib/devis-envoi.js.
+String avertissementSansEmail({required bool kojiClient, String adresse = ''}) {
+  if (!kojiClient || adresse.trim().isNotEmpty) return '';
+  return "Sans e-mail, votre client ne pourra ni recevoir son exemplaire signé, ni retrouver son projet dans Koji Client avec un code. Ajoutez son e-mail si vous l'avez.";
+}
+
 String texteSms({String message = '', String lien = '', String identifiant = '', String motDePasse = '', bool kojiClient = true}) => [
       message,
       if (kojiClient && lien.isNotEmpty) 'Lien : $lien',
       if (kojiClient && identifiant.isNotEmpty)
         'Identifiant : $identifiant${motDePasse.isEmpty ? '' : ' · Mot de passe : $motDePasse'}',
     ].where((x) => x.isNotEmpty).join('\n');
+
+/// Accès de signature d'un devis envoyé (lot A1, 1er déc. 2026). Le serveur
+/// le crée à l'envoi (POST /api/quotes/envoi-app), exactement comme pour un
+/// devis du site, et le rend UNE fois dans la réponse (`signature`) : l'app
+/// ne fabrique jamais le lien ni le mot de passe, et ne les garde pas.
+class AccesSignatureEnvoye {
+  const AccesSignatureEnvoye({this.lien = '', this.identifiant = '', this.motDePasse = ''});
+
+  final String lien;
+  final String identifiant;
+  final String motDePasse;
+
+  bool get complet => lien.isNotEmpty && identifiant.isNotEmpty;
+
+  /// `signature` de la réponse d'envoi ; vide si le client ne passe pas par
+  /// Koji Client (`kojiClient: false`).
+  factory AccesSignatureEnvoye.depuisReponse(Map<String, dynamic> reponse) {
+    final s = reponse['signature'];
+    if (s is! Map) return const AccesSignatureEnvoye();
+    String v(String cle) => (s[cle] ?? '').toString().trim();
+    return AccesSignatureEnvoye(lien: v('lien'), identifiant: v('identifiant'), motDePasse: v('motDePasse'));
+  }
+}
+
+/// « Envoyer le lien de signature » (écran de fin du devis) : le serveur
+/// crée l'accès et marque le devis envoyé, sans e-mail de sa part — c'est
+/// l'artisan qui partage le message. [envoyer] = ProKojiWebClient.envoyerDevisApp.
+Future<AccesSignatureEnvoye> envoyerPourPartage(
+  Future<Map<String, dynamic>> Function(Map<String, dynamic> corps) envoyer, {
+  required String quoteId,
+  String adresse = '',
+  String telephone = '',
+}) async {
+  final reponse = await envoyer({
+    'quoteId': quoteId,
+    'to': adresse.trim(),
+    'telephone': telephone.trim(),
+    'kojiClient': true,
+    'envoyerEmail': false,
+    'sms': false,
+    'pdfBase64': '',
+  });
+  final acces = AccesSignatureEnvoye.depuisReponse(reponse);
+  if (!acces.complet) {
+    throw StateError("Le lien de signature n'a pas été reçu.");
+  }
+  return acces;
+}
+
+/// Message à partager soi-même (SMS, WhatsApp, e-mail) après « Envoyer le
+/// lien de signature » : lien et identifiants viennent du serveur.
+String messagePartageSignature({
+  required String client,
+  required String numero,
+  required String montant,
+  required AccesSignatureEnvoye acces,
+  int validite = 30,
+}) =>
+    [
+      'Bonjour ${client.trim().isEmpty ? 'Madame, Monsieur' : client.trim()},',
+      '',
+      'Votre devis n° $numero est prêt pour signature.',
+      if (montant.isNotEmpty) 'Montant total : $montant',
+      '',
+      if (acces.identifiant.isNotEmpty) ...[
+        'Vos identifiants de connexion :',
+        'Identifiant : ${acces.identifiant}',
+        if (acces.motDePasse.isNotEmpty) 'Mot de passe : ${acces.motDePasse}',
+        '',
+      ],
+      if (acces.lien.isNotEmpty) ...[
+        'Pour consulter et signer votre devis :',
+        acces.lien,
+        '',
+      ],
+      'Ce devis est valable $validite jours.',
+    ].join('\n');
 
 /// Ligne « Modalités de paiement » des mentions du devis, tenue à jour
 /// quand l'acompte ou le règlement change.

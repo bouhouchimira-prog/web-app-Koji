@@ -3,6 +3,7 @@ import { addHistory, findScopedIndex, getUserScope, readDb, resolveUserId, scope
 import { getVerifiedUserId } from "../../../lib/server-auth";
 import { fixText } from "../../../lib/text";
 import { hashPassword, makeTemporaryPassword, makeWorkerLoginId, publicWorker } from "../../../lib/worker-auth";
+import { MOT_DE_PASSE_NON_CONSERVE } from "../../../lib/acces-signature";
 import { addWorkerNotification } from "../../../lib/worker-portal";
 
 const LINK_TYPES = new Set(["chantier", "devis", "ouvrage", "sous-ouvrage"]);
@@ -98,9 +99,13 @@ function notifyWorkerOfAssignment(db, worker, newTasks) {
   });
 }
 
-function queueCredentialsMessage(db, worker, temporaryPassword) {
+// Brouillon d'envoi des accès (journal mailOutbox / smsOutbox, relu par
+// l'historique et l'export RGPD) : jamais le mot de passe en clair (lot B,
+// suite du lot A1). Le mot de passe provisoire n'est rendu qu'une fois, dans
+// la réponse de l'API, pour que l'entreprise le transmette.
+function queueCredentialsMessage(db, worker) {
   const loginId = worker.loginId || worker.identifier || "";
-  const message = `Bonjour ${worker.name}, votre acces Koji Ouvrier est pret. Identifiant: ${loginId}. Mot de passe provisoire: ${temporaryPassword}`;
+  const message = `Bonjour ${worker.name}, votre acces Koji Ouvrier est pret. Identifiant: ${loginId}. Mot de passe provisoire: ${MOT_DE_PASSE_NON_CONSERVE}`;
   if (worker.email) {
     db.mailOutbox.unshift({
       id: `mail-worker-${Date.now()}`,
@@ -185,7 +190,7 @@ export async function POST(request) {
   db.workers.unshift(worker);
   const newTasks = assignWorkerToLinkedTasks(db, worker);
   notifyWorkerOfAssignment(db, worker, newTasks);
-  queueCredentialsMessage(db, worker, temporaryPassword);
+  queueCredentialsMessage(db, worker);
   addHistory(db, {
     userId,
     type: "worker.created",
@@ -229,7 +234,7 @@ export async function PATCH(request) {
     worker.passwordSalt = passwordData.passwordSalt;
     worker.passwordSetupRequired = true;
     worker.credentialsIssuedAt = new Date().toISOString();
-    queueCredentialsMessage(db, worker, temporaryPassword);
+    queueCredentialsMessage(db, worker);
     addHistory(db, {
       userId: worker.userId || userId,
       type: "worker.credentials_reset",

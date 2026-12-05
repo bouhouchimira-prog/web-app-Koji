@@ -35,8 +35,18 @@ String _court(String jour) {
   return d == null ? '' : DateFormat('d MMM', 'fr_FR').format(d);
 }
 
-bool _signe(Map q) => q['status'] == 'Signe' || q['signatureStatus'] == 'Signe';
-bool _envoye(Map q) => q['status'] == 'Envoye' && !_signe(q);
+/// Devis rétracté par le client (PRO-03.7) : le serveur passe le statut à
+/// « Annule » et signatureStatus à « Retracte » ; les anciennes lignes
+/// gardent « Signe » avec la date retracteLe. Jamais affiché « Signé ».
+bool estRetracte(Map q) => _s(q['retracteLe']).isNotEmpty || q['signatureStatus'] == 'Retracte';
+
+/// Signé (en ligne, sur place, accepté) et pas rétracté. « accepte » :
+/// signature sur place enregistrée par l'app (signer-app).
+bool estSigneDevis(Map q) =>
+    !estRetracte(q) && (q['status'] == 'Signe' || q['status'] == 'accepte' || q['signatureStatus'] == 'Signe');
+
+bool _signe(Map q) => estSigneDevis(q);
+bool _envoye(Map q) => q['status'] == 'Envoye' && !_signe(q) && !estRetracte(q);
 
 String finValidite(Map q) {
   final depart = _j(_s(q['sentAt']).isNotEmpty
@@ -66,6 +76,7 @@ bool aRelancer(Map q, String aujourdhui) {
 }
 
 String ongletDevis(Map q, String aujourdhui) {
+  if (estRetracte(q)) return 'termine';
   if (_signe(q)) return 'signe';
   if (q['status'] == 'Refuse' || q['status'] == 'Annule') return 'termine';
   if (_envoye(q)) return estExpire(q, aujourdhui) ? 'termine' : 'envoye';
@@ -75,6 +86,7 @@ String ongletDevis(Map q, String aujourdhui) {
 typedef StatutDevis = ({String id, String label, String ton});
 
 StatutDevis statutDevis(Map q, String aujourdhui) {
+  if (estRetracte(q)) return (id: 'retracte', label: 'Rétracté', ton: 'gris');
   if (_signe(q)) return (id: 'signe', label: 'Signé', ton: 'sceau');
   if (q['status'] == 'Refuse') return (id: 'refuse', label: 'Refusé', ton: 'gris');
   if (q['status'] == 'Annule') return (id: 'annule', label: 'Annulé', ton: 'gris');
@@ -90,6 +102,9 @@ StatutDevis statutDevis(Map q, String aujourdhui) {
 String derniereAction(Map q, String aujourdhui, {bool chantierEnCours = false}) {
   final s = statutDevis(q, aujourdhui);
   switch (s.id) {
+    case 'retracte':
+      final le = _s(q['retracteLe']).isNotEmpty ? _s(q['retracteLe']) : _s(q['cancelledAt']);
+      return le.isNotEmpty ? 'Rétracté le ${_court(le)}' : 'Rétracté par le client';
     case 'signe':
       return [
         _s(q['signedAt']).isNotEmpty ? 'Signé le ${_court(_s(q['signedAt']))}' : 'Signé',

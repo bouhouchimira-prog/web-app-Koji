@@ -5,37 +5,46 @@ import { Suspense, useEffect, useState } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
 import { ClientTopbar, CHARTE_CLIENT } from "../../../components/ClientTopbar";
 import { ClientDonnees, ClientSuppression } from "../../../components/ClientDonnees";
-import { OU_LES_RETROUVER } from "../../../lib/notifications-client";
+import { ClientReglagesNotifications, useReglagesNotifications } from "../../../components/ClientReglagesNotifications";
+import { compteClient } from "../../../lib/compte-client-navigateur";
+import { deconnecterNavigateur } from "../../../lib/deconnexion-navigateur";
 import "../cli03.css";
+import { LienConnexionRetour } from "../../../components/LienConnexionRetour";
 
 // Koji Client · Paramètres (maquette CLI-06) : notifications, langue, mes
-// données (télécharger, supprimer mon compte), pages légales. La maquette
-// prévoit quatre familles de notifications et « par e-mail aussi » : Koji
-// n'envoie aujourd'hui au particulier ni e-mail ni notification sur le
-// téléphone, les interrupteurs ne régleraient rien ; ils ne sont pas
-// affichés. Sur ordinateur, les mêmes réglages sont aussi dans Profil.
-
-function compteLocal() {
-  if (typeof window === "undefined") return null;
-  try { return JSON.parse(localStorage.getItem("koji-user") || "null"); } catch { return null; }
-}
+// données (télécharger, supprimer mon compte), pages légales. Notifications :
+// les quatre familles envoyées sur le téléphone, « Par e-mail aussi » et
+// « Masquer le contenu sur l'écran verrouillé », lus et enregistrés par
+// /api/client/notifications/preferences (règles :
+// lib/notifications-particulier-envoi.js, composant partagé avec Profil :
+// components/ClientReglagesNotifications.jsx). Sur ordinateur, les autres
+// réglages sont aussi dans Profil.
 
 function Parametres() {
   const router = useRouter();
   const params = useSearchParams();
   const suppression = params.get("rubrique") === "suppression";
   const [nom, setNom] = useState("");
+  const [email, setEmail] = useState("");
   const [connecte, setConnecte] = useState(true);
+  const reglages = useReglagesNotifications(connecte);
 
   useEffect(() => {
-    const c = compteLocal();
-    if (!c?.id) { setConnecte(false); return; }
-    setNom([c.personal?.firstName, c.personal?.lastName].filter(Boolean).join(" ") || c.name || "");
+    let actif = true;
+    // Audit n° 6 : sans copie dans le navigateur, le site dit si la session vaut.
+    compteClient().then((c) => {
+      if (!actif) return;
+      if (!c?.id) { setConnecte(false); return; }
+      setNom([c.personal?.firstName, c.personal?.lastName].filter(Boolean).join(" ") || c.name || "");
+      setEmail(String(c.email || ""));
+    });
+    return () => { actif = false; };
   }, []);
 
-  function deconnexion() {
-    try { window.localStorage.removeItem("koji-user"); } catch { /* stockage indisponible */ }
-    fetch("/api/auth/logout", { method: "POST" }).catch(() => {});
+  async function deconnexion(partout = false) {
+    // Ferme aussi la session Google ou Apple du navigateur (audit n° 27) ;
+    // « partout » : aussi les autres appareils (lot E, audit n° 29).
+    await deconnecterNavigateur({ partout });
     router.push("/login?type=particulier");
   }
 
@@ -48,7 +57,7 @@ function Parametres() {
         <main className="kc-m">
           <div className="kc-body" style={{ maxWidth: 520 }}>
             <p className="kc-p">Connectez-vous pour régler votre compte.</p>
-            <Link className="kc-btn" href="/login?type=particulier">Se connecter</Link>
+            <LienConnexionRetour />
           </div>
         </main>
       </div>
@@ -60,7 +69,7 @@ function Parametres() {
   ) : (
     <>
       <p className="kc3-sec">Notifications</p>
-      <div className="kc3-row fixe"><div><strong>Dans Koji</strong><small>{OU_LES_RETROUVER}</small></div></div>
+      <ClientReglagesNotifications email={email} reglages={reglages} />
       <p className="kc3-sec">Langue</p>
       <div className="kc3-row fixe"><div><strong>Français</strong><small>les messages des compagnons vous arrivent en français</small></div></div>
       <p className="kc3-sec">Mes données</p>
@@ -68,7 +77,7 @@ function Parametres() {
       <p className="kc-s" style={{ marginTop: 6 }}>
         <Link className="kc3-lien" href="/legal/conditions-particuliers">Conditions particuliers</Link>, <Link className="kc3-lien" href="/legal/confidentialite">confidentialité</Link> et <Link className="kc3-lien" href="/legal/cookies">cookies</Link> : pages légales.
       </p>
-      <p className="kc-s"><button type="button" className="kc3-lien" onClick={deconnexion}>Se déconnecter</button></p>
+      <p className="kc-s"><button type="button" className="kc3-lien" onClick={() => deconnexion()}>Se déconnecter</button> · <button type="button" className="kc3-lien" onClick={() => deconnexion(true)}>Se déconnecter de tous les appareils</button></p>
     </>
   );
 

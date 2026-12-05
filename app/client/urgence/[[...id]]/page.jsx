@@ -7,6 +7,8 @@ import { ClientTopbar, CHARTE_CLIENT } from "../../../../components/ClientTopbar
 import { fichierPourEnvoi } from "../../../../lib/fichier-client";
 import { euros2 } from "../../../../lib/intervention-rapide";
 import "../../../urgences/urgences.css";
+import { LienConnexionRetour } from "../../../../components/LienConnexionRetour";
+import { PrevenirSupport } from "../../../../components/PrevenirSupport";
 
 // Koji Client · commander une urgence (maquette PRO-17, écrans A à D) :
 // /client/urgence (A, choisir), /client/urgence/nouvelle/{type} (B, deux
@@ -45,11 +47,23 @@ function Cadre({ titre, sousTitre, backHref = "/client", h, children }) {
   );
 }
 
+// « Réessayer » et « Prévenir le support » sous une erreur de chargement
+// (maquette PRO-19, audit outils n° 67), comme les autres pages client.
+function ErreurChargement({ message, onReessayer }) {
+  return (
+    <>
+      <p className="kc-alerte" role="alert">{message}</p>
+      <button type="button" className="kc-sec" onClick={onReessayer}>Réessayer</button>
+      <PrevenirSupport />
+    </>
+  );
+}
+
 function Deconnecte() {
   return (
     <Cadre titre="Urgence" sousTitre="connexion nécessaire">
       <p className="kc-p">Connectez-vous à votre espace Koji pour commander une urgence : l'artisan qui accepte reçoit votre adresse et votre téléphone quand vous confirmez.</p>
-      <Link className="kc-btn" href="/login?type=particulier">Se connecter</Link>
+      <LienConnexionRetour />
     </Cadre>
   );
 }
@@ -168,6 +182,44 @@ function Etoiles({ moyenne }) {
 }
 
 // C et D · une urgence
+// « Noter l'intervention » (maquette PRO-17, audit n° 39) : une fois la
+// facture faite, une note de 1 à 5 et quelques mots, une seule fois.
+function NoterIntervention({ id, avis, onNote }) {
+  const [note, setNote] = useState(0);
+  const [texte, setTexte] = useState("");
+  const [envoi, setEnvoi] = useState(false);
+  const [erreur, setErreur] = useState("");
+  if (!avis) return null;
+  if (avis.donne) return <p className="kc2-ok" role="status">Merci : vous avez noté cette intervention {avis.note} sur 5.</p>;
+  async function envoyer(e) {
+    e.preventDefault();
+    if (!note || envoi) return;
+    setEnvoi(true);
+    setErreur("");
+    try {
+      const r = await lire("/api/client/urgences", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ action: "noter", id, note, texte }) });
+      onNote(r.urgence);
+    } catch (err) { setErreur(err.message); }
+    setEnvoi(false);
+  }
+  return (
+    <form className="kc2-form" onSubmit={envoyer} aria-label="Noter l'intervention">
+      <b>Comment s'est passée l'intervention ?</b>
+      <div role="radiogroup" aria-label="Note sur 5" style={{ display: "flex", gap: 6 }}>
+        {[1, 2, 3, 4, 5].map((n) => (
+          <button key={n} type="button" role="radio" aria-checked={note === n} aria-label={`${n} sur 5`} onClick={() => setNote(n)} style={{ fontSize: 26, lineHeight: 1, background: "none", border: 0, cursor: "pointer", color: n <= note ? "var(--kc-marine, #101529)" : "#D9D3C7" }}>★</button>
+        ))}
+      </div>
+      <label>Quelques mots (facultatif)
+        <textarea value={texte} onChange={(e) => setTexte(e.target.value)} rows={3} maxLength={1500} placeholder="Ponctualité, travail, prix annoncé…" />
+      </label>
+      <p className="kc-n">Votre avis est publié tel quel sur la page de l'entreprise, avec votre prénom et l'initiale de votre nom.</p>
+      {erreur ? <p className="kc-alerte" role="alert">{erreur}</p> : null}
+      <button type="submit" className="kc-btn sm" disabled={!note || envoi}>{envoi ? "Envoi…" : "Publier mon avis"}</button>
+    </form>
+  );
+}
+
 function Suivi({ id }) {
   const router = useRouter();
   const [u, setU] = useState(null);
@@ -192,7 +244,7 @@ function Suivi({ id }) {
   }
 
   if (deconnecte) return <Deconnecte />;
-  if (!u) return <Cadre titre="Urgence" h="Urgence">{erreur ? <p className="kc-alerte">{erreur}</p> : <p className="kc-s">Chargement…</p>}</Cadre>;
+  if (!u) return <Cadre titre="Urgence" h="Urgence">{erreur ? <ErreurChargement message={erreur} onReessayer={() => { setErreur(""); charger(); }} /> : <p className="kc-s">Chargement…</p>}</Cadre>;
   const a = u.artisan;
   const annuler = u.actions.annuler ? <button type="button" className="ur-cancel" disabled={Boolean(busy)} onClick={() => agir("annuler")}>Annuler sans frais</button> : null;
   const erreurs = erreur ? <p className="kc-alerte" role="alert">{erreur}</p> : null;
@@ -226,6 +278,8 @@ function Suivi({ id }) {
             <div className="ur-dvc"><span className="lab">Devis avant travaux signé</span>{u.devis.lignes.map((l, k) => <div key={k} className="kc-cr"><span>{l.label}</span><b>{euros2(l.montant)}</b></div>)}<div className="kc-cr"><span>Total TTC</span><b>{euros2(u.devis.total)}</b></div></div>
           ) : null}
           {u.facture ? <a className="kc-sec" href={u.facture.pdf}>Facture {u.facture.numero} · {euros2(u.facture.montant)}{u.facture.payee ? " · payée" : ""}</a> : null}
+          {u.devisSepare ? <Link className="kc-ppj" href={u.devisSepare.lien}><div><b>{u.devisSepare.titre}</b><small>{u.devisSepare.texte}</small></div><span className="kc-st">Voir</span></Link> : null}
+          <NoterIntervention id={id} avis={u.avis} onNote={setU} />
           <div className="kc-cr"><span>Adresse</span><b>{u.adresse}</b></div>
           <div className="kc-cr"><span>Prix annoncé</span><b>{a.prix}</b></div>
           {erreurs}
@@ -260,14 +314,18 @@ export default function UrgenceClient() {
   const [etat, setEtat] = useState("chargement");
   const id = morceaux[0] && morceaux[0] !== "nouvelle" ? morceaux[0] : "";
 
+  const charger = useCallback(() => {
+    setEtat("chargement");
+    lire("/api/client/urgences").then((r) => { setD(r); setEtat("pret"); }).catch((e) => setEtat(e.status === 401 ? "deconnecte" : "erreur"));
+  }, []);
   useEffect(() => {
     if (id) return;
-    lire("/api/client/urgences").then((r) => { setD(r); setEtat("pret"); }).catch((e) => setEtat(e.status === 401 ? "deconnecte" : "erreur"));
-  }, [id]);
+    charger();
+  }, [id, charger]);
 
   if (id) return <Suivi id={id} />;
   if (etat === "deconnecte") return <Deconnecte />;
-  if (etat === "erreur") return <Cadre titre="Urgence" h="Urgence"><p className="kc-alerte">La page n'a pas pu être chargée.</p></Cadre>;
+  if (etat === "erreur") return <Cadre titre="Urgence" h="Urgence"><ErreurChargement message="La page n'a pas pu être chargée." onReessayer={charger} /></Cadre>;
   if (!d) return <Cadre titre="Urgence" sousTitre="un artisan chez vous rapidement" h="Urgence"><p className="kc-s">Chargement…</p></Cadre>;
   return morceaux[0] === "nouvelle" ? <Questions d={d} categorie={morceaux[1] || ""} /> : <Choisir d={d} />;
 }

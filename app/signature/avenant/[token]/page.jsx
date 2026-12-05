@@ -2,10 +2,14 @@
 
 import { useEffect, useState } from "react";
 import { useParams } from "next/navigation";
+import { SignatureDevisClient } from "../../../../components/SignatureDevisClient";
+import "../../../client/cli02.css";
 
 // Signature en ligne d'un avenant (maquette PRO-05) : le client lit chaque
 // changement avec sa justification, le nouveau total du marché et l'impact
-// sur le planning, puis signe.
+// sur le planning, puis signe. Lot B : même écran de signature que le devis
+// (signature tracée, case non cochée à l'avance, preuve, exemplaire par
+// e-mail), contenu figé à l'envoi, lien qui expire.
 const euro = (n) => new Intl.NumberFormat("fr-FR", { style: "currency", currency: "EUR" }).format(Number(n) || 0).replace(/ | /g, " ");
 const signe = (n) => `${n < 0 ? "−" : "+"} ${euro(Math.abs(n))}`;
 const jour = (iso) => (iso ? new Intl.DateTimeFormat("fr-FR", { day: "numeric", month: "long" }).format(new Date(`${iso.slice(0, 10)}T12:00:00Z`)) : "");
@@ -15,9 +19,6 @@ export default function SignatureAvenantPage() {
   const { token } = useParams();
   const [avenant, setAvenant] = useState(null);
   const [erreur, setErreur] = useState("");
-  const [nom, setNom] = useState("");
-  const [accord, setAccord] = useState(false);
-  const [envoi, setEnvoi] = useState(false);
 
   useEffect(() => {
     fetch(`/api/avenants/signature/${token}`, { cache: "no-store" })
@@ -25,22 +26,15 @@ export default function SignatureAvenantPage() {
         const data = await r.json().catch(() => ({}));
         if (!r.ok) throw new Error(data.error || "Lien d'avenant invalide.");
         setAvenant(data.avenant);
-        setNom((n) => n || data.avenant?.client || "");
       })
       .catch((e) => setErreur(e.message));
   }, [token]);
 
-  async function signer(event) {
-    event.preventDefault();
-    setEnvoi(true);
-    setErreur("");
-    const r = await fetch(`/api/avenants/signature/${token}`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ signerName: nom, consent: accord }) });
+  // Erreur affichée par l'écran de signature (promesse rejetée).
+  async function signer(donnees) {
+    const r = await fetch(`/api/avenants/signature/${token}`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ ...donnees, empreinte: avenant?.empreinte || "" }) });
     const data = await r.json().catch(() => ({}));
-    setEnvoi(false);
-    if (!r.ok) {
-      setErreur(data.error || "La signature n'a pas pu être enregistrée.");
-      return;
-    }
+    if (!r.ok) throw new Error(data.error || "La signature n'a pas pu être enregistrée.");
     setAvenant(data.avenant);
   }
 
@@ -85,20 +79,21 @@ export default function SignatureAvenantPage() {
             {signeLe ? (
               <div className="signature-mention-tva">
                 <strong>Avenant signé{avenant.signerName ? ` par ${avenant.signerName}` : ""}{avenant.signedAt ? ` le ${jour(avenant.signedAt)}` : ""}.</strong>
-                <p>L'entreprise est prévenue. Gardez ce lien : l'avenant reste consultable ici.</p>
+                <p>L'entreprise est prévenue.{avenant.exemplaireEnvoye ? " Votre exemplaire signé vous a été envoyé par e-mail." : ""} Gardez ce lien : l'avenant reste consultable ici.</p>
               </div>
             ) : avenant.status === "Refuse" ? (
               <div className="signature-mention-tva"><strong>Cet avenant a été refusé.</strong></div>
             ) : (
-              <form className="pform" onSubmit={signer}>
-                <label>Votre nom<input value={nom} onChange={(e) => setNom(e.target.value)} required /></label>
-                <label className="checkline">
-                  <input type="checkbox" checked={accord} onChange={(e) => setAccord(e.target.checked)} />
-                  J'accepte l'avenant {avenant.numero} et le nouveau total du marché.
-                </label>
-                {erreur ? <p className="form-error">{erreur}</p> : null}
-                <button className="button blue" disabled={envoi || !accord || !nom.trim()}>{envoi ? "Signature…" : "Signer l'avenant"}</button>
-              </form>
+              <div className="kc2">
+                <SignatureDevisClient
+                  regles={avenant.regles}
+                  identite={{ nom: avenant.client || "", emailMasque: "" }}
+                  onSigner={signer}
+                  libelleBouton="Signer l'avenant"
+                  libelleEmail="E-mail (pour recevoir l'avenant signé)"
+                />
+                {avenant.expireLe ? <p className="muted">Lien valable jusqu'au {jour(avenant.expireLe)}.</p> : null}
+              </div>
             )}
           </>
         )}

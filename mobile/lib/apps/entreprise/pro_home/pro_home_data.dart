@@ -6,6 +6,7 @@ import 'package:http_parser/http_parser.dart' show MediaType;
 import 'package:intl/intl.dart';
 
 import 'package:koji/app/koji_web_api_config.dart';
+import 'package:koji/app/blocage_start.dart';
 import 'package:koji/apps/entreprise/pro_home/radar_carte.dart';
 import 'package:koji/core/supabase_config.dart';
 
@@ -81,6 +82,8 @@ class ProKojiWebClient {
       data = null;
     }
     if (res.statusCode >= 400) {
+      // Limite de Start (note v3) : la feuille de blocage s'ouvre.
+      signalerBlocage(data);
       final message = data is Map ? data['error']?.toString() : null;
       throw ProKojiWebException(message ?? 'Erreur ${res.statusCode}');
     }
@@ -119,18 +122,34 @@ class ProKojiWebClient {
     yield* tramesSse(res.stream.transform(utf8.decoder));
   }
 
-  /// Envoyer le devis (maquette PRO-03.2) : e-mail avec le PDF fait par
-  /// l'app, lien de signature relu sur le devis, devis marqué « Envoyé ».
+  /// Envoyer le devis (maquette PRO-03.2) : e-mail avec le PDF du serveur,
+  /// devis marqué « Envoyé ». Le lien de signature, l'identifiant et le mot
+  /// de passe sont créés par le serveur (comme pour un devis du site) et
+  /// rendus une seule fois dans `signature` (voir AccesSignatureEnvoye).
   Future<Map<String, dynamic>> envoyerDevisApp(Map<String, dynamic> body) async {
     final data = await _send('POST', '/api/quotes/envoi-app', body);
     return data is Map ? Map<String, dynamic>.from(data) : {};
   }
 
   /// Faire signer sur place (maquette PRO-03.7) : signature du client,
-  /// cases cochées horodatées, exemplaire par e-mail avec le PDF de l'app.
+  /// cases cochées horodatées, exemplaire par e-mail avec le PDF signé
+  /// fabriqué et conservé par le serveur (l'app n'envoie plus de PDF).
   Future<Map<String, dynamic>> signerDevisApp(Map<String, dynamic> body) async {
     final data = await _send('POST', '/api/quotes/signer-app', body);
     return data is Map ? Map<String, dynamic>.from(data) : {};
+  }
+
+  /// Relance automatique des devis sans réponse à J+7 (PRO-03.3, audit
+  /// signature n° 12) : même réglage du compte que le suivi du site
+  /// (GET / POST /api/relances, type « devis », lib/relances-devis.js).
+  Future<bool> relanceAutoDevis() async {
+    final data = await _send('GET', '/api/relances');
+    return data is Map && data['devis'] == true;
+  }
+
+  Future<bool> changerRelanceAutoDevis(bool actif) async {
+    final data = await _send('POST', '/api/relances', {'type': 'devis', 'actif': actif});
+    return data is Map && data['devis'] == true;
   }
 
   /// Facture d'acompte (maquette PRO-03.4) : création en brouillon depuis
@@ -150,10 +169,31 @@ class ProKojiWebClient {
   /// Zone de travail renvoyée avec la dernière liste d'offres (carte).
   RadarZone? zone;
 
+  /// Solde de jetons renvoyé avec la liste (`{ solde, reserves }`, maquette
+  /// PRO-04 : « 12 jetons disponibles · 3 réservés »), null s'il manque.
+  Map<String, dynamic>? jetons;
+
+  /// Alerte « Me prévenir » enregistrée (`{ distanceMax, metiers }`), null
+  /// sans alerte (lib/radar-filtres.js, normaliserAlerte).
+  Map<String, dynamic>? alerte;
+
   Future<List<Map<String, dynamic>>> offres() async {
     final data = await _send('GET', '/api/marketplace/offres');
     zone = RadarZone.fromJson(data is Map ? data['zone'] : null);
+    jetons = data is Map && data['jetons'] is Map ? Map<String, dynamic>.from(data['jetons'] as Map) : null;
+    alerte = data is Map && data['alerte'] is Map ? Map<String, dynamic>.from(data['alerte'] as Map) : null;
     return _list(data, 'offres');
+  }
+
+  /// « Me prévenir des nouveaux chantiers comme ceux-ci » (PATCH
+  /// /api/marketplace/offres, comme le site) : distance et métiers gardés
+  /// pour l'alerte « nouveau chantier ». [nouvelle] nulle : alerte retirée.
+  /// Renvoie l'alerte gardée par le site (null si rien à garder).
+  Future<Map<String, dynamic>?> enregistrerAlerte(Map<String, dynamic>? nouvelle) async {
+    final data = await _send('PATCH', '/api/marketplace/offres', {'alerte': nouvelle});
+    final a = data is Map ? data['alerte'] : null;
+    alerte = a is Map ? Map<String, dynamic>.from(a) : null;
+    return alerte;
   }
 
   Future<bool> estPositionne(String offreId) async {
@@ -204,10 +244,14 @@ class ProKojiWebClient {
 
   /// Se positionner : message, créneaux de visite, devis estimatif joint ;
   /// les jetons sont réservés (débités seulement au rendez-vous confirmé).
-  Future<void> positionnerAvec(String offreId, {required String message, required List<String> creneaux, bool joindreDevis = false}) =>
-      _send('POST', '/api/marketplace/offres/$offreId/positionner', {'message': message, 'creneaux': creneaux, 'joindreDevis': joindreDevis});
+  /// Enchère (chantier de plus de 60 000 €) : [mise] en jetons.
+  Future<void> positionnerAvec(String offreId, {required String message, required List<String> creneaux, bool joindreDevis = false, int? mise}) =>
+      _send('POST', '/api/marketplace/offres/$offreId/positionner', {'message': message, 'creneaux': creneaux, 'joindreDevis': joindreDevis, if (mise != null) 'mise': mise});
 
   Future<void> retirerPosition(String offreId) => _send('DELETE', '/api/marketplace/offres/$offreId/positionner');
+
+  /// « Demander l'accès aux photos » du client (fil du Radar).
+  Future<void> demanderPhotos(String offreId) => _send('POST', '/api/marketplace/offres/$offreId/messages', {'kind': 'photo_request'});
 
   Future<void> masquerOffre(String offreId, String raison) => _send('POST', '/api/marketplace/offres/$offreId/masquer', {'raison': raison});
 
@@ -651,6 +695,14 @@ class RadarOffre {
   String get metier => (data['metier'] ?? '').toString().trim();
   String get adresse => (data['address'] ?? '').toString();
   int get photos => (data['photosCount'] as num?)?.toInt() ?? 0;
+
+  /// Budget facultatif du client (maquette PRO-13.5), tel qu'il l'a donné ;
+  /// "" sans budget. Ne change aucun calcul.
+  String get budget => (data['budget'] ?? '').toString().trim();
+
+  /// Demande publiée avec la ville seule : l'adresse exacte arrive à la
+  /// confirmation de la visite.
+  bool get adresseApresVisite => data['adresseApresVisite'] == true;
 
   /// Jetons et places (maquette PRO-04), calculés par le site.
   int get jetons => (data['jetons'] as num?)?.toInt() ?? 0;

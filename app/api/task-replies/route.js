@@ -104,7 +104,7 @@ export async function GET(request) {
   // (same ownership check as app/api/client/task-notes/route.js) before
   // returning the thread, otherwise a guessed taskId leaks another
   // company's internal/client notes (task ids are predictable timestamps).
-  const portalUserId = getVerifiedPortalUserId(request);
+  const portalUserId = await getVerifiedPortalUserId(request);
   if (!portalUserId) return badRequest("Session expiree. Reconnectez-vous.", 401);
   const user = db.users.find((u) => u.id === portalUserId);
   if (!user) return badRequest("Client introuvable.", 403);

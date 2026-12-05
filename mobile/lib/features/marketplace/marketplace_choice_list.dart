@@ -1,8 +1,7 @@
 import 'package:flutter/material.dart';
 
+import 'package:koji/design/koji_client_charte.dart';
 import 'package:koji/design/koji_icons.dart';
-import 'package:koji/design/koji_tokens.dart';
-import 'package:koji/design/koji_widgets.dart';
 
 const _unknownOption = 'Je ne sais pas';
 const _otherOption = 'Autre, précisez';
@@ -12,6 +11,10 @@ const _otherOption = 'Autre, précisez';
 /// the exact text to send back into the chat, same as if the particulier had
 /// typed it (selected labels joined with ", ", koji-web's own separator for
 /// this chat engine — see ChoiceList.jsx's `separator` default).
+///
+/// Charte Koji Client (audit F5, 5 déc.) : riz, marine, blanc, coins carrés,
+/// ni ombre ni dégradé, comme `.choice-list` du site (radar-client.css).
+/// Seule l'app Koji (assistant du particulier) l'utilise.
 class MarketplaceChoiceList extends StatefulWidget {
   const MarketplaceChoiceList({
     super.key,
@@ -109,58 +112,73 @@ class _MarketplaceChoiceListState extends State<MarketplaceChoiceList> {
 
   @override
   Widget build(BuildContext context) {
-    final p = context.koji;
     final otherText = _otherController.text.trim();
     final count = _selected.length + (_otherOpen && otherText.isNotEmpty ? 1 : 0);
 
-    return KojiCard(
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          if (widget.question.isNotEmpty) ...[
-            Text(
-              widget.question,
-              style: TextStyle(
-                fontSize: 14,
-                fontWeight: FontWeight.w700,
-                color: p.heading,
-              ),
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        if (widget.question.isNotEmpty) ...[
+          Text(widget.question,
+              style: ClCharte.texte(14, graisse: FontWeight.w700)),
+          const SizedBox(height: 8),
+        ],
+        // Comme le site (audit C1).
+        if (widget.multiple) ...[
+          Text('Plusieurs choix possibles.',
+              style: ClCharte.texte(13, couleur: ClCharte.gris)),
+          const SizedBox(height: 8),
+        ],
+        for (final option in _allOptions) ...[
+          _ChoiceRow(
+            label: option,
+            selected: option == _otherOption
+                ? _otherOpen
+                : _selected.contains(option),
+            // Choix unique : annoncé comme un groupe exclusif (audit F8).
+            exclusif: !widget.multiple && option != _otherOption,
+            onTap: () => _toggle(option),
+          ),
+          const SizedBox(height: 6),
+        ],
+        if (_otherOpen) ...[
+          const SizedBox(height: 2),
+          Container(
+            decoration: BoxDecoration(
+              color: ClCharte.blanc,
+              border: Border.all(color: ClCharte.marine),
             ),
-            const SizedBox(height: 12),
-          ],
-          for (final option in _allOptions) ...[
-            _ChoiceRow(
-              label: option,
-              selected: option == _otherOption
-                  ? _otherOpen
-                  : _selected.contains(option),
-              onTap: () => _toggle(option),
-            ),
-            const SizedBox(height: 8),
-          ],
-          if (_otherOpen) ...[
-            const SizedBox(height: 4),
-            TextField(
+            child: TextField(
               controller: _otherController,
               enabled: !widget.disabled,
               autofocus: true,
               onChanged: (_) => setState(() {}),
               onSubmitted: (_) => _validate(),
-              decoration: const InputDecoration(hintText: 'Précisez…'),
+              cursorColor: ClCharte.marine,
+              style: ClCharte.texte(14),
+              decoration: InputDecoration(
+                isDense: true,
+                filled: false,
+                hintText: 'Précisez…',
+                hintStyle: ClCharte.texte(14, couleur: ClCharte.gris),
+                contentPadding: const EdgeInsets.fromLTRB(12, 12, 12, 12),
+                border: InputBorder.none,
+                enabledBorder: InputBorder.none,
+                focusedBorder: InputBorder.none,
+                disabledBorder: InputBorder.none,
+              ),
             ),
-          ],
-          if (widget.multiple || _otherOpen) ...[
-            const SizedBox(height: 12),
-            KojiButton(
-              label: 'Valider ma sélection'
-                  '${widget.multiple && count > 0 ? ' ($count)' : ''}',
-              trailingIcon: KojiIcons.arrowRight,
-              onPressed: widget.disabled || count == 0 ? null : _validate,
-              expand: true,
-            ),
-          ],
+          ),
         ],
-      ),
+        if (widget.multiple || _otherOpen) ...[
+          const SizedBox(height: 10),
+          ClBouton(
+            'Valider ma sélection'
+            '${widget.multiple && count > 0 ? ' ($count)' : ''} →',
+            onPressed: widget.disabled || count == 0 ? null : _validate,
+          ),
+        ],
+      ],
     );
   }
 }
@@ -170,48 +188,61 @@ class _ChoiceRow extends StatelessWidget {
     required this.label,
     required this.selected,
     required this.onTap,
+    this.exclusif = false,
   });
 
   final String label;
   final bool selected;
   final VoidCallback onTap;
+  final bool exclusif;
 
   @override
   Widget build(BuildContext context) {
-    final p = context.koji;
-    return InkWell(
-      onTap: onTap,
-      borderRadius: BorderRadius.circular(12),
-      child: Container(
-        padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
-        decoration: BoxDecoration(
-          color: selected ? p.toneBg(KojiTone.info) : p.surface,
-          borderRadius: BorderRadius.circular(12),
-          border: Border.all(color: selected ? p.primary : p.line),
-        ),
-        child: Row(
-          children: [
-            Container(
-              width: 20,
-              height: 20,
-              decoration: BoxDecoration(
-                color: selected ? p.primary : Colors.transparent,
-                shape: BoxShape.circle,
-                border: Border.all(color: selected ? p.primary : p.lineStrong),
-              ),
-              alignment: Alignment.center,
-              child: selected
-                  ? const KojiIcon(KojiIcons.check, size: 11, color: Colors.white)
-                  : null,
-            ),
-            const SizedBox(width: 12),
-            Expanded(
-              child: Text(
-                label,
-                style: TextStyle(fontSize: 14, color: p.ink),
+    // Accessibilité (lot D, audit F8) : l'état coché est annoncé.
+    // Ligne `.choice-list-row` du site : blanc, filet clair, marine (2 px)
+    // une fois choisie ; case carrée marine.
+    return Semantics(
+      checked: selected,
+      inMutuallyExclusiveGroup: exclusif,
+      button: true,
+      label: label,
+      excludeSemantics: true,
+      child: Material(
+        color: ClCharte.blanc,
+        child: InkWell(
+          onTap: onTap,
+          child: Container(
+            constraints: const BoxConstraints(minHeight: 44),
+            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+            decoration: BoxDecoration(
+              border: Border.all(
+                color: selected ? ClCharte.marine : ClCharte.ligne,
+                width: selected ? 2 : 1,
               ),
             ),
-          ],
+            child: Row(
+              children: [
+                Container(
+                  width: 20,
+                  height: 20,
+                  alignment: Alignment.center,
+                  decoration: BoxDecoration(
+                    color: selected ? ClCharte.marine : ClCharte.blanc,
+                    border: Border.all(color: ClCharte.marine, width: 1.5),
+                  ),
+                  child: selected
+                      ? const KojiIcon(KojiIcons.check,
+                          size: 13, color: ClCharte.blanc, strokeWidth: 3)
+                      : null,
+                ),
+                const SizedBox(width: 10),
+                Expanded(
+                  child: Text(label,
+                      style: ClCharte.texte(14, graisse: FontWeight.w600)),
+                ),
+              ],
+            ),
+          ),
         ),
       ),
     );

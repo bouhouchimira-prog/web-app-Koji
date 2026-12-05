@@ -6,6 +6,7 @@ import { useRouter } from "next/navigation";
 import KojiWordmark from "./KojiWordmark";
 import { CHARTE_CLIENT } from "./ClientTopbar";
 import { adresseMasquee } from "../lib/profil-client";
+import { lienConnexionAvecRetour } from "../lib/retour-connexion";
 import "../app/client/cli03.css";
 
 // Koji Client · « Retrouver mon projet » (maquette CLI-05). La maquette
@@ -17,7 +18,7 @@ import "../app/client/cli03.css";
 
 const PAUSE_S = 60;
 
-export function RetrouverMonProjet() {
+export function RetrouverMonProjet({ next = "/client" }) {
   const router = useRouter();
   const [etape, setEtape] = useState("email"); // email | code
   const [email, setEmail] = useState("");
@@ -49,7 +50,8 @@ export function RetrouverMonProjet() {
       setEtape("code");
       setCode("");
       setAttente(PAUSE_S);
-      if (renvoi) setInfo("Nouveau code envoyé. Le précédent ne fonctionne plus.");
+      // Neutre (audit n° 7) : rien ne part au-delà de 5 envois par heure.
+      if (renvoi) setInfo("Si l'adresse est connue, un nouveau code arrive.");
     } catch {
       setErreur("L'envoi n'a pas abouti. Vérifiez votre connexion et réessayez.");
     } finally {
@@ -68,7 +70,8 @@ export function RetrouverMonProjet() {
       const data = await r.json().catch(() => ({}));
       if (!r.ok || !data.account) throw new Error(data.error || "Code incorrect ou expiré.");
       window.localStorage.setItem("koji-user", JSON.stringify(data.account));
-      router.push("/client");
+      // Page demandée avant la connexion (lien reçu), sinon l'accueil.
+      router.push(next);
     } catch (e) {
       setErreur(e.message || "Code incorrect ou expiré.");
       setCode("");
@@ -90,10 +93,10 @@ export function RetrouverMonProjet() {
       </div>
       {erreur ? <p className="kc3-err" role="alert">{erreur}</p> : null}
       <button type="submit" className={tel ? "kc-btn" : "kc-btn sm"} disabled={envoi || !email.trim()}>{envoi ? "Envoi…" : "Recevoir un code"}</button>
-      <p className="kc-s">Nouveau sur Koji ? <Link className="kc3-lien" href="/login?type=particulier&mode=inscription">Décrire un projet</Link> : créez votre accès, puis décrivez vos travaux.</p>
+      <p className="kc-s">Nouveau sur Koji ? <Link className="kc3-lien" href="/client/radar/new">Décrire un projet</Link> : votre accès se crée au moment de publier.</p>
       {tel ? <p className="kc-s">Un lien reçu par e-mail (devis à signer) ouvre directement le document, sans cette étape.</p> : null}
       <div className="kc3-autre">
-        <Link className="kc3-lien kc-s" href="/login?type=particulier&mode=motdepasse">Se connecter avec un mot de passe ou Google</Link>
+        <Link className="kc3-lien kc-s" href={lienConnexionAvecRetour(next, { motDePasse: true })}>Se connecter avec un mot de passe ou Google</Link>
       </div>
     </form>
   );
@@ -124,7 +127,7 @@ export function RetrouverMonProjet() {
       {erreur ? <p className="kc3-err" role="alert">{erreur}</p> : null}
       <button type="submit" className={tel ? "kc-btn" : "kc-btn sm"} disabled={envoi || code.length !== 6}>{envoi ? "Vérification…" : "Ouvrir mon projet"}</button>
       <div className="kc3-autre">
-        <span className="kc-s">Rien reçu ? Regardez dans les indésirables, ou <Link className="kc3-lien" href="/login?type=particulier&mode=motdepasse">connectez-vous avec un mot de passe</Link>.</span>
+        <span className="kc-s">Rien reçu ? Regardez dans les indésirables, ou <Link className="kc3-lien" href={lienConnexionAvecRetour(next, { motDePasse: true })}>connectez-vous avec un mot de passe</Link>.</span>
       </div>
     </form>
   );

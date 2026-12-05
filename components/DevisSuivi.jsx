@@ -4,7 +4,8 @@ import Link from "next/link";
 import { useEffect, useState } from "react";
 import { apiGet, apiSend } from "../lib/client-api";
 import { statutDevis } from "../lib/devis-liste";
-import { conditionsEnvoyees, etapesSuivi, noteSuivi, quandParis, retractationJusquau, versionDevis } from "../lib/devis-suivi";
+import { conditionsEnvoyees, estRetracte, etapesSuivi, noteSuivi, quandParis, remboursementAvant, retractationJusquau, versionDevis } from "../lib/devis-suivi";
+import { blocageAcompte } from "../lib/signature-lieu";
 import { demarragePropose, proposerPlanning } from "../lib/planning-chantier";
 
 // Après l'envoi (maquette PRO-03.3) : le devis envoyé ou signé en lecture
@@ -150,11 +151,34 @@ export function DevisSuivi({
   onVersions,
   onFaireSigner
 }) {
-  const signe = quote.status === "Signe" || quote.signatureStatus === "Signe";
+  // Rétracté (lot B, audit n° 20) : prioritaire sur « signé » ; plus de
+  // lancement, plus d'acompte.
+  const retracte = estRetracte(quote);
+  const signe = !retracte && (quote.status === "Signe" || quote.status === "accepte" || quote.signatureStatus === "Signe");
+  const blocage = signe ? blocageAcompte(quote, aujourdhui) : "";
   const statut = statutDevis(quote, aujourdhui);
   const [messages, setMessages] = useState([]);
   const [filOuvert, setFilOuvert] = useState(false);
   const [chantierLance, setChantierLance] = useState(false);
+  // Relance automatique des devis à J+7 (PRO-03.3, lot B) : réglage du compte.
+  const [relanceAuto, setRelanceAuto] = useState(null);
+
+  useEffect(() => {
+    if (signe || retracte) return undefined;
+    let actif = true;
+    apiGet("/api/relances").then((d) => { if (actif) setRelanceAuto(Boolean(d.devis)); }).catch(() => {});
+    return () => { actif = false; };
+  }, [signe, retracte]);
+
+  async function changerRelanceAuto(actif) {
+    setRelanceAuto(actif);
+    try {
+      const d = await apiSend("/api/relances", { type: "devis", actif });
+      setRelanceAuto(Boolean(d.devis));
+    } catch {
+      setRelanceAuto(!actif);
+    }
+  }
 
   useEffect(() => {
     let actif = true;
@@ -194,9 +218,13 @@ export function DevisSuivi({
       {statut.id !== "expire" && onFaireSigner ? <button type="button" className="btn btn-sec" onClick={onFaireSigner}>Faire signer</button> : null}
     </>
   );
+  // Après signature, plus de version : un avenant (PRO-03.6, PRO-05).
+  const lienAvenant = quote.projectId ? `/chantiers?project=${quote.projectId}&avenant=1` : "";
+  const actionsRetracte = <button type="button" className="btn btn-sec" onClick={onApercu}>Aperçu PDF</button>;
   const actionsSigne = (
     <>
       <button type="button" className="btn btn-sec" onClick={onApercu}>Aperçu PDF</button>
+      {lienAvenant && chantierLance ? <Link className="btn btn-sec" href={lienAvenant}>Faire un avenant</Link> : null}
       {lienLancer ? (
         chantierLance
           ? <Link className="btn btn-sec" href={lienLancer}>Voir le chantier</Link>
@@ -220,7 +248,7 @@ export function DevisSuivi({
         ) : (
           <span className={`tag ${statut.id === "envoye" ? "tag-e" : "tag-o"}`}>{statut.label}</span>
         )}
-        <div className="dv-act">{signe ? actionsSigne : actionsEnvoye}</div>
+        <div className="dv-act">{retracte ? actionsRetracte : signe ? actionsSigne : actionsEnvoye}</div>
       </header>
 
       <div className="sv-body">
@@ -265,9 +293,17 @@ export function DevisSuivi({
             <span className="muted">{euro(totals.ttc)} TTC · version {Number(quote.versions?.at(-1)?.number || quote.versionNumber || 1)}</span>
           </div>
           <Suivi quote={quote} aujourdhui={aujourdhui} chantierLance={chantierLance} messages={messages.filter((m) => !m.entreprise).length} />
-          <div className="svm-act">{signe ? actionsSigne : actionsEnvoye}</div>
+          <div className="svm-act">{retracte ? actionsRetracte : signe ? actionsSigne : actionsEnvoye}</div>
 
-          {signe ? (
+          {retracte ? (
+            <div className="card">
+              <div className="card-h"><h2>Rétractation reçue</h2></div>
+              <div className="kv"><span>Rétracté le</span><b>{jourCourt(quote.retracteLe)}</b></div>
+              <div className="kv"><span>Devis</span><b>annulé · chantier retiré du planning</b></div>
+              <div className="sv-note">{point(`Les sommes déjà versées sont à rembourser au plus tard le ${jourCourt(remboursementAvant(quote))}`)} Pas de facture ni de lancement sur ce devis.</div>
+              <div className="kv"><span>Devis signé</span><b><a className="link" href={pdf} target="_blank" rel="noreferrer">PDF{quote.signedAt ? ` · ${jourCourt(quote.signedAt)}` : ""}</a></b></div>
+            </div>
+          ) : signe ? (
             <>
               {quote.projectId && !chantierLance ? (
                 <div className="card next">
@@ -283,8 +319,8 @@ export function DevisSuivi({
               <div className="card">
                 <div className="card-h"><h2>Acompte</h2></div>
                 <div className="kv"><span>Prévu au devis</span><b>{acompte > 0 ? `${acompte} % · ${euro(Number(quote.totalTtc || 0) * acompte / 100)} TTC` : "Sans acompte"}</b></div>
-                {quote.acompteAPartirDu && quote.acompteAPartirDu > aujourdhui ? (
-                  <div className="kv"><span>Bloqué jusqu'au {jourCourt(quote.acompteAPartirDu)}</span><b>signé chez le client</b></div>
+                {blocage ? (
+                  <div className="kv"><span>Bloqué jusqu'au {jourCourt(quote.acompteAPartirDu)}</span><b>{quote.signatureLieu === "domicile" ? "signé chez le client" : "délai de rétractation"}</b></div>
                 ) : null}
                 {depositInvoice && depositInvoice.status !== "Brouillon" ? (
                   <div className="sv-note">
@@ -294,7 +330,7 @@ export function DevisSuivi({
                 ) : depositInvoice ? (
                   <>
                     <div className="sv-note">Facture {depositInvoice.invoiceNumber} en brouillon, pas encore envoyée au client.</div>
-                    <button type="button" className="btn btn-sec sv-wide" disabled={!quote.projectId} onClick={onOuvrirAcompte}>Envoyer la facture d'acompte</button>
+                    <button type="button" className="btn btn-sec sv-wide" disabled={!quote.projectId} title={blocage || undefined} onClick={onOuvrirAcompte}>{blocage ? (depositInvoice.envoiProgramme?.le ? `Envoi programmé le ${jourCourt(depositInvoice.envoiProgramme.le)}` : "Programmer la facture d'acompte") : "Envoyer la facture d'acompte"}</button>
                   </>
                 ) : acompte > 0 ? (
                   <>
@@ -315,6 +351,12 @@ export function DevisSuivi({
               <div className="card">
                 <div className="card-h"><h2>Conditions envoyées</h2></div>
                 {conditionsEnvoyees(quote).map(([k, v]) => <div className="kv" key={k}><span>{k}</span><b>{v}</b></div>)}
+                {relanceAuto !== null ? (
+                  <label className="kv">
+                    <span>Relance automatique</span>
+                    <b><input type="checkbox" checked={relanceAuto} onChange={(e) => changerRelanceAuto(e.target.checked)} /> par e-mail à J+7, tous vos devis</b>
+                  </label>
+                ) : null}
               </div>
               <Messages quote={quote} messages={messages} onOuvrir={() => setFilOuvert(true)} />
             </>

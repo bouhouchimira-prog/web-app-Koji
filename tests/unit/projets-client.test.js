@@ -53,7 +53,9 @@ describe("Koji Client : projets et propositions (CLI-01)", () => {
     assert.equal(brouillonUtile({ status: "en_cours", data: {} }), false);
     assert.equal(brouillonUtile({ status: "en_cours", data: { photos: ["x"] } }), false);
     assert.equal(brouillonUtile({ status: "en_cours", data: { metier: "électricien" } }), true);
-    assert.equal(brouillonUtile({ status: "termine", data: { metier: "électricien" } }), false);
+    // Lot D (audit A3) : terminé mais pas publié, il reste visible ; publié, non.
+    assert.equal(brouillonUtile({ status: "termine", data: { metier: "électricien" } }), true);
+    assert.equal(brouillonUtile({ status: "publie", data: { metier: "électricien" } }), false);
     assert.equal(titreBrouillon({ rooms: ["Séjour", "Couloir"] }), "Séjour et couloir");
     assert.equal(titreBrouillon({ intro: "remplacement tableau électrique" }), "Remplacement tableau électrique");
     assert.equal(titreBrouillon({}), "Nouveau projet");
@@ -114,7 +116,7 @@ describe("Koji Client : projets et propositions (CLI-01)", () => {
     assert.equal(liste[0].lien, "/client/chantier/q-cours");
     assert.equal(liste[1].detail, "Élec Service · devis à signer · 1 200,00 €");
     assert.equal(liste[1].lien, "/client/chantier/q-signer", "signé dans l'espace, pas par le lien");
-    assert.equal(liste[3].detail, "brouillon · commencé le 14 nov.");
+    assert.equal(liste[3].detail, "brouillon · 4 questions restent à répondre");
     assert.equal(liste[3].lien, "/client/radar/new?draftId=radar-draft-1&reprendre=1");
     assert.equal(liste[3].etiquettePleine, false);
     assert.equal(liste[4].attenue, true);
@@ -173,6 +175,8 @@ describe("Koji Client : projets et propositions (CLI-01)", () => {
     assert.equal(b.debut, "à préciser avec l'entreprise");
     assert.equal(b.visite, "1 créneau proposé pour la visite");
     assert.equal(b.decennale, "non renseignée");
+    // Audit outils n° 11 : pas de « 10 ans » sans décennale vérifiée.
+    assert.equal(b.garanties, "1 et 2 ans · décennale non renseignée");
     assert.deepEqual(b.resume, ["pas encore d'avis · début à préciser", "1 créneau proposé pour la visite"]);
     assert.deepEqual(b.action, { type: "rdv", libelle: "Prendre rendez-vous", principale: false, lien: "/client/radar/radar-1?entreprise=e2" });
     assert.equal(b.voir, "Voir la proposition de Rénov Est");
@@ -191,7 +195,7 @@ describe("Koji Client : projets et propositions (CLI-01)", () => {
     assert.equal(vue.titre, "2 propositions");
     assert.equal(vue.vide, "");
     assert.equal(vue.note, NOTE_COMPARAISON);
-    assert.deepEqual(vue.projet, { id: "radar-1", titre: "Salle de bain, Paris 10e", etat: "a_choisir", publieLe: "2026-11-10T09:00:00.000Z" });
+    assert.deepEqual(vue.projet, { id: "radar-1", titre: "Salle de bain, Paris 10e", etat: "a_choisir", detail: "2 propositions reçues", publieLe: "2026-11-10T09:00:00.000Z" });
 
     const vide = comparaison(offre, { maintenant });
     assert.equal(vide.titre, "Aucune proposition");

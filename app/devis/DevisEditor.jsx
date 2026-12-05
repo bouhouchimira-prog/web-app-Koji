@@ -560,7 +560,7 @@ export default function DevisEditor() {
     fileName: "",
     error: ""
   });
-  const [acceptComposer, setAcceptComposer] = useState({ open: false, reason: "verbal", note: "" });
+  const [acceptComposer, setAcceptComposer] = useState({ open: false, reason: "verbal", note: "", lieu: "en-ligne" });
 
   // Guards the account's default business info (fetched below) from
   // clobbering a quote's own saved company/IBAN snapshot when the two
@@ -2507,7 +2507,7 @@ export default function DevisEditor() {
       notify("Ce devis est déjà accepté.", "info");
       return;
     }
-    setAcceptComposer({ open: true, reason: "verbal", note: "" });
+    setAcceptComposer({ open: true, reason: "verbal", note: "", lieu: "en-ligne" });
   }
 
   function closeAcceptComposer() {
@@ -2522,7 +2522,10 @@ export default function DevisEditor() {
         id: quote.id,
         action: "accept-manually",
         acceptanceReason: acceptComposer.reason,
-        acceptanceNote: acceptComposer.note
+        acceptanceNote: acceptComposer.note,
+        // Lieu de l'accord (lot B, audit n° 40) : fixe la rétractation d'un
+        // particulier (14 jours à distance ou au domicile, aucune dans vos locaux).
+        lieu: acceptComposer.lieu
       }, "PATCH");
       setGeneratedQuote(accepted);
       setQuotes((current) => current.map((item) => item.id === accepted.id ? accepted : item));
@@ -2735,7 +2738,7 @@ export default function DevisEditor() {
       `Lien : ${access.loginUrl}`,
       `Identifiant provisoire : ${access.identifier}`,
       `Mot de passe provisoire : ${access.password}`,
-      "Après signature, vos accès Koji Particulier seront préparés pour suivre l'avancement du chantier."
+      "Après signature, vos accès Koji Client seront préparés pour suivre l'avancement du chantier."
     ].join("\n");
   }
 
@@ -4721,6 +4724,16 @@ export default function DevisEditor() {
                 <button type="button" className={acceptComposer.reason === "verbal" ? "on" : ""} aria-pressed={acceptComposer.reason === "verbal"} onClick={() => setAcceptComposer((current) => ({ ...current, reason: "verbal" }))}>{L.devis.acceptReasonVerbal}</button>
                 <button type="button" className={acceptComposer.reason === "acompte" ? "on" : ""} aria-pressed={acceptComposer.reason === "acompte"} onClick={() => setAcceptComposer((current) => ({ ...current, reason: "acompte" }))}>{L.devis.acceptReasonDeposit}</button>
               </div>
+              {form.clientType !== "societe" ? (
+                <div className="kp-seg" role="group" aria-label="Où le client a donné son accord">
+                  {[["en-ligne", "À distance"], ["domicile", "Chez le client"], ["locaux", "Dans vos locaux"]].map(([id, libelle]) => (
+                    <button key={id} type="button" className={acceptComposer.lieu === id ? "on" : ""} aria-pressed={acceptComposer.lieu === id} onClick={() => setAcceptComposer((current) => ({ ...current, lieu: id }))}>{libelle}</button>
+                  ))}
+                </div>
+              ) : null}
+              {form.clientType !== "societe" && acceptComposer.lieu !== "locaux" ? (
+                <p className="muted">Client particulier : 14 jours de rétractation à partir d'aujourd'hui, depuis Koji Client.</p>
+              ) : null}
               <div className="fgrid">
                 <label className="full">{L.devis.acceptNoteLabel}
                   <textarea value={acceptComposer.note} onChange={(event) => setAcceptComposer((current) => ({ ...current, note: event.target.value }))} placeholder={L.devis.acceptNotePlaceholder} rows={2} />

@@ -19,7 +19,8 @@ final _reserves = [
     'titre': 'Joint silicone du receveur',
     'statut': 'a_faire',
     'attribueeNom': 'Rui C.',
-    'pourLe': '2026-12-02'
+    // Échéance lointaine : l'écran compare à la date du jour (R1 reste « À faire »).
+    'pourLe': '2099-12-02'
   },
   {
     'id': 'r2',

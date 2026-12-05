@@ -146,7 +146,8 @@ void main() {
     expect(find.text('Ouvert par le client hier à 21 h 12. Aucune question posée.'), findsOneWidget);
     await expectLater(find.byType(ProSuiviDevisView), matchesGoldenFile('goldens/pro_suivi_devis_envoye.png'));
     await tester.tap(find.text('Relancer'));
-    await tester.tap(find.text('Modifier'));
+    // « Modifier, version N » comme le site (audit signature n° 14).
+    await tester.tap(find.text('Modifier, version 2'));
     expect(appels, ['relancer', 'modifier']);
   });
 
@@ -177,5 +178,144 @@ void main() {
     await tester.tap(find.text("Créer la facture d'acompte"));
     await tester.tap(find.text('Lancer le chantier'));
     expect(appels, ['acompte', 'lancer']);
+  });
+
+  // Lot B (1er déc.) : rétractation visible côté entreprise, acompte bloqué,
+  // plus de renvoi d'un devis signé (avenant).
+  final Map<String, dynamic> retracte = {
+    ..._signe,
+    'status': 'Annule', 'signatureStatus': 'Retracte', 'retracteLe': '2026-11-05T09:30:00Z', 'retractationJusquau': '2026-11-13',
+  };
+
+  test('rétracté : jamais « Signé », note et étapes de la rétractation', () {
+    // Anciennes lignes : « Signe » gardé, mais retracteLe posé.
+    final ancien = {..._signe, 'status': 'Annule', 'retracteLe': '2026-11-05T09:30:00Z'};
+    for (final q in [retracte, ancien]) {
+      expect(retracteLeTexte(q), 'Rétracté le 5 nov.');
+      expect(acompteInterdit(q), isTrue);
+      expect(noteSuivi(q, aujourdhui: '2026-11-06'),
+          'Rétracté le 5 nov., dans le délai légal. Devis annulé, chantier retiré du planning. Remboursement des sommes versées sous 14 jours.');
+      expect(etapesSuivi(q, aujourdhui: '2026-11-06').last.label, 'Rétracté le 5 nov.');
+    }
+    expect(retracteLeTexte(_signe), '');
+    expect(acompteInterdit(_signe), isFalse);
+    expect(acompteInterdit({..._signe, 'status': 'accepte', 'signatureStatus': ''}), isFalse);
+  });
+
+  test('acompte bloqué jusqu\'à la date du serveur', () {
+    final q = {..._signe, 'acompteAPartirDu': '2026-11-14'};
+    expect(acompteBloqueJusquau(q, '2026-11-13'), '2026-11-14');
+    expect(acompteBloqueJusquau(q, '2026-11-14'), '');
+    expect(acompteBloqueJusquau(_signe, '2026-10-31'), '');
+  });
+
+  testWidgets('3 · rétracté : ni acompte, ni lancement, rappel du remboursement', (tester) async {
+    final appels = <String>[];
+    await monter(
+      tester,
+      ProSuiviDevisView(
+        titre: 'Devis 2026-041',
+        sousTitre: 'Salle de bain · Mme Lefèvre',
+        devis: {...retracte, 'versions': const []},
+        lots: _lots,
+        totalHt: 5271.40,
+        totalTtc: 5798.54,
+        aujourdhui: '2026-11-06',
+        onRetour: () {},
+        onRelancer: () => appels.add('relancer'),
+        onModifier: () => appels.add('modifier'),
+        onPdf: () {},
+        onLancer: () => appels.add('lancer'),
+        onCreerAcompte: () => appels.add('acompte'),
+        onFaireSigner: () => appels.add('signer'),
+        onAvenant: () => appels.add('avenant'),
+      ),
+    );
+    expect(find.text('Rétracté'), findsOneWidget);
+    expect(find.text('Rétracté le 5 nov.'), findsWidgets);
+    expect(find.text('Remboursement des sommes versées sous 14 jours.'), findsOneWidget);
+    for (final absent in ['Lancer le chantier', "Créer la facture d'acompte", 'Faire signer', 'Relancer', 'Modifier', 'Faire un avenant']) {
+      expect(find.text(absent), findsNothing, reason: absent);
+    }
+    expect(appels, isEmpty);
+  });
+
+  testWidgets('4 · signé : acompte bloqué grisé, avenant au lieu de modifier', (tester) async {
+    final appels = <String>[];
+    await monter(
+      tester,
+      ProSuiviDevisView(
+        titre: 'Devis 2026-041',
+        sousTitre: 'Salle de bain · Mme Lefèvre',
+        devis: {..._signe, 'versions': const [], 'acompteAPartirDu': '2026-11-14'},
+        lots: _lots,
+        totalHt: 5271.40,
+        totalTtc: 5798.54,
+        aujourdhui: '2026-10-31',
+        onRetour: () {},
+        onRelancer: () {},
+        onModifier: () => appels.add('modifier'),
+        onPdf: () {},
+        onLancer: () => appels.add('lancer'),
+        onCreerAcompte: () => appels.add('acompte'),
+        onAvenant: () => appels.add('avenant'),
+      ),
+    );
+    expect(find.text("Acompte bloqué jusqu'au 14 nov."), findsOneWidget);
+    expect(find.text("Créer la facture d'acompte"), findsNothing);
+    await tester.tap(find.text("Acompte bloqué jusqu'au 14 nov."));
+    expect(find.text('Modifier'), findsNothing);
+    await tester.ensureVisible(find.text('Faire un avenant'));
+    await tester.tap(find.text('Faire un avenant'));
+    expect(appels, ['avenant']);
+  });
+
+  // Audit signature n° 12 : la relance automatique des devis à J+7, même
+  // réglage du compte que le suivi du site (POST /api/relances type devis).
+  testWidgets('relance automatique : interrupteur du compte dans « Conditions envoyées »', (tester) async {
+    final reglages = <bool>[];
+    Widget vue({bool? relance}) => ProSuiviDevisView(
+          titre: 'Devis 2026-041',
+          sousTitre: 'Salle de bain · Mme Lefèvre',
+          devis: {..._envoye, 'versions': const []},
+          lots: _lots,
+          totalHt: 5271.40,
+          totalTtc: 5798.54,
+          aujourdhui: '2026-10-29',
+          onRetour: () {},
+          onRelancer: () {},
+          onModifier: () {},
+          onPdf: () {},
+          relanceAuto: relance,
+          onRelanceAuto: reglages.add,
+        );
+    // Pas encore lu : la ligne ne s'affiche pas.
+    await monter(tester, vue());
+    expect(find.text('Relance automatique'), findsNothing);
+    await monter(tester, vue(relance: false));
+    expect(find.text('Relance automatique'), findsOneWidget);
+    expect(find.text('par e-mail à J+7, tous vos devis'), findsOneWidget);
+    final interrupteur = find.byKey(const ValueKey('relance-auto-devis'));
+    await tester.ensureVisible(interrupteur);
+    expect(tester.widget<Switch>(interrupteur).value, isFalse);
+    await tester.tap(interrupteur);
+    expect(reglages, [true]);
+    // Devis signé : plus de « Conditions envoyées », plus de relance.
+    await monter(tester, ProSuiviDevisView(
+      titre: 'Devis 2026-041',
+      sousTitre: '',
+      devis: {..._signe, 'versions': const []},
+      lots: _lots,
+      totalHt: 5271.40,
+      totalTtc: 5798.54,
+      aujourdhui: '2026-10-31',
+      onRetour: () {},
+      onRelancer: () {},
+      onModifier: () {},
+      onPdf: () {},
+      relanceAuto: true,
+      onRelanceAuto: reglages.add,
+    ));
+    expect(find.text('Relance automatique'), findsNothing);
   });
 }

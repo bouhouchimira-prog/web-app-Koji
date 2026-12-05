@@ -14,6 +14,7 @@ import {
   normaliserPrestation, statsVisites, compteDemandes, delaiReponseMoyen, verifications, compteRealisations,
   photosRealisation, realisationPubliable, lieuArrondi, slugModifiable
 } from "../../../lib/kojipage";
+import { estPionnier } from "../../../lib/pionniers";
 import { siteDe, urlPublique, enregistrerPhoto, refsDuSite, urlsPhotos, ventesSignees, statsDe, demandesDe } from "../../../lib/kojipage-serveur";
 
 // KojiPage côté entreprise (maquettes PRO-13, 13.3, 13.4) : brouillon,
@@ -112,6 +113,8 @@ export async function GET(request) {
     offre,
     completude: completude(site, offre),
     verifications: verifications(webUser.business || {}),
+    // Badge « Pionnier Koji » affiché sur la page (programme pionniers).
+    pionnier: estPionnier(db.pionniers || [], userId),
     prestations,
     realisations: compteRealisations(site.realisations || []),
     avis: avis.map((a) => ({ id: a.id, auteur: a.auteur, note: a.note, texte: a.texte || "", date: a.creeLe, verifie: Boolean(a.verifie), reponse: a.reponse?.texte || "", signale: Boolean(a.signale), proposee: reponseProposee({ client: a.auteur, note: a.note }) })),

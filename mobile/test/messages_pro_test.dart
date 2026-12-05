@@ -34,16 +34,29 @@ final fil = <String, dynamic>{
 };
 
 class _FakeRepo extends MessagesRepository {
-  _FakeRepo() : super(KojiProApi(tokenProvider: () async => 'test'));
+  _FakeRepo([this.donnees]) : super(KojiProApi(tokenProvider: () async => 'test'));
+  final Json? donnees;
   final appels = <String>[];
 
   @override
   Future<Json> liste() async => liste_;
   @override
-  Future<Json> fil(String cle) async => fil_;
+  Future<Json> fil(String cle) async => donnees ?? fil_;
   @override
-  Future<Json> envoyer(Json f, String texte) async {
-    appels.add('envoyer ${f['quoteId']} $texte');
+  Future<Json> envoyer(Json f, String texte, {String original = '', String langueOriginale = ''}) async {
+    appels.add(_s(f['offreId']).isNotEmpty
+        ? 'envoyer-radar ${f['offreId']} $texte | $original | $langueOriginale'
+        : 'envoyer ${f['quoteId']} $texte');
+    return {'ok': true};
+  }
+  @override
+  Future<Json> traduire(List<String> textes, String vers, {String depuis = ''}) async {
+    appels.add('traduire $depuis>$vers ${textes.join()}');
+    return {'traductions': ['Bonjour, je passe mardi à 9 h.']};
+  }
+  @override
+  Future<Json> repondreVisite(String offreId, String propositionId, bool accepte) async {
+    appels.add('visite $offreId $propositionId $accepte');
     return {'ok': true};
   }
   @override
@@ -54,16 +67,48 @@ class _FakeRepo extends MessagesRepository {
 }
 final liste_ = liste;
 final fil_ = fil;
+String _s(Object? v) => v == null ? '' : '$v';
+
+// Fil du Radar : une visite proposée par le client (pas encore répondue),
+// une autre déjà répondue ; artisan qui écrit en portugais.
+Json _filRadar() => {
+      'fil': {'cle': 'radar:o1', 'titre': 'Laura M.', 'sousTitre': "Salle d'eau à refaire", 'quoteId': '', 'offreId': 'o1'},
+      'jours': [
+        {'jour': '2026-12-01', 'titre': "Aujourd'hui", 'messages': [
+          {'id': 'p0', 'texte': 'Proposition de visite : lundi 9 h', 'heure': '8 h', 'entreprise': false, 'kind': 'rdv_proposal', 'rdvDate': '2026-12-07T08:00:00Z', 'repondu': true},
+          {'id': 'p1', 'texte': 'Proposition de visite : mardi 9 h', 'heure': '9 h', 'entreprise': false, 'kind': 'rdv_proposal', 'rdvDate': '2026-12-08T08:00:00Z', 'repondu': false},
+        ]},
+      ],
+      'contexte': const {},
+      'reponses': const [],
+      'langue': {'langue': 'pt', 'entrant': false, 'sortant': true, 'apercu': false, 'original': false},
+    };
 
 String _n(String s) => s.replaceAll(RegExp('[  ]'), ' ');
 Finder _contient(String s) => find.byWidgetPredicate((w) => (w is Text && _n(w.data ?? w.textSpan?.toPlainText() ?? '').contains(s)) || (w is RichText && _n(w.text.toPlainText()).contains(s)));
 
 final _envoisEquipe = <String>[];
+// Serveur des blocages simulé (lib/blocages.js) : demandes dont le client
+// est bloqué, et les appels reçus.
+final _clientsBloques = <String>{};
+final _appelsBlocages = <String>[];
 final _apiTest = KojiProApi(
   tokenProvider: () async => 'test',
   httpClient: MockClient((r) async {
+    http.Response json(Object corps, [int code = 200]) => http.Response(jsonEncode(corps), code, headers: {'content-type': 'application/json'});
+    if (r.url.path == '/api/marketplace/blocages') {
+      final offerId = r.method == 'POST' ? (jsonDecode(r.body) as Map)['offerId'] : r.url.queryParameters['offerId'];
+      if (r.method != 'GET') _appelsBlocages.add('${r.method} $offerId');
+      if (r.method == 'POST') _clientsBloques.add('$offerId');
+      if (r.method == 'DELETE') _clientsBloques.remove(offerId);
+      return json({'cles': [for (final o in _clientsBloques) 'radar:$o']});
+    }
+    if (r.url.path.endsWith('/masquer')) {
+      _appelsBlocages.add('${r.method} masquer ${r.url.pathSegments[r.url.pathSegments.length - 2]}');
+      return json({'masque': r.method == 'POST'});
+    }
     _envoisEquipe.add(r.body);
-    return http.Response(jsonEncode({'report': {'id': 'r1'}}), 201, headers: {'content-type': 'application/json'});
+    return json({'report': {'id': 'r1'}}, 201);
   }),
 );
 
@@ -80,6 +125,8 @@ void main() {
     KojiAppConfig.use(KojiAppKind.entreprise);
     SharedPreferences.setMockInitialValues({});
     _envoisEquipe.clear();
+    _clientsBloques.clear();
+    _appelsBlocages.clear();
   });
 
   testWidgets('fil : Signaler et Bloquer (règle App Store 1.2), puis Débloquer', (tester) async {
@@ -102,6 +149,49 @@ void main() {
     expect(find.text('Envoyer'), findsOneWidget);
   });
 
+  testWidgets('fil Radar : le blocage part au serveur (tout le client), puis Débloquer', (tester) async {
+    await _pump(tester, const FilScreen(cle: 'radar:o1'), _FakeRepo());
+    await tester.tap(find.byTooltip('Signaler ou bloquer'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Bloquer ce contact'));
+    await tester.pumpAndSettle();
+    expect(_contient('pour toutes ses demandes du Radar'), findsWidgets);
+    await tester.tap(find.widgetWithText(TextButton, 'Bloquer'));
+    await tester.pumpAndSettle();
+    expect(_appelsBlocages, ['POST o1']);
+    expect(_contient('Contact bloqué'), findsWidgets);
+    expect(find.text('Envoyer'), findsNothing);
+
+    await tester.tap(find.text('Débloquer'));
+    await tester.pumpAndSettle();
+    expect(_appelsBlocages, ['POST o1', 'DELETE o1']);
+    expect(find.text('Envoyer'), findsOneWidget);
+  });
+
+  testWidgets('liste : client bloqué depuis un autre appareil, le serveur fait foi', (tester) async {
+    _clientsBloques.add('o1');
+    await _pump(tester, const MessagesProScreen(), _FakeRepo());
+    expect(_contient('Conversation bloquée'), findsWidgets);
+    expect(_contient('Je suis disponible mardi'), findsNothing);
+    // Un fil de devis n'est pas concerné.
+    expect(_contient('Le gardien peut réceptionner'), findsWidgets);
+    expect(_appelsBlocages, isEmpty);
+  });
+
+  testWidgets('blocages et annonces gardés sur le téléphone : envoyés une fois au serveur', (tester) async {
+    SharedPreferences.setMockInitialValues({
+      'moderation_blocked_threads': ['radar:o1', 'devis:q1'],
+      'moderation_hidden_offers': ['o9'],
+    });
+    await _pump(tester, const MessagesProScreen(), _FakeRepo());
+    expect(_appelsBlocages, ['POST o1', 'POST masquer o9']);
+    expect(_envoisEquipe, isEmpty);
+    final prefs = await SharedPreferences.getInstance();
+    expect(prefs.getBool('moderation_blocages_migres'), isTrue);
+    expect(prefs.getStringList('moderation_blocages_a_envoyer'), isEmpty);
+    expect(prefs.getStringList('moderation_blocked_threads'), unorderedEquals(['radar:o1', 'devis:q1']));
+  });
+
   testWidgets('liste : une conversation bloquée ne montre plus le dernier message', (tester) async {
     SharedPreferences.setMockInitialValues({'moderation_blocked_threads': ['devis:q1']});
     await _pump(tester, const MessagesProScreen(), _FakeRepo());
@@ -121,6 +211,49 @@ void main() {
     await tester.tap(_contient('Pros').first);
     await tester.pumpAndSettle();
     expect(_contient('Réseau pro'), findsWidgets);
+  });
+
+  test('envoi Radar : original et langue joints seulement s\'ils diffèrent ; réponse à une visite', () async {
+    final corps = <String>[];
+    final repo = MessagesRepository(KojiProApi(
+      tokenProvider: () async => 'test',
+      httpClient: MockClient((r) async {
+        corps.add('${r.url.path} ${r.body}');
+        return http.Response('{"ok":true}', 201, headers: {'content-type': 'application/json'});
+      }),
+    ));
+    final radar = {'offreId': 'o1', 'quoteId': ''};
+    await repo.envoyer(radar, 'Bonjour', original: 'Olá', langueOriginale: 'pt');
+    await repo.envoyer(radar, 'Bonjour', original: 'Bonjour', langueOriginale: 'fr');
+    await repo.repondreVisite('o1', 'p1', true);
+    expect(corps, [
+      '/api/marketplace/offres/o1/messages {"message":"Bonjour","original":"Olá","langueOriginale":"pt"}',
+      '/api/marketplace/offres/o1/messages {"message":"Bonjour"}',
+      '/api/marketplace/offres/o1/messages {"kind":"rdv_response","respondsToId":"p1","rdvStatus":"accepted"}',
+    ]);
+  });
+
+  testWidgets('fil Radar : Accepter / Refuser la visite proposée par le client', (tester) async {
+    final repo = _FakeRepo(_filRadar());
+    await _pump(tester, const FilScreen(cle: 'radar:o1'), repo);
+    // Une seule proposition sans réponse.
+    expect(find.text('Accepter la visite'), findsOneWidget);
+    await tester.tap(find.text('Accepter la visite'));
+    await tester.pumpAndSettle();
+    expect(repo.appels, contains('visite o1 p1 true'));
+    await tester.tap(find.widgetWithText(TextButton, 'Refuser'));
+    await tester.pumpAndSettle();
+    expect(repo.appels, contains('visite o1 p1 false'));
+  });
+
+  testWidgets('fil Radar : message traduit envoyé avec l\'original et sa langue', (tester) async {
+    final repo = _FakeRepo(_filRadar());
+    await _pump(tester, const FilScreen(cle: 'radar:o1'), repo);
+    await tester.enterText(find.byType(TextField).last, 'Olá, passo terça às 9 h.');
+    await tester.tap(find.text('Envoyer'));
+    await tester.pumpAndSettle();
+    expect(repo.appels, contains('traduire pt>fr Olá, passo terça às 9 h.'));
+    expect(repo.appels.last, 'envoyer-radar o1 Bonjour, je passe mardi à 9 h. | Olá, passo terça às 9 h. | pt');
   });
 
   testWidgets('fil : étiquettes, Koji propose, réponse rapide, envoi', (tester) async {

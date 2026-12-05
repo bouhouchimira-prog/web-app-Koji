@@ -31,6 +31,8 @@
 .kps-who p{font-size:15px}
 .kps-badges{display:flex;flex-wrap:wrap;gap:8px}
 .kps-badges span{padding:5px 10px;background:#fff;border:1px solid var(--ln);border-radius:4px;font-size:13px;font-weight:600}
+.kps-badges span.pio{display:inline-flex;align-items:center;gap:5px}
+.kps-badges span.pio svg{width:13px;height:13px;fill:#C9A227}
 .kps-acts{display:flex;flex-wrap:wrap;align-items:center;gap:12px;margin-top:6px}
 
 .kps-sec{padding:64px var(--g);border-top:1px solid var(--ln)}
@@ -69,6 +71,7 @@
 .kps-2{display:grid;grid-template-columns:1fr 1fr;gap:10px}
 .kps-check{display:flex!important;flex-direction:row!important;align-items:flex-start;gap:10px;font-weight:400!important;font-size:14px!important}
 .kps-check input{width:18px!important;min-height:18px!important;margin-top:2px}
+.kps-note{font-size:13px;line-height:1.45;opacity:.75;margin:4px 0 0}
 .kps-photos{display:flex;flex-wrap:wrap;gap:8px}
 .kps-photos button{width:72px;height:72px;background:var(--s) center/cover;border:0;border-radius:4px;color:#fff;font-size:18px;text-shadow:0 0 3px #000;cursor:pointer}
 .kps-add{display:inline-grid;place-items:center;width:96px;height:72px;border:1px dashed #9E978A;border-radius:4px;font-size:14px;font-weight:600;cursor:pointer}

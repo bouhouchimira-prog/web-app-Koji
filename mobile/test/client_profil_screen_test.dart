@@ -29,6 +29,7 @@ Map<String, dynamic> _profil() => {
         'postalCode': '75010',
         'city': 'Paris',
       },
+      'logement': {'plusDeDeuxAns': true},
     };
 
 Widget _ecran(DepotSimule depot,
@@ -71,12 +72,12 @@ void main() {
     expect(find.text('Profil'), findsOneWidget);
     expect(find.text('Sophie Lefèvre'), findsOneWidget);
     expect(find.text('06 •• •• 41 18 · s••••@••••.fr'), findsOneWidget);
-    expect(find.text('12 rue des Vinaigriers, 75010 Paris'), findsOneWidget);
-    expect(find.text('Mes données'), findsOneWidget);
-    expect(find.text('télécharger, supprimer mon compte'), findsOneWidget);
-    // Pas encore de langue ni de réglage des notifications : pas de ligne.
-    expect(find.text('Langue'), findsNothing);
-    expect(find.text('Notifications'), findsNothing);
+    expect(find.text('12 rue des Vinaigriers, 75010 Paris · plus de 2 ans'),
+        findsOneWidget);
+    // Audit n° 48 et 50 : Langue et Notifications (réglées dans Paramètres).
+    expect(find.text('Langue'), findsOneWidget);
+    expect(find.text('Notifications'), findsOneWidget);
+    expect(find.text('Paramètres'), findsOneWidget);
     // Le numéro complet n'est pas affiché dans la liste.
     expect(find.textContaining('12 34'), findsNothing);
     expect(tester.takeException(), isNull);
@@ -133,6 +134,29 @@ void main() {
     expect(find.widgetWithText(ClChamp, 'Ville'), findsOneWidget);
   });
 
+  testWidgets(
+      'Mon logement : « plus de 2 ans » se choisit et part au site (TVA 10 %, '
+      'audit n° 49)', (tester) async {
+    cadreTelephone(tester);
+    final depot = DepotSimule(profil: _profil());
+    await tester.pumpWidget(_ecran(depot));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Mon logement'));
+    await tester.pumpAndSettle();
+    expect(find.text('Le logement a-t-il plus de 2 ans ?'), findsOneWidget);
+    expect(tester.widget<ClCase>(find.widgetWithText(ClCase, 'Oui')).cochee,
+        isTrue);
+
+    await tester.tap(find.text('Non, il est neuf'));
+    await tester.pump();
+    await tester.ensureVisible(find.widgetWithText(ClBouton, 'Enregistrer'));
+    await tester.tap(find.widgetWithText(ClBouton, 'Enregistrer'));
+    await tester.pumpAndSettle();
+    expect(depot.profilEnvoye!['logement'], {'plusDeDeuxAns': false});
+    expect(find.text('12 rue des Vinaigriers, 75010 Paris · moins de 2 ans'),
+        findsOneWidget);
+  });
+
   testWidgets('sans session du site : se connecter, sans appel',
       (tester) async {
     cadreTelephone(tester);
@@ -141,11 +165,11 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.widgetWithText(ClBouton, 'Se connecter'), findsOneWidget);
     expect(find.text('Coordonnées'), findsNothing);
-    expect(find.text('Mes données'), findsOneWidget);
+    expect(find.text('Paramètres'), findsOneWidget);
     expect(depot.appels, isEmpty);
   });
 
-  testWidgets('Mes données et Aide ouvrent leurs écrans', (tester) async {
+  testWidgets('Paramètres, Notifications et Aide ouvrent leurs écrans', (tester) async {
     cadreTelephone(tester);
     final router = GoRouter(
       initialLocation: '/client/profil',
@@ -169,7 +193,12 @@ void main() {
       child: MaterialApp.router(theme: KojiTheme.light(), routerConfig: router),
     ));
     await tester.pumpAndSettle();
-    await tester.tap(find.text('Mes données'));
+    await tester.tap(find.text('Paramètres'));
+    await tester.pumpAndSettle();
+    expect(find.text('→ /client/parametres'), findsOneWidget);
+    router.pop();
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Notifications'));
     await tester.pumpAndSettle();
     expect(find.text('→ /client/parametres'), findsOneWidget);
     router.pop();

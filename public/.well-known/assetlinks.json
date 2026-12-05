@@ -1,0 +1,22 @@
+[
+  {
+    "relation": ["delegate_permission/common.handle_all_urls"],
+    "target": {
+      "namespace": "android_app",
+      "package_name": "com.koji.client",
+      "sha256_cert_fingerprints": [
+        "A_REMPLACER_SHA256_CLE_SIGNATURE_PLAY_KOJI"
+      ]
+    }
+  },
+  {
+    "relation": ["delegate_permission/common.handle_all_urls"],
+    "target": {
+      "namespace": "android_app",
+      "package_name": "com.koji.pro",
+      "sha256_cert_fingerprints": [
+        "A_REMPLACER_SHA256_CLE_SIGNATURE_PLAY_KOJI_PRO"
+      ]
+    }
+  }
+]

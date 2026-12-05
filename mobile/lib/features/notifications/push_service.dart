@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 
@@ -18,6 +19,40 @@ Future<void> firebaseMessagingBackgroundHandler(RemoteMessage message) async {
   debugPrint('Background message: ${message.messageId}');
 }
 
+/// DELETE /api/push/register : retire [deviceToken] du compte de
+/// [accessToken]. Renvoie true si le site l'a fait. Ne lève jamais.
+Future<bool> retirerJetonPush({
+  required http.Client client,
+  required String baseUrl,
+  required String? deviceToken,
+  required String? accessToken,
+  Duration delai = const Duration(seconds: 5),
+}) async {
+  if (deviceToken == null || deviceToken.isEmpty || accessToken == null || accessToken.isEmpty) {
+    return false;
+  }
+  try {
+    final response = await client
+        .delete(
+          Uri.parse('$baseUrl/api/push/register'),
+          headers: {
+            'Content-Type': 'application/json',
+            'Authorization': 'Bearer $accessToken',
+          },
+          body: jsonEncode({'deviceToken': deviceToken}),
+        )
+        .timeout(delai);
+    if (response.statusCode >= 300) {
+      debugPrint('Push unregister failed: ${response.statusCode} ${response.body}');
+      return false;
+    }
+    return true;
+  } catch (e) {
+    debugPrint('Push unregister error: $e');
+    return false;
+  }
+}
+
 /// Service for remote push notifications (FCM).
 ///
 /// Setup required before use:
@@ -32,8 +67,26 @@ class PushNotificationService {
 
   String? _token;
   bool _started = false;
+  final _ouvertes = StreamController<Map<String, dynamic>>.broadcast();
+  Map<String, dynamic>? _auDemarrage;
 
   String? get token => _token;
+
+  /// Données (`{type, lien}`) d'une notification touchée pendant que l'app
+  /// tournait (en arrière-plan ou ouverte) : l'app ouvre l'écran voulu.
+  Stream<Map<String, dynamic>> get notificationsOuvertes => _ouvertes.stream;
+
+  /// Données de la notification qui a lancé l'app, une seule fois (lues
+  /// par l'écran de démarrage).
+  Map<String, dynamic>? prendreNotificationDeDemarrage() {
+    final d = _auDemarrage;
+    _auDemarrage = null;
+    return d;
+  }
+
+  void _ouvrir(Map<String, dynamic> data) {
+    if (data.isNotEmpty) _ouvertes.add(data);
+  }
 
   /// Initialize FCM, request permission, listen to foreground messages and
   /// register the device token with the backend once the user is signed in.
@@ -43,6 +96,23 @@ class PushNotificationService {
     try {
       await Firebase.initializeApp(options: KojiFirebaseOptions.currentPlatform);
       FirebaseMessaging.onBackgroundMessage(firebaseMessagingBackgroundHandler);
+
+      // Notification touchée : app lancée par elle, ou ramenée au premier
+      // plan. Lu avant la demande d'autorisation (l'écran de démarrage le
+      // consulte).
+      final initiale = await FirebaseMessaging.instance.getInitialMessage();
+      if (initiale != null && initiale.data.isNotEmpty) {
+        _auDemarrage = Map<String, dynamic>.from(initiale.data);
+      }
+      FirebaseMessaging.onMessageOpenedApp
+          .listen((message) => _ouvrir(Map<String, dynamic>.from(message.data)));
+      // Notification locale affichée app ouverte (ci-dessous), touchée.
+      NotificationService.instance.surToucheNotificationPush = (payload) {
+        try {
+          final data = jsonDecode(payload);
+          if (data is Map) _ouvrir(Map<String, dynamic>.from(data));
+        } catch (_) {}
+      };
 
       final settings = await FirebaseMessaging.instance.requestPermission(
         alert: true,
@@ -71,6 +141,7 @@ class PushNotificationService {
           NotificationService.instance.notifyPush(
             title: notification.title ?? 'Koji',
             body: notification.body ?? '',
+            payload: message.data.isEmpty ? null : jsonEncode(message.data),
           );
         }
       });
@@ -87,6 +158,38 @@ class PushNotificationService {
     } catch (e) {
       debugPrint('Push init error: $e');
       return null;
+    }
+  }
+
+  /// Déconnexion (audit du 1er déc. 2026, n° 28) : ce téléphone ne reçoit
+  /// plus les notifications du compte qui se déconnecte. À appeler AVANT de
+  /// fermer la session Supabase (le site la vérifie). Ne lève jamais et
+  /// n'attend pas plus de quelques secondes : sans réseau, la déconnexion
+  /// se fait quand même, et le site retire ce jeton de l'ancien compte dès
+  /// que quelqu'un d'autre se connecte sur le téléphone.
+  Future<void> desinscrireToken() async {
+    final token = _token;
+    if (token == null) return;
+    try {
+      final auth = SupabaseConfig.client.auth;
+      var session = auth.currentSession;
+      if (session != null && session.isExpired) {
+        session = (await auth.refreshSession().timeout(const Duration(seconds: 5))).session;
+      }
+      if (session == null) return;
+      final client = http.Client();
+      try {
+        await retirerJetonPush(
+          client: client,
+          baseUrl: KojiWebApiConfig.baseUrl,
+          deviceToken: token,
+          accessToken: session.accessToken,
+        );
+      } finally {
+        client.close();
+      }
+    } catch (e) {
+      debugPrint('Push unregister error: $e');
     }
   }
 

@@ -5,7 +5,10 @@ import 'package:koji/app/koji_app_config.dart';
 /// Koji Pro (entreprise) suit la DA du site : coins à 2 px partout.
 bool get kojiPro => KojiAppConfig.isEntreprise;
 
-double kojiRadius(double legacy) => kojiPro ? 2 : legacy;
+/// Koji (particulier) suit sa charte (maquette CLI, koji_client_charte.dart) :
+/// coins droits. Avant la revue du 30 nov., l'app gardait les coins arrondis
+/// de l'ancienne DA sur les écrans du kit commun.
+double kojiRadius(double legacy) => kojiPro ? 2 : (KojiAppConfig.isClient ? 0 : legacy);
 
 /// Raw colour values taken from the koji web design canvas
 /// ("koji — Dashboards des outils"). Screens should read colours through
@@ -162,6 +165,28 @@ class KojiPalette extends ThemeExtension<KojiPalette> {
         topband: KojiColors.navy,
         isDark: false,
       );
+
+  /// Koji (particulier) : charte de la maquette CLI (marine, sable, fond
+  /// riz), mêmes valeurs que ClCharte et que l'espace client du site.
+  static const client = KojiPalette(
+    page: Color(0xFFF8F6F1),
+    surface: Colors.white,
+    surfaceMuted: Color(0xFFF2EFE9),
+    line: Color(0xFFE6E2DA),
+    lineSoft: Color(0xFFEFEBE4),
+    lineStrong: Color(0xFFD6D0C4),
+    ink: Color(0xFF101529),
+    inkSoft: Color(0xFF3A3F52),
+    muted: Color(0xFF6B6A66),
+    faint: Color(0xFF9A978F),
+    heading: Color(0xFF101529),
+    navActiveBg: Color(0xFFE7D8C5),
+    navActiveFg: Color(0xFF101529),
+    primary: Color(0xFF101529),
+    onPrimary: Colors.white,
+    topband: Color(0xFF101529),
+    isDark: false,
+  );
 
   /// Koji Pro : graphite, jaune réservé à l'action principale (site,
   /// app/home-pro.css).

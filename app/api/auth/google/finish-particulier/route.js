@@ -2,11 +2,13 @@ import { badRequest, ok } from "../../../../../lib/http";
 import { addHistory, makeToken, readDb, writeDb } from "../../../../../lib/db";
 import { readUsers, writeUsers } from "../../../../../lib/particulier-users";
 import { getSupabaseForToken } from "../../../../../lib/supabase";
-import { issuePortalToken } from "../../../../../lib/portal-session";
+import { jetonPortailPour } from "../../../../../lib/portal-session";
 import { setSessionCookie } from "../../../../../lib/session-cookies";
 import { makePortalIdentifier, normalizeEmail } from "../../../../../lib/client-portal-access";
 import { fixText } from "../../../../../lib/text";
 import { MESSAGE_SUSPENDU, compteSuspendu } from "../../../../../lib/moderation";
+import { adresseConfirmee } from "../../../../../lib/lien-compte-app";
+import { CODE_CONSENTEMENT_REQUIS, MESSAGE_CONSENTEMENT_REQUIS, consentementDonne, enregistrerConsentement } from "../../../../../lib/consentement-inscription";
 
 // Termine une connexion Google cote particulier (Koji) — pendant du meme
 // mecanisme entreprise (app/api/auth/google/finish/route.js), mais les
@@ -29,6 +31,10 @@ export async function POST(request) {
   if (authError || !authData?.user?.email) return badRequest("Session Google invalide.", 401);
 
   const authUser = authData.user;
+  // Adresse confirmée par le fournisseur, comme dans lib/lien-compte-app.js
+  // (audit n° 21) : sinon une session Supabase par e-mail non confirmé
+  // ouvrirait l'espace de quelqu'un d'autre.
+  if (!adresseConfirmee(authUser)) return badRequest("Adresse e-mail non confirmée.", 403);
   const email = normalizeEmail(authUser.email);
   const googleName = fixText(authUser.user_metadata?.name || authUser.user_metadata?.full_name || "");
   const now = new Date().toISOString();
@@ -63,8 +69,14 @@ export async function POST(request) {
         clientAccess: existingUser.clientAccess || {}
       }
     });
-    setSessionCookie(response, "portal", issuePortalToken(existingUser.id));
+    setSessionCookie(response, "portal", jetonPortailPour(existingUser));
     return response;
+  }
+
+  // Nouveau compte : accord explicite aux conditions (audit n° 13). Sans
+  // lui, la page de retour affiche la case puis rappelle cette route.
+  if (!consentementDonne(body)) {
+    return ok({ error: MESSAGE_CONSENTEMENT_REQUIS, code: CODE_CONSENTEMENT_REQUIS }, 409);
   }
 
   // Nouveau compte (rare, touche aussi db.history) : reste sur le parcours
@@ -83,6 +95,7 @@ export async function POST(request) {
     personal: {},
     clientAccess: { quoteIds: [], projectIds: [] }
   };
+  enregistrerConsentement(clientUser, { moyen: authUser.app_metadata?.provider === "apple" ? "apple" : "google", maintenant: now });
   db.users.push(clientUser);
   addHistory(db, {
     userId: "",
@@ -105,6 +118,6 @@ export async function POST(request) {
       clientAccess: clientUser.clientAccess || {}
     }
   });
-  setSessionCookie(response, "portal", issuePortalToken(clientUser.id));
+  setSessionCookie(response, "portal", jetonPortailPour(clientUser));
   return response;
 }
