@@ -200,7 +200,10 @@ class KojiWebApiClient {
     final res = await _http.post(
       _uri('/api/auth/particulier-depuis-app'),
       headers: {'Content-Type': 'application/json', 'Authorization': 'Bearer $accessToken'},
-      body: consentement ? '{"consentement":true}' : '{}',
+      // Champ toujours envoyé : son absence désigne, pour le site, une app
+      // d'avant le lot E, à qui il ne demande pas l'accord
+      // (lib/consentement-inscription.js, appSansChampAccord).
+      body: jsonEncode({'consentement': consentement}),
     );
     final body = await _garderSession(res, 'Votre espace Koji ne peut pas être ouvert.');
     _cachedOwner = appUserId;

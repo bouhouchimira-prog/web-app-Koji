@@ -139,6 +139,27 @@ void main() {
       expect(web.compteAppRelie, 'sb-1');
     });
 
+    // Panne du 5 déc. 2026 : le site reconnaît une app d'avant le lot E à
+    // l'absence du champ ; cette app l'envoie donc toujours.
+    test("le champ consentement est toujours envoyé, vrai ou faux", () async {
+      final neuf = jetonSite('client-1', DateTime.now().toUtc().add(const Duration(days: 30)));
+      final corps = <String>[];
+      final web = KojiWebApiClient(
+        httpClient: MockClient((r) async {
+          if (r.url.path != '/api/auth/particulier-depuis-app') return http.Response('{}', 200);
+          corps.add(r.body);
+          return sessionOuverte(neuf);
+        }),
+        storage: const FlutterSecureStorage(),
+      );
+      await relierCompteSite(web, apresConnexion: true, sessionApp: connecte);
+      await relierCompteSite(web, apresConnexion: true, consentement: true, sessionApp: connecte);
+      expect(corps.map(jsonDecode), [
+        {'consentement': false},
+        {'consentement': true},
+      ]);
+    });
+
     test("401 en cours d'usage : la session est rouverte sans rien demander et l'appel rejoué", () async {
       final neuf = jetonSite('client-1', DateTime.now().toUtc().add(const Duration(days: 30)));
       stockage.donnees['koji_web_portal_cookie'] = 'perime';
