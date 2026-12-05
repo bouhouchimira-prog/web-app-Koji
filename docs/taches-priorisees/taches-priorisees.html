@@ -189,7 +189,7 @@ h2 { font-family: var(--titre); font-weight: 700; font-size: 1.5rem; line-height
 <header class="entete">
   <p class="sur">Koji et Koji Pro · liste établie le 20 novembre 2026, mise à jour le 5 décembre</p>
   <h1>Tâches priorisées</h1>
-  <p class="chapo">Tout ce qui reste à faire après la refonte, classé de la tâche la plus urgente à la moins prioritaire. 66 tâches, quatre niveaux de priorité. Les points de décision détaillés restent dans le document des points à valider.</p>
+  <p class="chapo">Tout ce qui reste à faire après la refonte, classé de la tâche la plus urgente à la moins prioritaire. 68 tâches, quatre niveaux de priorité. Les points de décision détaillés restent dans le document des points à valider.</p>
   <p class="etat" id="etat-db" role="status" hidden></p>
 </header>
 
@@ -234,8 +234,8 @@ h2 { font-family: var(--titre); font-weight: 700; font-size: 1.5rem; line-height
     <thead><tr><th scope="col">Niveau</th><th scope="col">Nom</th><th scope="col">Ce qu'on y range</th><th scope="col">Quand</th><th scope="col" class="nb">Tâches</th></tr></thead>
     <tbody>
 <tr><td><a class="prio p0" href="#P0">P0</a></td><th scope="row">Critique</th><td>Échéance légale ou sécurité.</td><td>À traiter tout de suite.</td><td class="nb">5</td></tr>
-<tr><td><a class="prio p1" href="#P1">P1</a></td><th scope="row">Important</th><td>Nécessaire pour livrer aux utilisateurs.</td><td>Sprint en cours.</td><td class="nb">25</td></tr>
-<tr><td><a class="prio p2" href="#P2">P2</a></td><th scope="row">À planifier</th><td>Solidité et qualité du service.</td><td>Sprint suivant.</td><td class="nb">24</td></tr>
+<tr><td><a class="prio p1" href="#P1">P1</a></td><th scope="row">Important</th><td>Nécessaire pour livrer aux utilisateurs.</td><td>Sprint en cours.</td><td class="nb">26</td></tr>
+<tr><td><a class="prio p2" href="#P2">P2</a></td><th scope="row">À planifier</th><td>Solidité et qualité du service.</td><td>Sprint suivant.</td><td class="nb">25</td></tr>
 <tr><td><a class="prio p3" href="#P3">P3</a></td><th scope="row">Plus tard</th><td>Confort, contenu, évolutions.</td><td>Quand le reste est fait.</td><td class="nb">12</td></tr>
     </tbody>
   </table>
@@ -369,7 +369,7 @@ h2 { font-family: var(--titre); font-weight: 700; font-size: 1.5rem; line-height
       <h2 id="titre-P1">Important</h2>
       <p>Nécessaire pour livrer aux utilisateurs. Sprint en cours.</p>
     </div>
-    <p class="compte"><b>25</b> tâches<span class="avance" data-compte="P1" hidden></span></p>
+    <p class="compte"><b>26</b> tâches<span class="avance" data-compte="P1" hidden></span></p>
   </div>
   
 <article class="tache" id="T-06" data-id="T-06" data-prio="P1" data-deps="">
@@ -777,6 +777,23 @@ h2 { font-family: var(--titre); font-weight: 700; font-size: 1.5rem; line-height
     <div class="resultat"><dt>Résultat attendu</dt><dd>Un compte Start envoie 1 devis et 1 facture par mois, voit l'écran de blocage au-delà, et garde l'accès à ses données.</dd></div>
   </dl>
 </article>
+
+<article class="tache" id="T-67" data-id="T-67" data-prio="P1" data-deps="">
+  <header class="tete">
+    <span class="num">T-67</span>
+    <h3>App Koji : après la connexion, un nouveau compte retombait sur « Retrouver mon projet »</h3>
+    <span class="prio p1">P1</span>
+    <label class="coche" hidden><input type="checkbox" id="fait-T-67" data-fait="T-67"><span>Fait</span></label>
+  </header>
+  <p class="desc"><b>Corrigé et mis en ligne le 5 décembre (commit d7c32ad), côté site : aucune mise à jour de l'app n'est nécessaire.</b> Panne signalée le 5 décembre : après la connexion dans l'app Koji, l'écran « Retrouver mon projet » redemandait un code, et ce code n'arrivait pas. Cause : depuis le 2 décembre, le site refuse de créer l'espace d'un nouveau compte tant que l'accord aux conditions ne lui est pas transmis. L'app installée (iPhone build 80, Android 93) est plus ancienne : elle n'envoie pas cet accord et ne comprend pas le refus. Aucun espace n'existant pour l'adresse, aucun code ne partait. Deux comptes étaient touchés le 5 décembre au matin ; les comptes qui avaient déjà leur espace ne l'étaient pas. Correction : le site crée de nouveau l'espace quand l'appel vient d'une app installée, sans y inscrire d'accord (le compte porte une trace, voir <a class="ref" href="#T-68" data-dep="T-68">T-68</a>). La prochaine version de l'app transmet toujours l'accord. Contrôlé : tests du site et de l'app verts, correctif en ligne sur getkoji.io. <b>Reste à la responsable technique :</b> se reconnecter dans l'app avec un des comptes touchés et confirmer que l'accueil s'ouvre.</p>
+  <dl class="fiche">
+    <div><dt>Qui</dt><dd>Développement ; la responsable technique confirme sur son téléphone.</dd></div>
+    <div><dt>Urgence</dt><dd><span class="niv niv4"><span class="points" aria-hidden="true"><i class="plein"></i><i class="plein"></i><i class="plein"></i><i class="plein"></i></span><b>Très haute</b></span> <span class="note">Bloquait tout nouveau compte de l'app.</span></dd></div>
+    <div><dt>Importance</dt><dd><span class="niv niv4"><span class="points" aria-hidden="true"><i class="plein"></i><i class="plein"></i><i class="plein"></i><i class="plein"></i></span><b>Très haute</b></span></dd></div>
+    <div><dt>Dépend de</dt><dd><span class="rien">Rien, peut commencer tout de suite.</span></dd></div>
+    <div class="resultat"><dt>Résultat attendu</dt><dd>Un compte créé dans l'app Koji installée arrive sur l'accueil après la connexion, sans écran de code.</dd></div>
+  </dl>
+</article>
 </section>
 
 <section class="niveau" id="P2" aria-labelledby="titre-P2">
@@ -786,7 +803,7 @@ h2 { font-family: var(--titre); font-weight: 700; font-size: 1.5rem; line-height
       <h2 id="titre-P2">À planifier</h2>
       <p>Solidité et qualité du service. Sprint suivant.</p>
     </div>
-    <p class="compte"><b>24</b> tâches<span class="avance" data-compte="P2" hidden></span></p>
+    <p class="compte"><b>25</b> tâches<span class="avance" data-compte="P2" hidden></span></p>
   </div>
   
 <article class="tache" id="T-22" data-id="T-22" data-prio="P2" data-deps="">
@@ -1141,6 +1158,23 @@ h2 { font-family: var(--titre); font-weight: 700; font-size: 1.5rem; line-height
     <div><dt>Importance</dt><dd><span class="niv niv3"><span class="points" aria-hidden="true"><i class="plein"></i><i class="plein"></i><i class="plein"></i><i class=""></i></span><b>Haute</b></span> <span class="note">Les plus gros chantiers du Radar.</span></dd></div>
     <div><dt>Dépend de</dt><dd><span class="rien">Rien, peut commencer tout de suite.</span></dd></div>
     <div class="resultat"><dt>Résultat attendu</dt><dd>Sur un chantier de plus de 60 000 €, trois entreprises qui misent le plus obtiennent la place au bout de 48 heures ; les autres récupèrent leurs jetons.</dd></div>
+  </dl>
+</article>
+
+<article class="tache" id="T-68" data-id="T-68" data-prio="P2" data-deps="">
+  <header class="tete">
+    <span class="num">T-68</span>
+    <h3>Accord aux conditions des comptes créés par une app d'avant le 2 décembre</h3>
+    <span class="prio p2">P2</span>
+    <label class="coche" hidden><input type="checkbox" id="fait-T-68" data-fait="T-68"><span>Fait</span></label>
+  </header>
+  <p class="desc">Suite de <a class="ref" href="#T-67" data-dep="T-67">T-67</a>. Les espaces créés par l'app Koji installée (iPhone build 80, Android 93 et plus anciennes) n'ont pas d'accord aux conditions enregistré sur le site : l'app ne le transmet pas. Ces comptes portent une trace (« accord non transmis », avec la date). Deux choses restent à faire. 1. <b>Décision de la Direction</b> : faut-il redemander l'accord à ces comptes au premier lancement de la prochaine version de l'app ? À voir avec l'avocat, dans le dossier juridique. 2. Quand les anciennes versions de l'app ne sont plus utilisées (nouvelle version publiée sur les deux magasins), le Développement referme la tolérance : le site refuse de nouveau toute création d'espace sans accord.</p>
+  <dl class="fiche">
+    <div><dt>Qui</dt><dd>Direction (décision), puis Développement.</dd></div>
+    <div><dt>Urgence</dt><dd><span class="niv niv2"><span class="points" aria-hidden="true"><i class="plein"></i><i class="plein"></i><i class=""></i><i class=""></i></span><b>Moyenne</b></span> <span class="note">Peu de comptes concernés tant que l'app est en test.</span></dd></div>
+    <div><dt>Importance</dt><dd><span class="niv niv3"><span class="points" aria-hidden="true"><i class="plein"></i><i class="plein"></i><i class="plein"></i><i class=""></i></span><b>Haute</b></span> <span class="note">Preuve de l'accord de chaque particulier.</span></dd></div>
+    <div><dt>Dépend de</dt><dd><span class="rien">Rien, peut commencer tout de suite.</span></dd></div>
+    <div class="resultat"><dt>Résultat attendu</dt><dd>Chaque compte particulier porte un accord daté, et le site refuse de nouveau toute création d'espace sans accord.</dd></div>
   </dl>
 </article>
 </section>
