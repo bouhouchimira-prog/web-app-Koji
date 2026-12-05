@@ -1542,6 +1542,12 @@
       "theme": "Koji Pro (décembre 2026)",
       "title": "Programme pionniers : 150 places, prix bloqué 24 mois, jetons offerts",
       "detail": "Les 150 premiers abonnés paient Pro 29 € (290 € par an) ou Business 69 € (690 € par an) TTC, prix bloqué pendant 24 mois, avec au plus 30 places en Business et 10 par métier et par département. Le nombre de places restantes s’affiche en vrai sur le site. Un pionnier reçoit 10 jetons offerts en mensuel (30 en annuel) ; tout passage en Pro ou Business donne 10 jetons. À la résiliation, le statut est perdu et la place revient au compteur. Le bouton « Devenir pionnier » apparaîtra dès que les prix pionniers seront créés dans Stripe."
+    },
+    {
+      "category": "frontend",
+      "theme": "Koji Pro (décembre 2026)",
+      "title": "Badge « Pionnier Koji » sur la KojiPage",
+      "detail": "Les entreprises du programme pionniers affichent un badge « Pionnier Koji » sur leur KojiPage publique, à côté de « Vérifié par Koji », et dans l’aperçu de leur page dans l’espace Koji Pro. Le badge disparaît si l’abonnement est résilié. L’app Koji Pro le rappelle sur l’écran KojiPage (prochain build)."
     }
   ]
 }
