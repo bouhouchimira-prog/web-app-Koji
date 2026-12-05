@@ -127,7 +127,7 @@ class _KojiPageScreenState extends ConsumerState<KojiPageScreen> {
         await ref.read(kojiPageProvider.future);
       },
       main: [
-        if (offre['niveau'] == 'essentielle') const KojiAlertBox(title: 'Offre Start', message: 'KojiPage essentielle : 5 photos, sans avis ni demandes directes. Passez à Pro sur le site pour tout débloquer.', tone: KojiTone.info),
+        if (offre['niveau'] == 'essentielle') const KojiAlertBox(title: 'Offre Start', message: 'KojiPage essentielle : 5 photos, sans avis ni demandes directes.', tone: KojiTone.info),
         KojiKpiRow(children: [
           KojiKpi(label: 'Visites 30 j', value: '${num2(_map(d['visites'])['total']).round()}'),
           KojiKpi(label: 'Demandes', value: '${num2(k['mois']).round()}', onTap: () => context.push(demandesKojiPageRoute)),

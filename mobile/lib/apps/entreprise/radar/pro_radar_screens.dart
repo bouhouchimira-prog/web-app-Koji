@@ -334,7 +334,7 @@ class ProRadarFicheView extends StatelessWidget {
     } else {
       bas = Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
         if (insuffisant)
-          _jetonsCarte(da, '${categorie.isNotEmpty ? '$categorie · ' : ''}Il faut ${_pluriel(jetons, 'jeton', 'jetons')}, il vous en reste $solde', 'Les jetons se rechargent depuis votre compte Koji Pro sur getkoji.io.')
+          _jetonsCarte(da, '${categorie.isNotEmpty ? '$categorie · ' : ''}Il faut ${_pluriel(jetons, 'jeton', 'jetons')}, il vous en reste $solde', 'Votre solde ne suffit pas pour vous positionner sur ce chantier.')
         else
           _jetonsCarte(da, '${categorie.isNotEmpty ? 'Chantier $categorie · ' : ''}${_pluriel(jetons, 'jeton', 'jetons')}', 'débités seulement si le client confirme un rendez-vous'),
         const SizedBox(height: 10),

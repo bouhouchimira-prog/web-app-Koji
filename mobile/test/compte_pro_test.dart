@@ -80,6 +80,10 @@ void main() {
   testWidgets('abonnement : rien ne se vend dans l\'app', (tester) async {
     await _pump(tester, const AbonnementScreen(), _FakeRepo());
     expect(_contient('KJ-ABO-2026-10'), findsWidgets);
-    expect(_contient("Rien n'est vendu dans l'application"), findsWidgets);
+    // Règle 3.1.3(f) d'Apple (T-69) : ni bouton ni renvoi vers le site pour
+    // l'offre ou les jetons.
+    expect(_contient('Gérer sur le site'), findsNothing);
+    expect(_contient('getkoji.io'), findsNothing);
+    expect(_contient('sur le site'), findsNothing);
   });
 }
