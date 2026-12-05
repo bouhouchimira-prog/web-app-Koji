@@ -1,21 +1,29 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:printing/printing.dart';
+import 'package:go_router/go_router.dart';
 import 'package:url_launcher/url_launcher.dart';
 
 import 'package:koji/app/koji_web_api_client.dart';
-import 'package:koji/design/koji_icons.dart';
-import 'package:koji/design/koji_page.dart';
-import 'package:koji/design/koji_tokens.dart';
-import 'package:koji/design/koji_widgets.dart';
+import 'package:koji/apps/client/client_dates.dart';
+import 'package:koji/apps/client/client_prevenir_support.dart';
+import 'package:koji/design/koji_client_charte.dart';
 import 'package:koji/features/marketplace/marketplace_address.dart'
     show adresseExacteManquante;
-import 'package:koji/features/marketplace/marketplace_status.dart';
 import 'package:koji/features/marketplace/marketplace_traduction.dart';
 import 'package:koji/features/marketplace/marketplace_visite_adresse.dart';
+import 'package:koji/features/marketplace/piece_jointe.dart';
 import 'package:koji/features/marketplace/providers/marketplace_providers.dart';
 import 'package:koji/features/marketplace/repository/marketplace_repository.dart';
 import 'package:koji/features/moderation/moderation.dart';
+
+// Koji Client · fiche d'une demande publiée (app Koji seulement : l'écran
+// n'est routé que par client_router.dart). Charte Client (audit messagerie
+// n° 55) : riz, marine, coins carrés, sans ombre, titres en Shippori Mincho.
+// Même contenu que le site, app/client/radar/[id]/page.jsx : la demande, les
+// entreprises qui ont écrit, puis le fil avec l'une d'elles (messages,
+// pièces jointes, rendez-vous, photos débloquées, paiement échelonné).
+// L'ancien PDF « Carte de visite Koji », réservé aux comptes payants, est
+// remplacé par la KojiPage et la carte de l'entreprise (audit n° 10).
 
 const _stepLabel = {
   'acompte': 'Acompte',
@@ -24,9 +32,19 @@ const _stepLabel = {
 };
 const _paiementStatusLabel = {
   'pending': 'À payer',
-  'paid_platform': 'Payé — en attente des photos de l\'entreprise',
+  'paid_platform': "Payé — en attente des photos de l'entreprise",
   'released': 'Débloqué',
 };
+const _statusLabel = {
+  'Publiee': 'Publiée',
+  'En attente': 'En attente',
+  'Terminee': 'Terminée',
+  'SansSuite': 'Sans suite',
+  'Attribuee': 'Entreprise choisie',
+  'Retiree': 'Retirée',
+};
+
+String _s(dynamic v) => v is String ? v.trim() : '';
 
 String _euro(num value) {
   final whole = value.round().toString();
@@ -36,6 +54,17 @@ String _euro(num value) {
     buf.write(whole[i]);
   }
   return '$buf €';
+}
+
+const _mois = [
+  'janv.', 'févr.', 'mars', 'avr.', 'mai', 'juin',
+  'juil.', 'août', 'sept.', 'oct.', 'nov.', 'déc.',
+];
+
+/// « 3 déc. 2026 », comme shortDate du site.
+String _dateCourte(dynamic valeur) {
+  final d = lireDate(valeur);
+  return d == null ? '' : '${d.day} ${_mois[d.month - 1]} ${d.year}';
 }
 
 /// One thread per entreprise — built client-side by grouping the offer's
@@ -67,10 +96,19 @@ List<_Conversation> _groupConversations(List<Map<String, dynamic>> messages) {
   return list;
 }
 
-/// Detail of one published chantier: its own info, the entreprises that
-/// positioned themselves, and (main addition) the per-entreprise
-/// conversations — messagerie, RDV, autorisation photos, paiement échelonné.
-/// Gabarit web : app/client/radar/[id]/page.jsx, lu en entier.
+/// Retour : la page précédente, sinon Mes projets (sans routeur : rien).
+void _retourPage(BuildContext context) {
+  final routeur = GoRouter.maybeOf(context);
+  if (routeur == null) {
+    Navigator.of(context).maybePop();
+  } else if (routeur.canPop()) {
+    routeur.pop();
+  } else {
+    routeur.go('/client-home');
+  }
+}
+
+/// Fiche d'une demande publiée (maquette CLI-01 / CLI-03).
 class MarketplaceOfferDetailScreen extends ConsumerWidget {
   const MarketplaceOfferDetailScreen({super.key, required this.offerId});
 
@@ -81,24 +119,33 @@ class MarketplaceOfferDetailScreen extends ConsumerWidget {
     final offerAsync = ref.watch(marketplaceOfferDetailProvider(offerId));
 
     return offerAsync.when(
-      loading: () => const Scaffold(
-        body: Center(child: CircularProgressIndicator(strokeWidth: 2)),
-      ),
-      error: (err, _) => Scaffold(
-        appBar: AppBar(),
-        body: Center(
-          child: KojiEmptyState(
-            icon: KojiIcons.alert,
-            title: 'Impossible de charger ce chantier',
-            subtitle: '$err',
-            action: KojiButton(
-              label: 'Réessayer',
-              variant: KojiButtonVariant.secondary,
-              onPressed: () =>
-                  ref.invalidate(marketplaceOfferDetailProvider(offerId)),
-            ),
+      loading: () => ClEcran(
+        titre: 'Ma demande',
+        onRetour: () => _retourPage(context),
+        corps: const Center(
+          child: SizedBox(
+            width: 22,
+            height: 22,
+            child: CircularProgressIndicator(
+                strokeWidth: 2, color: ClCharte.marine),
           ),
         ),
+      ),
+      // « Réessayer » et « Prévenir le support » (audit outils n° 67).
+      error: (err, _) => ClEcran(
+        titre: 'Ma demande',
+        onRetour: () => _retourPage(context),
+        corps: ClCorps(children: [
+          Text("Cette demande n'a pas pu être chargée.",
+              style: ClCharte.texte(14, couleur: ClCharte.gris)),
+          if (err is KojiWebApiException && err.message.trim().isNotEmpty)
+            Text(err.message, style: ClCharte.texte(13, couleur: ClCharte.gris)),
+          ClBouton('Réessayer',
+              secondaire: true,
+              onPressed: () =>
+                  ref.invalidate(marketplaceOfferDetailProvider(offerId))),
+          ClPrevenirSupport(page: 'app/client/marketplace/$offerId'),
+        ]),
       ),
       data: (offer) => _OfferDetailBody(offerId: offerId, offer: offer),
     );
@@ -120,8 +167,13 @@ class _OfferDetailBodyState extends ConsumerState<_OfferDetailBody> {
   final _draftController = TextEditingController();
   bool _sending = false;
   bool _showRdvForm = false;
+  bool _retrait = false;
   DateTime? _rdvDate;
   String? _error;
+  String? _info;
+
+  /// Statut changé ici (« Retirer ma demande ») avant la relecture.
+  String? _statutLocal;
 
   @override
   void initState() {
@@ -142,31 +194,74 @@ class _OfferDetailBodyState extends ConsumerState<_OfferDetailBody> {
   }
 
   String get offerId => widget.offerId;
+  MarketplaceRepository get _repo => ref.read(marketplaceRepositoryProvider);
 
-  void _refresh() {
+  String _messageErreur(Object err, String defaut) =>
+      err is KojiWebApiException ? err.message : defaut;
+
+  Future<void> _refresh() async {
     ref.invalidate(marketplaceOfferDetailProvider(offerId));
     ref.invalidate(marketplaceOfferPositionsProvider(offerId));
     ref.invalidate(marketplaceOfferMessagesProvider(offerId));
     ref.invalidate(marketplaceOfferPaiementsProvider(offerId));
   }
 
+  void _ouvrir(String? entrepriseUserId) => setState(() {
+        _activeEntrepriseId = entrepriseUserId;
+        _error = null;
+        _info = null;
+        _showRdvForm = false;
+      });
+
   Future<void> _send() async {
     final text = _draftController.text.trim();
     final entrepriseUserId = _activeEntrepriseId;
     if (text.isEmpty || entrepriseUserId == null || _sending) return;
-    setState(() => _sending = true);
+    setState(() {
+      _sending = true;
+      _error = null;
+    });
     try {
-      await ref.read(marketplaceRepositoryProvider).sendMessage(
-            offerId,
-            entrepriseUserId: entrepriseUserId,
-            message: text,
-          );
+      await _repo.sendMessage(offerId,
+          entrepriseUserId: entrepriseUserId, message: text);
       _draftController.clear();
       ref.invalidate(marketplaceOfferMessagesProvider(offerId));
     } catch (err) {
-      setState(() => _error = err is KojiWebApiException
-          ? err.message
-          : "Erreur lors de l'envoi.");
+      if (mounted) setState(() => _error = _messageErreur(err, "Erreur lors de l'envoi."));
+    } finally {
+      if (mounted) setState(() => _sending = false);
+    }
+  }
+
+  /// « Joindre une photo ou un PDF » (audit messagerie n° 20).
+  Future<void> _joindre() async {
+    final entrepriseUserId = _activeEntrepriseId;
+    if (entrepriseUserId == null || _sending) return;
+    setState(() => _error = null);
+    final PieceChoisie? piece;
+    try {
+      piece = await ref.read(choisirPieceProvider)(context);
+    } on PieceRefusee catch (e) {
+      if (mounted) setState(() => _error = e.message);
+      return;
+    } catch (_) {
+      if (mounted) setState(() => _error = "Le fichier n'a pas pu être lu.");
+      return;
+    }
+    if (piece == null || !mounted) return;
+    setState(() => _sending = true);
+    try {
+      await _repo.sendPiece(offerId,
+          entrepriseUserId: entrepriseUserId,
+          piece: piece.toJson(),
+          message: _draftController.text.trim());
+      _draftController.clear();
+      ref.invalidate(marketplaceOfferMessagesProvider(offerId));
+    } catch (err) {
+      if (mounted) {
+        setState(() => _error =
+            _messageErreur(err, "La pièce jointe n'est pas partie."));
+      }
     } finally {
       if (mounted) setState(() => _sending = false);
     }
@@ -190,12 +285,12 @@ class _OfferDetailBodyState extends ConsumerState<_OfferDetailBody> {
         envoyer: (adresse) async {
           setState(() => _sending = true);
           try {
-            await ref.read(marketplaceRepositoryProvider).proposeRdv(
-                  offerId,
-                  entrepriseUserId: entrepriseUserId,
-                  rdvDate: rdvDate,
-                  adresseExacte: adresse,
-                );
+            await _repo.proposeRdv(
+              offerId,
+              entrepriseUserId: entrepriseUserId,
+              rdvDate: rdvDate,
+              adresseExacte: adresse,
+            );
             envoye = true;
           } finally {
             if (mounted) setState(() => _sending = false);
@@ -211,8 +306,7 @@ class _OfferDetailBodyState extends ConsumerState<_OfferDetailBody> {
       ref.invalidate(marketplaceOfferMessagesProvider(offerId));
     } catch (err) {
       if (!mounted) return;
-      setState(() => _error =
-          err is KojiWebApiException ? err.message : "Erreur lors de l'envoi.");
+      setState(() => _error = _messageErreur(err, "Erreur lors de l'envoi."));
     }
   }
 
@@ -220,12 +314,11 @@ class _OfferDetailBodyState extends ConsumerState<_OfferDetailBody> {
     final entrepriseUserId = _activeEntrepriseId;
     if (entrepriseUserId == null || _sending) return;
     setState(() => _error = null);
-    final repo = ref.read(marketplaceRepositoryProvider);
     // L'envoi ne commence qu'une fois la fenêtre de l'adresse fermée.
     Future<void> envoyer(String adresse) async {
       setState(() => _sending = true);
       try {
-        await repo.respondRdv(
+        await _repo.respondRdv(
           offerId,
           entrepriseUserId: entrepriseUserId,
           respondsToId: proposalId,
@@ -254,8 +347,7 @@ class _OfferDetailBodyState extends ConsumerState<_OfferDetailBody> {
       ref.invalidate(marketplaceOfferMessagesProvider(offerId));
     } catch (err) {
       if (!mounted) return;
-      setState(() => _error =
-          err is KojiWebApiException ? err.message : "Erreur lors de l'envoi.");
+      setState(() => _error = _messageErreur(err, "Erreur lors de l'envoi."));
     }
   }
 
@@ -264,81 +356,97 @@ class _OfferDetailBodyState extends ConsumerState<_OfferDetailBody> {
     if (entrepriseUserId == null || _sending) return;
     setState(() => _sending = true);
     try {
-      await ref.read(marketplaceRepositoryProvider).grantPhotos(
-            offerId,
-            entrepriseUserId: entrepriseUserId,
-          );
+      await _repo.grantPhotos(offerId, entrepriseUserId: entrepriseUserId);
       ref.invalidate(marketplaceOfferMessagesProvider(offerId));
     } catch (err) {
-      setState(() => _error =
-          err is KojiWebApiException ? err.message : "Erreur lors de l'envoi.");
+      if (mounted) setState(() => _error = _messageErreur(err, "Erreur lors de l'envoi."));
     } finally {
       if (mounted) setState(() => _sending = false);
     }
   }
 
-  Future<void> _openEntrepriseCard(String entrepriseUserId) async {
+  Future<bool> _confirmer(String titre, String texte, String bouton) async {
+    final ok = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        shape: const RoundedRectangleBorder(),
+        backgroundColor: ClCharte.riz,
+        title: Text(titre, style: ClCharte.titre(19)),
+        content: Text(texte, style: ClCharte.texte(14, hauteur: 1.45)),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.of(ctx).pop(false),
+            child: Text('Annuler', style: ClCharte.texte(14)),
+          ),
+          TextButton(
+            onPressed: () => Navigator.of(ctx).pop(true),
+            child: Text(bouton,
+                style: ClCharte.texte(14, graisse: FontWeight.w700)),
+          ),
+        ],
+      ),
+    );
+    return ok == true;
+  }
+
+  /// « Retirer ma demande » (CLI-01, lot C) : les entreprises positionnées
+  /// sont prévenues et leurs jetons réservés leur sont rendus.
+  Future<void> _retirer() async {
+    if (_retrait) return;
+    if (!await _confirmer(
+        'Retirer votre demande ?',
+        'Elle quitte le Radar et les entreprises qui vous ont répondu sont '
+            'prévenues. Vos messages restent consultables.',
+        'Retirer')) {
+      return;
+    }
+    setState(() {
+      _retrait = true;
+      _error = null;
+    });
     try {
-      final bytes = await ref
-          .read(marketplaceRepositoryProvider)
-          .getEntrepriseCardPdf(offerId, entrepriseUserId: entrepriseUserId);
-      await Printing.layoutPdf(onLayout: (format) async => bytes);
+      await _repo.retirerDemande(offerId);
+      if (mounted) setState(() => _statutLocal = 'Retiree');
+      ref.invalidate(marketplaceOfferDetailProvider(offerId));
     } catch (err) {
-      if (!mounted) return;
-      ScaffoldMessenger.of(context).showSnackBar(SnackBar(
-        content: Text(err is KojiWebApiException
-            ? err.message
-            : "Impossible d'ouvrir la carte de visite."),
-      ));
+      if (mounted) {
+        setState(() => _error =
+            _messageErreur(err, "La demande n'a pas pu être retirée."));
+      }
+    } finally {
+      if (mounted) setState(() => _retrait = false);
     }
   }
 
   Future<void> _payStep(String paiementId) async {
     try {
-      final url = await ref
-          .read(marketplaceRepositoryProvider)
-          .checkoutPaiement(offerId, paiementId);
+      final url = await _repo.checkoutPaiement(offerId, paiementId);
       await launchUrl(Uri.parse(url), mode: LaunchMode.externalApplication);
     } catch (err) {
-      if (!mounted) return;
-      ScaffoldMessenger.of(context).showSnackBar(SnackBar(
-        content: Text(err is KojiWebApiException
-            ? err.message
-            : 'Erreur lors du paiement.'),
-      ));
+      if (mounted) setState(() => _error = _messageErreur(err, 'Erreur lors du paiement.'));
     }
   }
 
   Future<void> _validateStep(String paiementId) async {
     try {
-      await ref
-          .read(marketplaceRepositoryProvider)
-          .validatePaiement(offerId, paiementId);
+      await _repo.validatePaiement(offerId, paiementId);
       ref.invalidate(marketplaceOfferPaiementsProvider(offerId));
     } catch (err) {
-      if (!mounted) return;
-      ScaffoldMessenger.of(context).showSnackBar(SnackBar(
-        content: Text(err is KojiWebApiException
-            ? err.message
-            : 'Erreur lors de la validation.'),
-      ));
+      if (mounted) setState(() => _error = _messageErreur(err, 'Erreur lors de la validation.'));
+    }
+  }
+
+  Future<void> _ouvrirLien(String lien, String nom) async {
+    if (!await ouvrirLienPiece(lien) && mounted) {
+      setState(() => _error = "Impossible d'ouvrir $nom.");
     }
   }
 
   @override
   Widget build(BuildContext context) {
-    final p = context.koji;
     final offer = widget.offer;
-    final status = offer['status'] as String?;
-    final metier = (offer['metier'] as String?)?.trim();
-    final description = (offer['description'] as String?)?.trim() ?? '';
-    final ouvrages = offer['ouvrages'] as List? ?? const [];
-    final delai = offer['delaiEstimeJours'];
-    final addressParts = [
-      offer['address'],
-      offer['postalCode'],
-      offer['city'],
-    ].whereType<String>().where((s) => s.trim().isNotEmpty).join(', ');
+    final status = _statutLocal ?? _s(offer['status']);
+    final metier = _s(offer['metier']);
 
     final positionsAsync = ref.watch(marketplaceOfferPositionsProvider(offerId));
     final positions = positionsAsync.valueOrNull ?? const [];
@@ -355,286 +463,207 @@ class _OfferDetailBodyState extends ConsumerState<_OfferDetailBody> {
     }
     final positionedIds =
         positions.map((p) => p['entrepriseUserId'] as String?).toSet();
+    // Lot C : la KojiPage et la carte de chaque entreprise positionnée.
+    final kojiPages = <String, Map>{
+      for (final p in positions)
+        if (p['kojiPage'] is Map && p['entrepriseUserId'] is String)
+          p['entrepriseUserId'] as String: p['kojiPage'] as Map,
+    };
     _Conversation? active;
     if (_activeEntrepriseId != null) {
       for (final c in conversations) {
-        if (c.entrepriseUserId == _activeEntrepriseId) {
-          active = c;
-          break;
-        }
+        if (c.entrepriseUserId == _activeEntrepriseId) active = c;
       }
     }
 
-    return KojiPage(
-      title: metier?.isNotEmpty == true ? metier! : 'Chantier',
-      subtitle: addressParts.isEmpty ? null : addressParts,
-      appBarOnPhone: true,
-      onRefresh: () async => _refresh(),
-      top: [
-        Row(
-          children: [
-            KojiPill(
-              marketplaceStatusLabel(status),
-              tone: marketplaceStatusTone(status),
+    final publiee = _dateCourte(offer['createdAt']);
+    final retour = active != null
+        ? () => _ouvrir(null)
+        : () => _retourPage(context);
+
+    final blocs = <Widget>[
+      if (publiee.isNotEmpty)
+        Text('Publiée le $publiee',
+            style: ClCharte.texte(12,
+                graisse: FontWeight.w600, couleur: ClCharte.gris)),
+      const ClTitre('Détail de la demande'),
+      if (_error != null)
+        Semantics(
+          liveRegion: true,
+          child: Text(_error!, style: ClCharte.texte(13, graisse: FontWeight.w600)),
+        ),
+      if (_info != null) ClInfo(_info!),
+      ..._demande(offer, status),
+      if (active == null)
+        ..._entreprises(messagesAsync.isLoading && messages.isEmpty,
+            conversations, positionedIds)
+      else
+        ..._conversation(active, kojiPages[active.entrepriseUserId]),
+    ];
+
+    return PopScope(
+      canPop: active == null,
+      onPopInvokedWithResult: (didPop, _) {
+        if (!didPop) _ouvrir(null);
+      },
+      child: ClEcran(
+        titre: 'Ma demande',
+        sousTitre: metier,
+        onRetour: retour,
+        corps: ClCorps(onRefresh: _refresh, children: blocs),
+        bas: active != null && !bloques.contains('radar:$offerId:${active.entrepriseUserId}')
+            ? Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  ClSaisie(
+                      controller: _draftController,
+                      onEnvoyer: _send,
+                      envoi: _sending),
+                  const SizedBox(height: 4),
+                  Align(
+                    alignment: Alignment.centerLeft,
+                    child: ClLien(
+                        _sending ? 'Envoi…' : 'Joindre une photo ou un PDF',
+                        taille: 12,
+                        onTap: _joindre),
+                  ),
+                ],
+              )
+            : null,
+      ),
+    );
+  }
+
+  /// Colonne « Votre demande » du site.
+  List<Widget> _demande(Map<String, dynamic> offer, String status) {
+    final photos = ((offer['photos'] as List?) ?? const [])
+        .whereType<String>()
+        .where((p) => p.isNotEmpty)
+        .toList();
+    final ouvrages = ((offer['ouvrages'] as List?) ?? const [])
+        .whereType<Map>()
+        .toList();
+    final ville = [_s(offer['postalCode']), _s(offer['city'])]
+        .where((x) => x.isNotEmpty)
+        .join(' ');
+    return [
+      const ClSection('Votre demande'),
+      if (photos.isNotEmpty)
+        SizedBox(
+          height: 76,
+          child: ListView.separated(
+            scrollDirection: Axis.horizontal,
+            itemCount: photos.length,
+            separatorBuilder: (_, __) => const SizedBox(width: 6),
+            itemBuilder: (_, i) => Container(
+              width: 76,
+              decoration:
+                  BoxDecoration(border: Border.all(color: ClCharte.ligne)),
+              child: Image.network(photos[i],
+                  fit: BoxFit.cover,
+                  semanticLabel: 'Photo ${i + 1}',
+                  errorBuilder: (_, __, ___) => const SizedBox.shrink()),
             ),
-            if (delai != null) ...[
-              const SizedBox(width: 10),
-              KojiIcon(KojiIcons.clock, size: 14, color: p.muted),
-              const SizedBox(width: 5),
-              Text(
-                '$delai jours estimés',
-                style: TextStyle(fontSize: 13, color: p.muted),
+          ),
+        ),
+      Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          ClLigne('Statut', _statusLabel[status] ?? (status.isEmpty ? '—' : status)),
+          if (_dateCourte(offer['createdAt']).isNotEmpty)
+            ClLigne('Publiée le', _dateCourte(offer['createdAt'])),
+          ClLigne('Description',
+              _s(offer['description']).isEmpty ? '—' : _s(offer['description'])),
+          ClLigne('Métier',
+              _s(offer['metier']).isEmpty ? 'Non précisé' : _s(offer['metier'])),
+          if (adresseExacteManquante(offer))
+            ClLigne('Ville', ville.isEmpty ? '—' : ville)
+          else
+            ClLigne('Adresse', _s(offer['address'])),
+          if (_s(offer['budget']).isNotEmpty)
+            ClLigne('Budget indiqué', _s(offer['budget'])),
+        ],
+      ),
+      if (ouvrages.isNotEmpty) ...[
+        const ClSection('Travaux prévus'),
+        for (final lot in ouvrages)
+          Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              if (_s(lot['room']).isNotEmpty)
+                Text(_s(lot['room']),
+                    style: ClCharte.texte(14, graisse: FontWeight.w700)),
+              for (final poste in (lot['postes'] as List?) ?? const [])
+                Text('• ${poste is Map ? (poste['label'] ?? '') : poste}',
+                    style: ClCharte.texte(13, couleur: ClCharte.gris)),
+            ],
+          ),
+      ],
+      if (status == 'Retiree')
+        const ClInfo('Vous avez retiré cette demande. Les entreprises qui '
+            'vous avaient répondu ont été prévenues.')
+      else if (status == 'Attribuee')
+        const ClInfo('Vous avez choisi une entreprise pour ce projet. Les '
+            'autres ont été prévenues.')
+      else ...[
+        const ClInfo("Dès qu'une entreprise dont la zone couvre votre adresse "
+            'se positionne, vous recevrez son devis ici.'),
+        Align(
+          alignment: Alignment.centerLeft,
+          child: ClLien(_retrait ? 'Retrait…' : 'Retirer ma demande',
+              taille: 13, onTap: _retirer),
+        ),
+      ],
+    ];
+  }
+
+  /// Colonne de droite du site : les entreprises qui ont écrit.
+  List<Widget> _entreprises(bool chargement, List<_Conversation> conversations,
+      Set<String?> positionedIds) {
+    return [
+      const ClSection('Entreprises qui vous ont contacté'),
+      if (chargement)
+        Text('Chargement…', style: ClCharte.texte(13, couleur: ClCharte.gris))
+      else if (conversations.isEmpty)
+        Text('Aucune entreprise ne vous a encore contacté pour ce chantier.',
+            style: ClCharte.texte(13, couleur: ClCharte.gris))
+      else
+        Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            for (final (i, conv) in conversations.indexed) ...[
+              if (i > 0) const SizedBox(height: 6),
+              ClRangee(
+                titre: _s(conv.snapshot?['raisonSociale']).isEmpty
+                    ? 'Entreprise'
+                    : _s(conv.snapshot?['raisonSociale']),
+                detail: conv.messages.isEmpty
+                    ? ''
+                    : _s(conv.messages.last['message']),
+                fin: positionedIds.contains(conv.entrepriseUserId)
+                    ? Row(mainAxisSize: MainAxisSize.min, children: [
+                        const ClEtiquette('Positionnée', pleine: false),
+                        const SizedBox(width: 10),
+                        Text('›',
+                            style: ClCharte.texte(20,
+                                couleur: ClCharte.gris, hauteur: 1)),
+                      ])
+                    : null,
+                onTap: () => _ouvrir(conv.entrepriseUserId),
               ),
             ],
           ],
         ),
-      ],
-      main: [
-        if (description.isNotEmpty)
-          KojiCard(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                const KojiSectionTitle('Description'),
-                const SizedBox(height: 10),
-                Text(
-                  description,
-                  style: TextStyle(fontSize: 14, height: 1.5, color: p.ink),
-                ),
-              ],
-            ),
-          ),
-        if (ouvrages.isNotEmpty) const SizedBox(height: 12),
-        if (ouvrages.isNotEmpty)
-          KojiCard(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                const KojiSectionTitle('Ouvrages'),
-                const SizedBox(height: 10),
-                for (final (i, o) in ouvrages.indexed) ...[
-                  if (i > 0) const Divider(height: 20),
-                  _OuvrageRow(ouvrage: o as Map<String, dynamic>),
-                ],
-              ],
-            ),
-          ),
-        const SizedBox(height: 12),
-        if (active == null)
-          _ConversationsList(
-            loading: messagesAsync.isLoading,
-            conversations: conversations,
-            positionedIds: positionedIds,
-            onOpen: (id) => setState(() {
-              _activeEntrepriseId = id;
-              _error = null;
-            }),
-          )
-        else
-          _ActiveConversation(
-            offerId: offerId,
-            conversation: active,
-            offerPhotos: (offer['photos'] as List? ?? const []).cast<String>(),
-            draftController: _draftController,
-            sending: _sending,
-            showRdvForm: _showRdvForm,
-            rdvDate: _rdvDate,
-            error: _error,
-            onBack: () => setState(() => _activeEntrepriseId = null),
-            onSend: _send,
-            onToggleRdvForm: () => setState(() => _showRdvForm = !_showRdvForm),
-            onRdvDateChanged: (d) => setState(() => _rdvDate = d),
-            onProposeRdv: _proposeRdv,
-            onRespondRdv: _respondRdv,
-            onGrantPhotos: _grantPhotos,
-            onOpenCard: () => _openEntrepriseCard(_activeEntrepriseId!),
-            onPayStep: _payStep,
-            onValidateStep: _validateStep,
-          ),
-      ],
-      side: [
-        KojiCard(
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              const KojiSectionTitle('Entreprises positionnées'),
-              const SizedBox(height: 10),
-              positionsAsync.when(
-                loading: () => const Padding(
-                  padding: EdgeInsets.symmetric(vertical: 12),
-                  child: Center(
-                    child: CircularProgressIndicator(strokeWidth: 2),
-                  ),
-                ),
-                error: (err, _) => Text(
-                  'Impossible de charger les positionnements.',
-                  style: TextStyle(fontSize: 13, color: p.muted),
-                ),
-                data: (_) => positions.isEmpty
-                    ? Text(
-                        'Aucune entreprise positionnée pour le moment.',
-                        style: TextStyle(fontSize: 13, color: p.muted),
-                      )
-                    : Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          for (final (i, pos) in positions.indexed) ...[
-                            if (i > 0) const Divider(height: 18),
-                            _PositionRow(position: pos),
-                          ],
-                        ],
-                      ),
-              ),
-            ],
-          ),
-        ),
-      ],
-    );
+    ];
   }
-}
 
-class _ConversationsList extends StatelessWidget {
-  const _ConversationsList({
-    required this.loading,
-    required this.conversations,
-    required this.positionedIds,
-    required this.onOpen,
-  });
-
-  final bool loading;
-  final List<_Conversation> conversations;
-  final Set<String?> positionedIds;
-  final ValueChanged<String> onOpen;
-
-  @override
-  Widget build(BuildContext context) {
-    final p = context.koji;
-    return KojiCard(
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          const KojiSectionTitle('Entreprises qui vous ont contacté'),
-          const SizedBox(height: 10),
-          if (loading)
-            const Padding(
-              padding: EdgeInsets.symmetric(vertical: 12),
-              child: Center(child: CircularProgressIndicator(strokeWidth: 2)),
-            )
-          else if (conversations.isEmpty)
-            Text(
-              'Aucune entreprise ne vous a encore contacté pour ce chantier.',
-              style: TextStyle(fontSize: 13, color: p.muted),
-            )
-          else
-            for (final (i, conv) in conversations.indexed) ...[
-              if (i > 0) const Divider(height: 18),
-              InkWell(
-                onTap: () => onOpen(conv.entrepriseUserId),
-                borderRadius: BorderRadius.circular(10),
-                child: Padding(
-                  padding: const EdgeInsets.symmetric(vertical: 6),
-                  child: Row(
-                    children: [
-                      KojiAvatar(
-                        (conv.snapshot?['raisonSociale'] as String?) ??
-                            'Entreprise',
-                        size: 36,
-                      ),
-                      const SizedBox(width: 12),
-                      Expanded(
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            Row(
-                              children: [
-                                Flexible(
-                                  child: Text(
-                                    (conv.snapshot?['raisonSociale']
-                                            as String?) ??
-                                        'Entreprise',
-                                    maxLines: 1,
-                                    overflow: TextOverflow.ellipsis,
-                                    style: TextStyle(
-                                      fontSize: 13.5,
-                                      fontWeight: FontWeight.w700,
-                                      color: p.heading,
-                                    ),
-                                  ),
-                                ),
-                                if (positionedIds.contains(conv.entrepriseUserId)) ...[
-                                  const SizedBox(width: 6),
-                                  const KojiPill('Positionnée', tone: KojiTone.info),
-                                ],
-                              ],
-                            ),
-                            if (conv.messages.isNotEmpty)
-                              Text(
-                                '${conv.messages.last['message'] ?? ''}',
-                                maxLines: 1,
-                                overflow: TextOverflow.ellipsis,
-                                style: TextStyle(fontSize: 12.5, color: p.muted),
-                              ),
-                          ],
-                        ),
-                      ),
-                      KojiIcon(KojiIcons.chevronRight, size: 16, color: p.muted),
-                    ],
-                  ),
-                ),
-              ),
-            ],
-        ],
-      ),
-    );
-  }
-}
-
-class _ActiveConversation extends ConsumerWidget {
-  const _ActiveConversation({
-    required this.offerId,
-    required this.conversation,
-    required this.offerPhotos,
-    required this.draftController,
-    required this.sending,
-    required this.showRdvForm,
-    required this.rdvDate,
-    required this.error,
-    required this.onBack,
-    required this.onSend,
-    required this.onToggleRdvForm,
-    required this.onRdvDateChanged,
-    required this.onProposeRdv,
-    required this.onRespondRdv,
-    required this.onGrantPhotos,
-    required this.onOpenCard,
-    required this.onPayStep,
-    required this.onValidateStep,
-  });
-
-  final String offerId;
-  final _Conversation conversation;
-  final List<String> offerPhotos;
-  final TextEditingController draftController;
-  final bool sending;
-  final bool showRdvForm;
-  final DateTime? rdvDate;
-  final String? error;
-  final VoidCallback onBack;
-  final VoidCallback onSend;
-  final VoidCallback onToggleRdvForm;
-  final ValueChanged<DateTime> onRdvDateChanged;
-  final VoidCallback onProposeRdv;
-  final void Function(String proposalId, bool accepted) onRespondRdv;
-  final VoidCallback onGrantPhotos;
-  final VoidCallback onOpenCard;
-  final void Function(String paiementId) onPayStep;
-  final void Function(String paiementId) onValidateStep;
-
-  @override
-  Widget build(BuildContext context, WidgetRef ref) {
-    final p = context.koji;
+  /// Le fil avec une entreprise.
+  List<Widget> _conversation(_Conversation conversation, Map? kojiPage) {
     final snapshot = conversation.snapshot;
-    final name = (snapshot?['raisonSociale'] as String?) ?? 'Entreprise';
+    final name = _s(snapshot?['raisonSociale']).isEmpty
+        ? 'Entreprise'
+        : _s(snapshot?['raisonSociale']);
     final messages = conversation.messages;
     final cle = 'radar:$offerId:${conversation.entrepriseUserId}';
     final bloque = ref.watch(
@@ -645,7 +674,7 @@ class _ActiveConversation extends ConsumerWidget {
       label: 'Conversation avec $name',
       excerpt: messages
           .where((m) => m['senderType'] == 'entreprise')
-          .map((m) => '${m['message'] ?? ''}'.trim())
+          .map((m) => _s(m['message']))
           .where((t) => t.isNotEmpty)
           .toList()
           .reversed
@@ -658,269 +687,215 @@ class _ActiveConversation extends ConsumerWidget {
         .map((m) => m['respondsToId'] as String?)
         .whereType<String>()
         .toSet();
+    final offerPhotos = (widget.offer['photos'] as List? ?? const []);
     final hasPhotoRequest = messages.any((m) => m['kind'] == 'photo_request');
     final hasPhotoGrant = messages.any((m) => m['kind'] == 'photo_grant');
-    final paiementsAsync = ref.watch(marketplaceOfferPaiementsProvider(offerId));
-    final paiements = (paiementsAsync.valueOrNull ?? const [])
-        .where((pmt) => pmt['entrepriseUserId'] == conversation.entrepriseUserId)
-        .toList();
+    final paiements =
+        (ref.watch(marketplaceOfferPaiementsProvider(offerId)).valueOrNull ??
+                const [])
+            .where((pmt) => pmt['entrepriseUserId'] == conversation.entrepriseUserId)
+            .toList();
+    final maintenant = DateTime.now();
 
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
-        TextButton.icon(
-          onPressed: onBack,
-          icon: KojiIcon(KojiIcons.back, size: 14, color: p.heading),
-          label: const Text('Toutes les entreprises'),
-          style: TextButton.styleFrom(alignment: Alignment.centerLeft),
-        ),
-        KojiCard(
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Text(
-                name,
-                style: TextStyle(
-                  fontSize: 16,
-                  fontWeight: FontWeight.w800,
-                  color: p.heading,
+    Widget bulle(Map<String, dynamic> m) {
+      final envoyee = m['senderType'] == 'particulier';
+      final encre = envoyee ? ClCharte.blanc : ClCharte.marine;
+      final traduction = traductionDuMessage(m);
+      final aRepondre = m['kind'] == 'rdv_proposal' &&
+          m['senderType'] == 'entreprise' &&
+          !respondedIds.contains(m['id']);
+      final date = lireDate(m['createdAt']);
+      final sous = <Widget>[
+        for (final p in piecesDuMessage(m))
+          Semantics(
+            link: _s(p['url']).isNotEmpty,
+            child: GestureDetector(
+              behavior: HitTestBehavior.opaque,
+              onTap: _s(p['url']).isEmpty
+                  ? null
+                  : () => _ouvrirLien(_s(p['url']), _s(p['nom'])),
+              child: Row(children: [
+                Icon(Icons.attach_file, size: 15, color: encre),
+                const SizedBox(width: 4),
+                Expanded(
+                  child: Text(_s(p['nom']),
+                      style: ClCharte.texte(13, couleur: encre).copyWith(
+                          decoration: _s(p['url']).isEmpty
+                              ? null
+                              : TextDecoration.underline,
+                          decorationColor: encre)),
                 ),
-              ),
-              if ((snapshot?['address'] as String?)?.isNotEmpty == true) ...[
-                const SizedBox(height: 4),
-                Text(snapshot!['address'] as String,
-                    style: TextStyle(fontSize: 12.5, color: p.muted)),
-              ],
-              if (snapshot?['isPro'] == true) ...[
-                const SizedBox(height: 12),
-                KojiButton(
-                  label: 'Carte de visite Koji',
-                  variant: KojiButtonVariant.secondary,
-                  leadingIcon: KojiIcons.contacts,
-                  onPressed: onOpenCard,
-                ),
-              ],
-              // Signaler / Bloquer (App Store, règle 1.2).
-              Wrap(
-                spacing: 4,
-                children: [
-                  TextButton(
-                    onPressed: () => showReportDialog(context, ref, cible,
-                        depuisKoji: true),
-                    child: const Text('Signaler'),
-                  ),
-                  TextButton(
-                    onPressed: () async {
-                      final moderation = ref.read(moderationProvider.notifier);
-                      if (bloque) {
-                        await moderation.setThreadBlocked(cle, false);
-                      } else if (!await confirmBlock(
-                        context,
-                        ref,
-                        target: cible,
-                        depuisKoji: true,
-                        title: 'Bloquer $name ?',
-                        explanation:
-                            'Ses messages seront masqués et elle ne pourra '
-                            'plus vous écrire, pour toutes vos demandes. '
-                            "L'équipe Koji est prévenue. "
-                            'Vous pourrez la débloquer ici.',
-                        apply: () => moderation.setThreadBlocked(cle, true),
-                      )) {
-                        return;
-                      }
-                      // Le serveur garde le blocage et masque les messages.
-                      await moderation.synchroniser();
-                      if (context.mounted) {
-                        ref.invalidate(marketplaceOfferMessagesProvider(offerId));
-                      }
-                    },
-                    child: Text(bloque ? 'Débloquer' : 'Bloquer'),
-                  ),
-                ],
-              ),
-              if (bloque)
-                Text(
-                  'Vous avez bloqué cette entreprise : ses messages sont masqués '
-                  'et elle ne peut plus vous écrire.',
-                  style: TextStyle(fontSize: 12, color: p.muted),
-                ),
-            ],
+              ]),
+            ),
           ),
-        ),
-        if (paiements.isNotEmpty) ...[
-          const SizedBox(height: 12),
-          KojiCard(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
+        if (traduction != null)
+          MentionTraduction(traduction: traduction, envoyee: envoyee),
+        if (m['kind'] == 'rdv_proposal' && envoyee && !respondedIds.contains(m['id']))
+          Text("En attente de la réponse de l'entreprise",
+              style: ClCharte.texte(11, couleur: ClCharte.clair)),
+        if (aRepondre)
+          Row(children: [
+            Expanded(
+              child: ClBouton(
+                  adresseExacteManquante(widget.offer)
+                      ? 'Confirmer la visite'
+                      : 'Accepter',
+                  compact: true,
+                  onPressed: _sending
+                      ? null
+                      : () => _respondRdv(m['id'] as String, true)),
+            ),
+            const SizedBox(width: 8),
+            Expanded(
+              child: ClBouton('Refuser',
+                  secondaire: true,
+                  compact: true,
+                  onPressed: _sending
+                      ? null
+                      : () => _respondRdv(m['id'] as String, false)),
+            ),
+          ]),
+      ];
+      return ClBulle(
+        texte: _s(m['message']),
+        envoyee: envoyee,
+        auteur: envoyee ? '' : _s(m['auteur']),
+        note: date == null ? '' : horodatage(date, maintenant),
+        actions: switch (sous.length) {
+          0 => null,
+          1 => sous.first,
+          _ => Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              mainAxisSize: MainAxisSize.min,
               children: [
-                const KojiSectionTitle('Paiement échelonné'),
-                const SizedBox(height: 10),
-                for (final (i, pmt) in paiements.indexed) ...[
-                  if (i > 0) const Divider(height: 18),
-                  _PaiementRow(
-                    paiement: pmt,
-                    onPay: () => onPayStep(pmt['id'] as String),
-                    onValidate: () => onValidateStep(pmt['id'] as String),
-                  ),
+                for (final (i, w) in sous.indexed) ...[
+                  if (i > 0) const SizedBox(height: 6),
+                  w,
                 ],
               ],
             ),
-          ),
-        ],
-        const SizedBox(height: 12),
-        KojiCard(
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              Row(
-                children: [
-                  KojiIcon(KojiIcons.messages, size: 18, color: p.heading),
-                  const SizedBox(width: 10),
-                  Expanded(
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Text('Discussion interne Koji',
-                            style: TextStyle(
-                                fontWeight: FontWeight.w700, color: p.heading)),
-                        Text(
-                          "Vos échanges restent sur Koji tant que le rendez-vous"
-                          " n'est pas confirmé.",
-                          style: TextStyle(fontSize: 11.5, color: p.muted),
-                        ),
-                      ],
-                    ),
-                  ),
-                ],
-              ),
-              const SizedBox(height: 12),
-              for (final m in messages)
-                _MessageBubble(
-                  message: m,
-                  canRespondRdv: m['kind'] == 'rdv_proposal' &&
-                      m['senderType'] == 'entreprise' &&
-                      !respondedIds.contains(m['id']),
-                  onAccept: () => onRespondRdv(m['id'] as String, true),
-                  onDecline: () => onRespondRdv(m['id'] as String, false),
-                ),
-              if (offerPhotos.isNotEmpty && hasPhotoRequest && !hasPhotoGrant) ...[
-                const SizedBox(height: 4),
-                KojiButton(
-                  label: 'Débloquer mes photos pour $name',
-                  variant: KojiButtonVariant.secondary,
-                  leadingIcon: KojiIcons.eye,
-                  expand: true,
-                  onPressed: sending ? null : onGrantPhotos,
-                ),
-              ],
-              const SizedBox(height: 10),
-              if (bloque)
-                const SizedBox.shrink()
-              else if (showRdvForm)
-                _RdvForm(
-                  value: rdvDate,
-                  onChanged: onRdvDateChanged,
-                  onSubmit: rdvDate == null || sending ? null : onProposeRdv,
-                  onCancel: onToggleRdvForm,
-                )
-              else
-                KojiButton(
-                  label: 'Proposer un rendez-vous',
-                  variant: KojiButtonVariant.secondary,
-                  leadingIcon: KojiIcons.calendrier,
-                  expand: true,
-                  onPressed: onToggleRdvForm,
-                ),
-              if (error != null) ...[
-                const SizedBox(height: 10),
-                Text(error!, style: const TextStyle(color: Colors.red)),
-              ],
-              const SizedBox(height: 10),
-              if (!bloque)
-              Row(
-                children: [
-                  Expanded(
-                    child: KojiField(
-                      label: '',
-                      controller: draftController,
-                      hint: 'Écrire un message…',
-                      textInputAction: TextInputAction.send,
-                      onSubmitted: sending ? null : (_) => onSend(),
-                    ),
-                  ),
-                  const SizedBox(width: 8),
-                  IconButton(
-                    onPressed: sending ? null : onSend,
-                    icon: KojiIcon(KojiIcons.send, color: p.primary),
-                  ),
-                ],
-              ),
-            ],
-          ),
-        ),
-      ],
-    );
-  }
-}
+        },
+      );
+    }
 
-class _MessageBubble extends StatelessWidget {
-  const _MessageBubble({
-    required this.message,
-    required this.canRespondRdv,
-    required this.onAccept,
-    required this.onDecline,
-  });
-
-  final Map<String, dynamic> message;
-  final bool canRespondRdv;
-  final VoidCallback onAccept;
-  final VoidCallback onDecline;
-
-  @override
-  Widget build(BuildContext context) {
-    final p = context.koji;
-    final fromParticulier = message['senderType'] == 'particulier';
-    // Traduit par l'entreprise (CLI-03) : « traduit du … · voir l'original ».
-    final traduction = traductionDuMessage(message);
-    return Align(
-      alignment: fromParticulier ? Alignment.centerRight : Alignment.centerLeft,
-      child: Container(
-        margin: const EdgeInsets.only(bottom: 10),
-        constraints: const BoxConstraints(maxWidth: 260),
-        padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
+    return [
+      Align(
+        alignment: Alignment.centerLeft,
+        child: ClLien('‹ Toutes les entreprises',
+            taille: 13, onTap: () => _ouvrir(null)),
+      ),
+      Container(
+        padding: const EdgeInsets.all(12),
         decoration: BoxDecoration(
-          color: fromParticulier ? p.primary : p.surfaceMuted,
-          borderRadius: BorderRadius.circular(14),
+          color: ClCharte.blanc,
+          border: Border.all(color: ClCharte.ligne),
         ),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            Text(
-              '${message['message'] ?? ''}',
-              style: TextStyle(
-                color: fromParticulier ? p.onPrimary : p.ink,
-                height: 1.4,
-              ),
-            ),
-            if (traduction != null) ...[
-              const SizedBox(height: 6),
-              MentionTraduction(
-                  traduction: traduction, envoyee: fromParticulier),
-            ],
-            if (canRespondRdv) ...[
-              const SizedBox(height: 8),
-              Row(
-                children: [
-                  TextButton(onPressed: onAccept, child: const Text('Accepter')),
-                  TextButton(onPressed: onDecline, child: const Text('Refuser')),
-                ],
-              ),
-            ],
+            Text(name, style: ClCharte.titre(19)),
+            if (_s(snapshot?['address']).isNotEmpty)
+              Text(_s(snapshot?['address']),
+                  style: ClCharte.texte(12, couleur: ClCharte.gris)),
+            if (_s(snapshot?['website']).isNotEmpty)
+              ClLien(_s(snapshot?['website']),
+                  taille: 12,
+                  onTap: () {
+                    final site = _s(snapshot?['website']);
+                    _ouvrirLien(
+                        site.startsWith('http') ? site : 'https://$site', site);
+                  }),
           ],
         ),
       ),
-    );
+      // Lot C : la KojiPage et la carte de visite de l'entreprise (plus
+      // l'ancien PDF réservé aux comptes payants).
+      if (kojiPage != null && _s(kojiPage['page']).isNotEmpty)
+        ClRangee(
+          titre: 'Sa page Koji',
+          detail: "Réalisations, avis et informations de l'entreprise",
+          icone: ClIcones.document,
+          onTap: () => _ouvrirLien(_s(kojiPage['page']), 'sa page Koji'),
+        ),
+      if (kojiPage != null && _s(kojiPage['carte']).isNotEmpty)
+        ClRangee(
+          titre: 'Sa carte de visite',
+          detail: 'Appeler, enregistrer le contact',
+          icone: ClIcones.paiement,
+          onTap: () => _ouvrirLien(_s(kojiPage['carte']), 'sa carte de visite'),
+        ),
+      if (paiements.isNotEmpty) ...[
+        const ClSection('Paiement échelonné'),
+        for (final pmt in paiements)
+          _PaiementRow(
+            paiement: pmt,
+            onPay: () => _payStep(pmt['id'] as String),
+            onValidate: () => _validateStep(pmt['id'] as String),
+          ),
+      ],
+      const ClSection('Discussion interne Koji'),
+      Text(
+          "Vos échanges restent sur Koji tant que le rendez-vous n'est pas "
+          'confirmé.',
+          style: ClCharte.texte(12, couleur: ClCharte.gris)),
+      for (final m in messages) bulle(m),
+      if (bloque)
+        ClInfo('Vous avez bloqué $name : ses messages sont masqués et elle '
+            'ne peut plus vous écrire. Vous pouvez la débloquer ici.')
+      else ...[
+        if (offerPhotos.isNotEmpty && hasPhotoRequest && !hasPhotoGrant)
+          ClBouton('Débloquer mes photos pour $name',
+              secondaire: true, onPressed: _sending ? null : _grantPhotos),
+        if (_showRdvForm)
+          _RdvForm(
+            value: _rdvDate,
+            onChanged: (d) => setState(() => _rdvDate = d),
+            onSubmit: _rdvDate == null || _sending ? null : _proposeRdv,
+            onCancel: () => setState(() => _showRdvForm = false),
+          )
+        else
+          Align(
+            alignment: Alignment.centerLeft,
+            child: ClLien('Proposer un rendez-vous',
+                taille: 13, onTap: () => setState(() => _showRdvForm = true)),
+          ),
+      ],
+      // Signaler / Bloquer (App Store, règle 1.2), comme sur le site.
+      Wrap(
+        spacing: 16,
+        children: [
+          ClLien('Signaler la conversation',
+              taille: 12,
+              onTap: () =>
+                  showReportDialog(context, ref, cible, depuisKoji: true)),
+          ClLien(bloque ? 'Débloquer cette entreprise' : 'Bloquer cette entreprise',
+              taille: 12, onTap: () async {
+            final moderation = ref.read(moderationProvider.notifier);
+            if (bloque) {
+              await moderation.setThreadBlocked(cle, false);
+            } else if (!await confirmBlock(
+              context,
+              ref,
+              target: cible,
+              depuisKoji: true,
+              title: 'Bloquer $name ?',
+              explanation: 'Ses messages seront masqués et elle ne pourra '
+                  'plus vous écrire, pour toutes vos demandes. '
+                  "L'équipe Koji est prévenue. "
+                  'Vous pourrez la débloquer ici.',
+              apply: () => moderation.setThreadBlocked(cle, true),
+            )) {
+              return;
+            }
+            // Le serveur garde le blocage et masque les messages.
+            await moderation.synchroniser();
+            if (mounted) {
+              ref.invalidate(marketplaceOfferMessagesProvider(offerId));
+            }
+          }),
+        ],
+      ),
+    ];
   }
 }
 
@@ -939,39 +914,43 @@ class _RdvForm extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return Row(
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      mainAxisSize: MainAxisSize.min,
       children: [
-        Expanded(
-          child: OutlinedButton(
-            onPressed: () async {
-              final now = DateTime.now();
-              final date = await showDatePicker(
-                context: context,
-                initialDate: value ?? now,
-                firstDate: now,
-                lastDate: now.add(const Duration(days: 365)),
-              );
-              if (date == null || !context.mounted) return;
-              final time = await showTimePicker(
-                context: context,
-                initialTime: TimeOfDay.fromDateTime(value ?? now),
-              );
-              if (time == null) return;
-              onChanged(DateTime(
-                  date.year, date.month, date.day, time.hour, time.minute));
-            },
-            child: Text(
-              value == null
-                  ? 'Choisir une date'
-                  : '${value!.day}/${value!.month}/${value!.year} '
-                      '${value!.hour.toString().padLeft(2, '0')}:'
-                      '${value!.minute.toString().padLeft(2, '0')}',
-            ),
-          ),
+        ClBouton(
+          value == null
+              ? 'Choisir une date'
+              : '${value!.day}/${value!.month}/${value!.year} '
+                  '${value!.hour.toString().padLeft(2, '0')}:'
+                  '${value!.minute.toString().padLeft(2, '0')}',
+          secondaire: true,
+          onPressed: () async {
+            final now = DateTime.now();
+            final date = await showDatePicker(
+              context: context,
+              initialDate: value ?? now,
+              firstDate: now,
+              lastDate: now.add(const Duration(days: 365)),
+            );
+            if (date == null || !context.mounted) return;
+            final time = await showTimePicker(
+              context: context,
+              initialTime: TimeOfDay.fromDateTime(value ?? now),
+            );
+            if (time == null) return;
+            onChanged(
+                DateTime(date.year, date.month, date.day, time.hour, time.minute));
+          },
         ),
-        const SizedBox(width: 8),
-        KojiButton(label: 'Proposer', onPressed: onSubmit, height: 42),
-        IconButton(onPressed: onCancel, icon: const KojiIcon(KojiIcons.close, size: 16)),
+        const SizedBox(height: 8),
+        Row(
+          children: [
+            Expanded(child: ClBouton('Proposer', compact: true, onPressed: onSubmit)),
+            const SizedBox(width: 12),
+            ClLien('Annuler', taille: 13, onTap: onCancel),
+          ],
+        ),
       ],
     );
   }
@@ -990,108 +969,42 @@ class _PaiementRow extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final p = context.koji;
     final step = paiement['step'] as String?;
     final amount = (paiement['amountTtc'] as num?) ?? 0;
     final status = paiement['status'] as String?;
     final photos = (paiement['photos'] as List?) ?? const [];
-    return Row(
-      children: [
-        Expanded(
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Text(_stepLabel[step] ?? step ?? '',
-                  style: TextStyle(fontWeight: FontWeight.w700, color: p.ink)),
-              Text(
-                '${_euro(amount)} · ${_paiementStatusLabel[status] ?? status ?? ''}',
-                style: TextStyle(fontSize: 12.5, color: p.muted),
-              ),
-            ],
-          ),
-        ),
-        if (status == 'pending')
-          KojiButton(label: 'Payer', onPressed: onPay, height: 40),
-        if (status == 'paid_platform' && photos.isNotEmpty)
-          KojiButton(label: 'Valider', onPressed: onValidate, height: 40),
-      ],
-    );
-  }
-}
-
-class _OuvrageRow extends StatelessWidget {
-  const _OuvrageRow({required this.ouvrage});
-
-  final Map<String, dynamic> ouvrage;
-
-  @override
-  Widget build(BuildContext context) {
-    final p = context.koji;
-    final room = (ouvrage['room'] as String?)?.trim();
-    final postes = ouvrage['postes'] as List? ?? const [];
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        if (room?.isNotEmpty == true)
-          Text(
-            room!,
-            style: TextStyle(
-              fontSize: 13.5,
-              fontWeight: FontWeight.w700,
-              color: p.heading,
-            ),
-          ),
-        const SizedBox(height: 4),
-        for (final poste in postes)
-          Padding(
-            padding: const EdgeInsets.only(top: 2),
-            child: Text(
-              '• ${poste is Map ? (poste['label'] ?? poste) : poste}',
-              style: TextStyle(fontSize: 13, color: p.muted),
-            ),
-          ),
-      ],
-    );
-  }
-}
-
-class _PositionRow extends StatelessWidget {
-  const _PositionRow({required this.position});
-
-  final Map<String, dynamic> position;
-
-  @override
-  Widget build(BuildContext context) {
-    final p = context.koji;
-    final snapshot = position['entrepriseSnapshot'] as Map<String, dynamic>?;
-    final name = (snapshot?['raisonSociale'] as String?) ?? 'Une entreprise';
-    final phone = (snapshot?['phone'] as String?)?.trim();
-    return Row(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        KojiAvatar(name, size: 36),
-        const SizedBox(width: 12),
-        Expanded(
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Text(
-                name,
-                style: TextStyle(
-                  fontSize: 13.5,
-                  fontWeight: FontWeight.w700,
-                  color: p.heading,
-                ),
-              ),
-              if (phone?.isNotEmpty == true)
+    return Container(
+      padding: const EdgeInsets.all(12),
+      decoration: BoxDecoration(
+        color: ClCharte.blanc,
+        border: Border.all(
+            color: status == 'pending' ? ClCharte.marine : ClCharte.ligne),
+      ),
+      child: Row(
+        children: [
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(_stepLabel[step] ?? step ?? '',
+                    style: ClCharte.texte(14, graisse: FontWeight.w700)),
                 Text(
-                  phone!,
-                  style: TextStyle(fontSize: 12.5, color: p.muted),
-                ),
-            ],
+                    '${_euro(amount)} · ${_paiementStatusLabel[status] ?? status ?? ''}',
+                    style: ClCharte.texte(12, couleur: ClCharte.gris)),
+              ],
+            ),
           ),
-        ),
-      ],
+          if (status == 'pending')
+            SizedBox(
+                width: 96,
+                child: ClBouton('Payer', compact: true, onPressed: onPay)),
+          if (status == 'paid_platform' && photos.isNotEmpty)
+            SizedBox(
+                width: 150,
+                child: ClBouton('Valider cette étape',
+                    compact: true, onPressed: onValidate)),
+        ],
+      ),
     );
   }
 }

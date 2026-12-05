@@ -43,6 +43,8 @@ class ProSuiviDevisView extends StatelessWidget {
     this.onAvenant,
     this.onVersions,
     this.onMessages,
+    this.relanceAuto,
+    this.onRelanceAuto,
   });
 
   final String titre;
@@ -74,6 +76,11 @@ class ProSuiviDevisView extends StatelessWidget {
 
   /// Fil de messages du devis avec le client (audit signature n° 71).
   final VoidCallback? onMessages;
+
+  /// Relance automatique à J+7, réglage du compte (audit signature n° 12) :
+  /// nul tant qu'il n'est pas lu, la ligne ne s'affiche pas.
+  final bool? relanceAuto;
+  final ValueChanged<bool>? onRelanceAuto;
 
   /// Facture d'acompte déjà faite sur ce devis (brouillon, émise, payée).
   final Map<String, dynamic>? factureAcompte;
@@ -342,6 +349,29 @@ extension on ProSuiviDevisView {
                   children: [
                     SizedBox(width: 92, child: Text(k, style: da.text(13, color: da.grey))),
                     Expanded(child: Text(v, textAlign: TextAlign.right, style: da.text(13, weight: FontWeight.w600))),
+                  ],
+                ),
+              ),
+            // Même réglage que le suivi du site (DevisSuivi.jsx) : relance
+            // par e-mail à J+7, pour tous les devis du compte.
+            if (relanceAuto != null)
+              Padding(
+                padding: const EdgeInsets.only(top: 6),
+                child: Row(
+                  children: [
+                    SizedBox(width: 92, child: Text('Relance automatique', style: da.text(13, color: da.grey))),
+                    Expanded(
+                      child: Text('par e-mail à J+7, tous vos devis',
+                          textAlign: TextAlign.right, style: da.text(13, weight: FontWeight.w600)),
+                    ),
+                    const SizedBox(width: 8),
+                    Switch(
+                      key: const ValueKey('relance-auto-devis'),
+                      value: relanceAuto!,
+                      activeThumbColor: da.card,
+                      activeTrackColor: da.ink,
+                      onChanged: onRelanceAuto,
+                    ),
                   ],
                 ),
               ),

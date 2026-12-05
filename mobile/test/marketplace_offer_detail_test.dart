@@ -5,7 +5,10 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:koji/app/koji_web_api_client.dart';
 import 'package:koji/design/koji_client_charte.dart';
 import 'package:koji/design/koji_theme.dart';
+import 'package:koji/apps/client/client_prevenir_support.dart';
+import 'package:koji/design/koji_widgets.dart';
 import 'package:koji/features/marketplace/marketplace_offer_detail_screen.dart';
+import 'package:koji/features/marketplace/piece_jointe.dart';
 import 'package:koji/features/marketplace/providers/marketplace_providers.dart';
 import 'package:koji/features/marketplace/repository/marketplace_repository.dart';
 
@@ -39,14 +42,22 @@ final _messages = <Map<String, dynamic>>[
   },
 ];
 
-Widget _ecran(DepotSimule depot, {String adresse = ''}) => ProviderScope(
+Widget _ecran(DepotSimule depot,
+        {String adresse = '',
+        Object? erreurLecture,
+        List<Map<String, dynamic>> positions = const [],
+        PieceChoisie? piece}) =>
+    ProviderScope(
       overrides: [
         kojiWebApiClientProvider.overrideWithValue(ApiConnectee()),
         marketplaceRepositoryProvider.overrideWithValue(depot),
-        marketplaceOfferDetailProvider('radar-17')
-            .overrideWith((ref) async => _offre(adresse: adresse)),
+        marketplaceOfferDetailProvider('radar-17').overrideWith((ref) async {
+          if (erreurLecture != null) throw erreurLecture;
+          return _offre(adresse: adresse);
+        }),
         marketplaceOfferPositionsProvider('radar-17')
-            .overrideWith((ref) async => const []),
+            .overrideWith((ref) async => positions),
+        choisirPieceProvider.overrideWithValue((_) async => piece),
         marketplaceOfferMessagesProvider('radar-17')
             .overrideWith((ref) async => _messages),
         marketplaceOfferPaiementsProvider('radar-17')
@@ -142,5 +153,67 @@ void main() {
     await tester.pumpAndSettle();
     expect(depot.appels.last,
         'proposition:radar-17:ent-abl:3 passage Brady, 75010 Paris');
+  });
+
+  testWidgets(
+      "charte Client ; KojiPage et carte de l'entreprise à la place de "
+      "l'ancien PDF « Carte de visite Koji » (audit n° 10 et 55)",
+      (tester) async {
+    cadreTelephone(tester);
+    await tester.pumpWidget(_ecran(DepotSimule(), positions: [
+      {
+        'entrepriseUserId': 'ent-abl',
+        'entrepriseSnapshot': {'raisonSociale': 'ABL Expert Renov', 'isPro': true},
+        'kojiPage': {'page': '/site/abl', 'carte': '/site/abl/carte'},
+      },
+    ]));
+    await tester.pumpAndSettle();
+    expect(find.byType(ClEcran), findsOneWidget);
+    expect(find.byType(KojiCard), findsNothing);
+    expect(find.text('Détail de la demande'), findsOneWidget);
+    expect(find.text('Positionnée'), findsOneWidget);
+    await tester.tap(find.text('ABL Expert Renov'));
+    await tester.pumpAndSettle();
+    expect(find.text('Sa page Koji'), findsOneWidget);
+    expect(find.text('Sa carte de visite'), findsOneWidget);
+    expect(find.text('Carte de visite Koji'), findsNothing);
+  });
+
+  testWidgets(
+      'chargement en échec : « Réessayer » et « Prévenir le support » '
+      '(audit outils n° 67)', (tester) async {
+    cadreTelephone(tester);
+    final depot = DepotSimule();
+    await tester.pumpWidget(_ecran(depot,
+        erreurLecture: KojiWebApiException(500, 'Serveur indisponible.')));
+    await tester.pumpAndSettle();
+    expect(find.widgetWithText(ClBouton, 'Réessayer'), findsOneWidget);
+    expect(find.byType(ClPrevenirSupport), findsOneWidget);
+    await tester.tap(find.text('Prévenir le support'));
+    await tester.pumpAndSettle();
+    expect(depot.appels.single, startsWith('signalement:'));
+    expect(depot.appels.single, contains('app/client/marketplace/radar-17'));
+    expect(find.text("Merci : l'équipe Koji est prévenue."), findsOneWidget);
+  });
+
+  testWidgets('joindre un PDF dans le fil (audit messagerie n° 20)',
+      (tester) async {
+    cadreTelephone(tester);
+    final depot = DepotSimule();
+    await tester.pumpWidget(_ecran(depot,
+        piece: const PieceChoisie('attestation.pdf', 'data:application/pdf;base64,JVBERi0=')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('ABL Expert Renov'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Joindre une photo ou un PDF'));
+    await tester.pumpAndSettle();
+    expect(depot.appels, ['piece:radar-17:ent-abl:attestation.pdf']);
+  });
+
+  test("un PDF de plus de 3 Mo est refusé avant l'envoi", () {
+    expect(() => piecePdf('gros.pdf', List.filled(pdfMaxOctets + 1, 0)),
+        throwsA(isA<PieceRefusee>()));
+    expect(piecePdf('ok.pdf', [1, 2, 3]).dataUrl,
+        startsWith('data:application/pdf;base64,'));
   });
 }

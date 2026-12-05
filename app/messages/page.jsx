@@ -67,10 +67,15 @@ function Fil({ cle, onLu, onRetour }) {
     } catch (e) { setErreur(e.message); }
     setBusy(false);
   }
-  // Photo ou PDF joint dans un fil Radar (ligne 20).
+  // Photo ou PDF joint (ligne 20) : fils Radar, devis et demandes KojiPage
+  // reliées à un espace Koji (le client l'y lit).
+  const peutJoindre = (d?.fil?.offreId && !d.fil.bloque) || d?.fil?.quoteId || (d?.fil?.leadId && d.fil.espaceKoji);
   async function joindre(piece) {
     setErreur("");
-    await apiSend(`/api/marketplace/offres/${d.fil.offreId}/messages`, { message: texte.trim(), piece });
+    const t = texte.trim();
+    if (d.fil.leadId) await apiSend("/api/kojipage/demandes", { action: "repondre", id: d.fil.leadId, texte: t, piece });
+    else if (d.fil.quoteId) await apiSend(`/api/quotes/${d.fil.quoteId}/messages`, { texte: t, piece });
+    else await apiSend(`/api/marketplace/offres/${d.fil.offreId}/messages`, { message: t, piece });
     setTexte("");
     await charger();
   }
@@ -182,7 +187,7 @@ function Fil({ cle, onLu, onRetour }) {
           <div className="m2-cmp">
             <textarea value={texte} onChange={(e) => setTexte(e.target.value)} placeholder={`Écrire à ${d.fil.titre}`} aria-label={`Écrire à ${d.fil.titre}`} onKeyDown={(e) => { if (e.key === "Enter" && (e.ctrlKey || e.metaKey)) envoyer(); }} dir="auto" />
             {texte.trim() ? <button type="button" className="m2-dis" title="Garder comme réponse enregistrée" onClick={enregistrerReponse}>Garder</button> : null}
-            {d.fil.offreId && !d.fil.bloque ? <BoutonPiece className="m2-dis" libelle="Joindre" onPiece={joindre} disabled={busy} /> : null}
+            {peutJoindre ? <BoutonPiece className="m2-dis" libelle="Joindre" onPiece={joindre} disabled={busy} /> : null}
             <button type="button" className="m2-ib send" title="Envoyer" disabled={busy || !texte.trim()} onClick={() => envoyer()}><Envoyer /></button>
           </div>
         </div>

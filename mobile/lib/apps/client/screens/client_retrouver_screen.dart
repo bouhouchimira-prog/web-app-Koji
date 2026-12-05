@@ -260,8 +260,9 @@ class _ClientRetrouverScreenState extends ConsumerState<ClientRetrouverScreen> {
                           _email.text.trim().isEmpty ? null : _demander),
                   _phrase([
                     'Nouveau sur Koji ? ',
-                    ('Décrire un projet', _decrireProjet),
-                    ' : créez votre compte, puis décrivez vos travaux.',
+                    ('Décrire mon projet', _decrireProjet),
+                    ' avec Koji, sans compte : votre espace se crée quand '
+                        'vous publiez.',
                   ]),
                   // CLI-07 : le devis reçu par e-mail se signe dans l'app.
                   _phrase([
@@ -324,11 +325,11 @@ class _ClientRetrouverScreenState extends ConsumerState<ClientRetrouverScreen> {
   }
 }
 
-/// « Décrire un projet » : la description dans l'app si un espace est
-/// ouvert, sinon la création du compte de l'app qui y mène ensuite.
-String cheminDecrireProjet({required bool sessionOuverte}) => sessionOuverte
-    ? '/client/marketplace/new'
-    : '/signup?next=${Uri.encodeQueryComponent('/client/marketplace/new')}';
+/// « Décrire mon projet » : l'assistant, avec ou sans espace ouvert. Sans
+/// compte, l'espace se crée à l'analyse ou à la publication (« Recevoir les
+/// propositions », audit messagerie n° 3), comme sur le site.
+String cheminDecrireProjet({required bool sessionOuverte}) =>
+    '/client/marketplace/new';
 
 /// Bandeau du haut (`.cl-top`) : le mot-symbole sable, seul.
 class _Bandeau extends StatelessWidget {

@@ -126,7 +126,8 @@ final clientAutoriserNotificationsProvider =
 /// lib/notifications-particulier-envoi.js).
 const clientFamillesNotifications = [
   ('devis', 'Devis et propositions',
-      'devis à signer, nouvelle version, devis bientôt expiré, entreprise positionnée'),
+      'devis à signer, nouvelle version, devis bientôt expiré, devis signé, '
+          'rétractation enregistrée, entreprise positionnée'),
   ('chantier', 'Chantier',
       'démarrage, ouvrage à valider, photo du jour, signalement pris en compte, réserve levée, fin de chantier et avis'),
   ('messages', 'Messages', "message ou réponse d'une entreprise"),

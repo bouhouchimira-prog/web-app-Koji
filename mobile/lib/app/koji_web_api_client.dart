@@ -46,6 +46,22 @@ DateTime? echeanceJetonPortail(String? jeton) {
 /// Thrown for any non-2xx response, carrying the server's own error message
 /// when the body was JSON `{ error: "..." }` (koji-web's convention, see
 /// lib/http.js's `badRequest`).
+/// Envoi refusé parce que trop lourd (413, limite de corps de l'hébergeur,
+/// ~4,5 Mo) : le plus souvent des photos (lot du 5 déc., audit A6).
+const String messageEnvoiTropLourd =
+    'Envoi trop lourd : retirez une photo ou deux, puis réessayez.';
+
+/// Message d'une réponse en erreur : celui du site (`{ error }`), sinon un
+/// texte clair ; jamais « Erreur serveur (413). ».
+String messageErreurHttp(int statusCode, dynamic decoded) {
+  if (decoded is Map && decoded['error'] is String) {
+    final message = (decoded['error'] as String).trim();
+    if (message.isNotEmpty) return message;
+  }
+  if (statusCode == 413) return messageEnvoiTropLourd;
+  return 'Erreur serveur ($statusCode).';
+}
+
 class KojiWebApiException implements Exception {
   KojiWebApiException(this.statusCode, this.message, {this.code = ''});
   final int statusCode;
@@ -224,6 +240,30 @@ class KojiWebApiClient {
     }
   }
 
+  /// « Recevoir les propositions » (CLI-01, audit messagerie n° 3) : POST
+  /// /api/auth/particulier-inscription crée l'espace Koji Client sans mot
+  /// de passe s'il n'existe pas, avec l'accord donné à l'écran (jamais
+  /// pré-coché). Le code par e-mail ([demanderCodeParticulier]) puis
+  /// [connexionParCode] ouvrent ensuite la session. Erreur : le message du
+  /// site (prénom, adresse, accord, trop d'essais).
+  Future<void> inscriptionParticulier({
+    required String email,
+    required String prenom,
+  }) async {
+    final res = await _http.post(
+      _uri('/api/auth/particulier-inscription'),
+      headers: {'Content-Type': 'application/json'},
+      body: jsonEncode({'email': email, 'prenom': prenom, 'consentement': true}),
+    );
+    if (res.statusCode >= 400) {
+      final body = _decodeJson(res.body);
+      throw KojiWebApiException(
+        res.statusCode,
+        (body?['error'] as String?) ?? "L'envoi n'a pas abouti. Réessayez.",
+      );
+    }
+  }
+
   /// « Mot de passe oublié » d'un compte particulier : POST
   /// /api/auth/forgot-password avec `accountType: "particulier"`, comme la
   /// page /forgot-password?type=particulier du site. Le site répond le même
@@ -315,6 +355,16 @@ class KojiWebApiClient {
     await _storage.delete(key: _ownerKey);
   }
 
+  /// Corps JSON d'une réponse d'erreur, ou null s'il n'en est pas un.
+  dynamic _jsonTolerant(String body) {
+    if (body.isEmpty) return null;
+    try {
+      return jsonDecode(body);
+    } catch (_) {
+      return null;
+    }
+  }
+
   Map<String, dynamic>? _decodeJson(String body) {
     if (body.isEmpty) return null;
     final decoded = jsonDecode(body);
@@ -339,12 +389,8 @@ class KojiWebApiClient {
       (r) => r.statusCode,
     );
     if (res.statusCode >= 400) {
-      String message = 'Erreur serveur (${res.statusCode}).';
-      try {
-        final decoded = jsonDecode(utf8.decode(res.bodyBytes));
-        if (decoded is Map && decoded['error'] is String) message = decoded['error'] as String;
-      } catch (_) {}
-      throw KojiWebApiException(res.statusCode, message);
+      throw KojiWebApiException(
+          res.statusCode, messageErreurHttp(res.statusCode, _jsonTolerant(utf8.decode(res.bodyBytes, allowMalformed: true))));
     }
     return res.bodyBytes;
   }
@@ -410,17 +456,18 @@ class KojiWebApiClient {
       _cachedCookie = nouveau;
       unawaited(_storage.write(key: _storageKey, value: nouveau));
     }
-    final decoded = res.body.isEmpty ? null : jsonDecode(res.body);
     if (res.statusCode >= 400) {
-      final message = (decoded is Map && decoded['error'] is String)
-          ? decoded['error'] as String
-          : 'Erreur serveur (${res.statusCode}).';
+      // Corps d'erreur lu de façon tolérante : une réponse 413 de
+      // l'hébergeur n'est pas du JSON (lot du 5 déc., audit A6).
+      final decoded = _jsonTolerant(res.body);
       final code = decoded is Map && decoded['code'] is String
           ? decoded['code'] as String
           : '';
-      throw KojiWebApiException(res.statusCode, message, code: code);
+      throw KojiWebApiException(
+          res.statusCode, messageErreurHttp(res.statusCode, decoded),
+          code: code);
     }
-    return decoded;
+    return res.body.isEmpty ? null : jsonDecode(res.body);
   }
 
   /// Streams Server-Sent Events from a koji-web streaming endpoint (currently
@@ -439,11 +486,8 @@ class KojiWebApiClient {
 
     if (streamed.statusCode >= 400) {
       final text = await streamed.stream.bytesToString();
-      final decoded = text.isEmpty ? null : jsonDecode(text);
-      final message = (decoded is Map && decoded['error'] is String)
-          ? decoded['error'] as String
-          : 'Erreur serveur (${streamed.statusCode}).';
-      throw KojiWebApiException(streamed.statusCode, message);
+      throw KojiWebApiException(streamed.statusCode,
+          messageErreurHttp(streamed.statusCode, _jsonTolerant(text)));
     }
 
     String? pendingEvent;

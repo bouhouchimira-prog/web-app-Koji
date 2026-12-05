@@ -31,6 +31,9 @@ const _famille = {
   'reserve.recue': 'Signalement',
   'cloture.dossier_remis': 'Fin de chantier',
   'cloture.avis_demande': 'Votre avis',
+  // Audit 5, n° 67.
+  'devis.signe': 'Devis signé',
+  'devis.retractation': 'Rétractation enregistrée',
 };
 
 /// Types envoyés au particulier (TYPES_CLIENT de lib/notifications-client.js).
@@ -39,7 +42,7 @@ const _typesClient = {
   'radar.positionnement', 'devis.a_signer', 'devis.nouvelle_version',
   'visite.confirmee', 'facture.emise', 'paiement.recu', 'reserve.levee',
   'devis.expiration', 'photo.apres', 'reserve.recue', 'cloture.dossier_remis',
-  'cloture.avis_demande',
+  'cloture.avis_demande', 'devis.signe', 'devis.retractation',
 };
 
 /// Même règle que le site (`estPourClient`) : non archivée, et d'un type
@@ -56,6 +59,8 @@ String _icone(dynamic type) => switch (type) {
       'devis.a_signer' ||
       'devis.nouvelle_version' ||
       'devis.expiration' ||
+      'devis.signe' ||
+      'devis.retractation' ||
       'cloture.dossier_remis' =>
         ClIcones.devis,
       'facture.emise' || 'paiement.recu' => ClIcones.paiement,
@@ -294,7 +299,7 @@ class _ClientNotificationsScreenState
           ),
         // Même texte que le site (CE_QUE_KOJI_ENVOIE, lib/notifications-client.js).
         const ClInfo('Un devis à signer, sa nouvelle version ou sa fin de '
-            'validité, une entreprise qui répond à votre demande, une visite '
+            'validité, sa signature ou votre rétractation, une entreprise qui répond à votre demande, une visite '
             'confirmée, un message, une facture à payer ou un paiement reçu, '
             "l'avancement et la photo du jour, un signalement pris en compte, "
             "une réserve levée, la fin du chantier et la demande d'avis. "

@@ -10,6 +10,7 @@ import 'package:url_launcher/url_launcher.dart';
 import 'package:koji/app/koji_web_api_client.dart';
 import 'package:koji/apps/client/client_chantier_widgets.dart'
     show ClPrix, clientOuvrirFichierProvider;
+import 'package:koji/apps/client/client_prevenir_support.dart';
 import 'package:koji/design/koji_client_charte.dart';
 import 'package:koji/design/koji_icons.dart';
 import 'package:koji/features/urgences/urgences_logic.dart';
@@ -40,6 +41,16 @@ void _retour(BuildContext context, [String repli = '/client-home']) {
     context.go(repli);
   }
 }
+
+/// Chargement en échec : le message, « Réessayer » et « Prévenir le
+/// support » (maquette PRO-19, audit outils n° 67), comme sur le site.
+List<Widget> _erreurChargement(
+        String message, VoidCallback onReessayer, String page) =>
+    [
+      Text(message, style: ClCharte.texte(14)),
+      ClBouton('Réessayer', secondaire: true, onPressed: onReessayer),
+      ClPrevenirSupport(page: page),
+    ];
 
 Widget _connexion(BuildContext context) => ClEcran(
       titre: 'Urgence',
@@ -116,10 +127,14 @@ class _ClientUrgenceScreenState extends ConsumerState<ClientUrgenceScreen> {
         sousTitre: 'un artisan chez vous rapidement',
         onRetour: () => _retour(context),
         corps: ClCorps(children: [
-          _message.isEmpty
-              ? const Center(
-                  child: CircularProgressIndicator(color: ClCharte.marine))
-              : Text(_message, style: ClCharte.texte(14)),
+          if (_message.isEmpty)
+            const Center(
+                child: CircularProgressIndicator(color: ClCharte.marine))
+          else
+            ..._erreurChargement(_message, () {
+              setState(() => _message = '');
+              _charger();
+            }, 'app/client/urgence'),
         ]),
       );
     }
@@ -606,10 +621,14 @@ class _ClientUrgenceSuiviScreenState
         titre: 'Urgence',
         onRetour: () => _retour(context),
         corps: ClCorps(children: [
-          _message.isEmpty
-              ? const Center(
-                  child: CircularProgressIndicator(color: ClCharte.marine))
-              : Text(_message, style: ClCharte.texte(14)),
+          if (_message.isEmpty)
+            const Center(
+                child: CircularProgressIndicator(color: ClCharte.marine))
+          else
+            ..._erreurChargement(_message, () {
+              setState(() => _message = '');
+              _charger();
+            }, 'app/client/urgence/${widget.id}'),
         ]),
       );
     }

@@ -6,6 +6,7 @@ import { fichierPourEnvoi } from "../../../../lib/fichier-client";
 import { ACCES, BUDGETS, PIECES, QUAND, TRAVAUX_PAR_PIECE, etapesAssistant } from "../../../../lib/kojipage";
 import { useSitePublic, Badges } from "../SitePublic";
 import { confirmationDemande } from "../../../../lib/compte-particulier-demande";
+import { ajouterDictee, useDictee } from "../../../../components/useDictee";
 import "../../../particulier/landing.css";
 import "../site-public.css";
 
@@ -50,6 +51,8 @@ export function AssistantDemande({ slug }) {
   const [voirProjet, setVoirProjet] = useState(false);
   const fin = useRef(null);
   const [source, setSource] = useState("assistant");
+  // Dictée des précisions (audit messagerie n° 47), comme l'assistant du Radar.
+  const dictee = useDictee((texte) => setP((x) => ({ ...x, precisions: ajouterDictee(x.precisions, texte) })));
   useEffect(() => {
     try {
       const p0 = new URLSearchParams(window.location.search);
@@ -116,7 +119,8 @@ export function AssistantDemande({ slug }) {
             {cle === "surface" ? <form className="kpa-in" onSubmit={(e) => { e.preventDefault(); suivant(); }}><input type="number" min="1" inputMode="decimal" value={p.surface} onChange={(e) => setP({ ...p, surface: e.target.value })} placeholder="5" aria-label="Surface en m²" /><span>m²</span><button type="submit" className="kps-btn">{p.surface ? "Continuer" : "Je ne sais pas"}</button></form> : reponse(p.surface ? `${p.surface} m²` : "Je ne sais pas")}</> : null}
           {etape >= 2 ? <>{bulle("Que souhaitez-vous faire ? Plusieurs choix possibles.")}
             {cle === "travaux" ? <>{choix(travauxProposes, (o) => setP({ ...p, travaux: p.travaux.includes(o) ? p.travaux.filter((x) => x !== o) : [...p.travaux, o] }), p.travaux)}
-              <textarea className="kpa-libre" rows={2} value={p.precisions} onChange={(e) => setP({ ...p, precisions: e.target.value })} placeholder="Précisez si besoin : ce que vous gardez, ce qui vous gêne…" aria-label="Précisions" />
+              <textarea className="kpa-libre" rows={2} value={p.precisions} onChange={(e) => setP({ ...p, precisions: e.target.value })} placeholder={dictee.dispo ? "Précisez si besoin, à l'écrit ou à la voix : ce que vous gardez, ce qui vous gêne…" : "Précisez si besoin : ce que vous gardez, ce qui vous gêne…"} aria-label="Précisions" />
+              {dictee.dispo ? <div style={{ paddingLeft: 40 }}><button type="button" className="kps-lien" onClick={dictee.basculer} aria-pressed={dictee.actif}>{dictee.actif ? "Arrêter la dictée" : "Dicter mes précisions"}</button>{dictee.erreur ? <p className="kps-err" role="alert">{dictee.erreur}</p> : null}</div> : null}
               <button type="button" className="kps-btn" disabled={!p.travaux.length && !p.precisions.trim()} onClick={suivant}>Continuer</button></> : reponse([p.travaux.join(", "), p.precisions].filter(Boolean).join(". "))}</> : null}
           {etape >= 3 ? <>{bulle(`Avez-vous un budget en tête ? C'est facultatif ; il aide ${nom} à vous proposer des variantes.`)}
             {cle === "budget" ? <>{choix(BUDGETS, (o) => { setP({ ...p, budgetChoix: o === "Je ne sais pas" ? "" : o }); suivant(); })}<form className="kpa-in" onSubmit={(e) => { e.preventDefault(); if (libre.trim()) { setP({ ...p, budgetChoix: `Autour de ${libre.trim()} €` }); setLibre(""); suivant(); } }}><input inputMode="numeric" value={libre} onChange={(e) => setLibre(e.target.value.replace(/[^\d ]/g, ""))} placeholder="ou un montant" aria-label="Budget en euros" /><span>€</span><button type="submit" className="kps-btn sec">OK</button></form></> : reponse(p.budgetChoix || "Je ne sais pas")}</> : null}

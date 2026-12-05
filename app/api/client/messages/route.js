@@ -13,8 +13,8 @@ import { MESSAGE_ADRESSE_VISITE } from "../../../../lib/adresse-demande";
 import { ecrireKojiPage, lireFil, messageDevis, messagesKojiPage, repondreVisiteKojiPage } from "../../../../lib/fils-client";
 import { entreprisesParId, filsDevisDuClient, filsKojiPageDuClient } from "../../../../lib/fils-client-serveur";
 import { notifierEntreprise, notifKojiPage, notifMessageDevis } from "../../../../lib/notifications-entreprise";
-import { piecesPubliques } from "../../../../lib/pieces-radar";
-import { liensDesPieces } from "../../../../lib/pieces-radar-serveur";
+import { lirePiece, piecesPubliques, texteDePiece } from "../../../../lib/pieces-radar";
+import { enregistrerPieceKojiPage, joindreAuMessageDevis, liensDesPieces } from "../../../../lib/pieces-radar-serveur";
 
 // Boite de reception unifiee cote particulier (16 oct, maquette Artifact) —
 // les conversations existent deja en vrai par offre (db.chantierOffreMessages,
@@ -130,6 +130,8 @@ export async function GET(request) {
 // Écrire dans un fil « devis » ou « KojiPage » (les fils Radar passent par
 // /api/marketplace/offres/[id]/messages) :
 //   { fil, message }                                   → message texte
+//   { fil, message?, piece: { nom, dataUrl } }         → photo ou PDF joint
+//     (ligne 20 ; mêmes règles que le Radar : lib/pieces-radar.js)
 //   { fil: "kojipage:…", kind: "rdv_response", respondsToId, rdvStatus, adresseExacte? }
 export async function POST(request) {
   const body = await request.json().catch(() => ({}));
@@ -155,7 +157,11 @@ export async function POST(request) {
 
   const fil = lireFil(body.fil);
   if (!fil || fil.type === "radar") return badRequest("Conversation introuvable.", 404);
-  const texte = fixText(String(body.message || "")).trim().slice(0, 3000);
+  // Pièce jointe lue avant tout enregistrement : un fichier refusé n'écrit rien.
+  const avecPiece = Boolean(body.piece) && body.kind !== "rdv_response";
+  const lu = avecPiece ? lirePiece(body.piece) : null;
+  if (lu?.erreur) return badRequest(lu.erreur);
+  const texte = fixText(String(body.message || "")).trim().slice(0, 3000) || (lu ? texteDePiece(lu.nom) : "");
   const maintenant = new Date().toISOString();
 
   if (fil.type === "devis") {
@@ -175,10 +181,19 @@ export async function POST(request) {
       .select()
       .single();
     if (error || !ligne) return badRequest("Le message n'est pas parti.", 500);
+    let attachments = [];
+    if (lu) {
+      const r = await joindreAuMessageDevis(lu, { quoteId: quote.id, messageId: ligne.id });
+      if (r.erreur) {
+        await supabase.from("quote_messages").delete().eq("id", ligne.id).then(() => null, () => null);
+        return badRequest(r.erreur, 500);
+      }
+      attachments = [{ original_name: r.piece.nom, mime_type: r.piece.type, signedUrl: r.piece.url }];
+    }
     notifierEntreprise(db, notifMessageDevis(quote, { texte, client: user.name }), { particulierUserId: user.id, maintenant });
     await writeDb(db);
     const entreprise = (await entreprisesParId([quote.userId]).catch(() => new Map())).get(quote.userId);
-    return ok({ message: messageDevis(ligne, entreprise?.email || "") }, 201);
+    return ok({ message: messageDevis({ ...ligne, quote_message_attachments: attachments }, entreprise?.email || "") }, 201);
   }
 
   // Demande KojiPage reliée à ce compte.
@@ -202,10 +217,17 @@ export async function POST(request) {
     notifierEntreprise(db, notifKojiPage(lead, { visite: body.rdvStatus, rdvDate: r.proposition?.rdvDate || "" }), { particulierUserId: user.id, maintenant });
   } else {
     if (!texte) return badRequest("Écrivez un message.");
-    entree = ecrireKojiPage(lead, texte, { maintenant });
+    let pieces = [];
+    if (lu) {
+      const r = await enregistrerPieceKojiPage(body.piece, { leadId: lead.id });
+      if (r.erreur) return badRequest(r.erreur, 500);
+      pieces = [r.piece];
+    }
+    entree = ecrireKojiPage(lead, texte, { maintenant, pieces });
     notifierEntreprise(db, notifKojiPage(lead, { texte }), { particulierUserId: user.id, maintenant });
   }
   await writeDb(db);
-  const message = messagesKojiPage(lead).find((m) => m.id === entree.id) || null;
+  const liens = entree.pieces?.length ? await liensDesPieces([entree]) : new Map();
+  const message = messagesKojiPage(lead, { liens }).find((m) => m.id === entree.id) || null;
   return ok({ message }, 201);
 }

@@ -38,7 +38,7 @@ describe("lot C · fil d'un devis (quote_messages)", () => {
     const m = messageDevis(lignes[0], "contact@abl.fr");
     assert.equal(m.senderType, "entreprise");
     assert.equal(m.auteur, "Rui C.");
-    assert.deepEqual(m.pieces, [{ nom: "photo.jpg", url: "https://x/photo.jpg" }]);
+    assert.deepEqual(m.pieces, [{ nom: "photo.jpg", type: "", url: "https://x/photo.jpg" }]);
     assert.equal(messageDevis(lignes[1], "contact@abl.fr").senderType, "particulier");
     assert.equal(messageDevis(lignes[0], "").senderType, "particulier", "sans adresse connue, rien n'est attribué à l'entreprise");
   });

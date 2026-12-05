@@ -44,7 +44,7 @@ import { acompteAPartirDu, consentementsSurPlace, finRetractation } from "../../
 import { estTauxReduit } from "../../../lib/tva";
 import { buildQuotePdf } from "../../../lib/document-generator";
 import { nomFichierDevis as nomPdfDevis } from "../../../lib/devis-envoi";
-import { notifDevisEnvoye } from "../../../lib/notifications-particulier";
+import { notifDevisEnvoye, notifDevisSigne } from "../../../lib/notifications-particulier";
 import { notifierParticuliersDuDevis } from "../../../lib/notifications-particulier-serveur";
 
 // Quotes live in the shared `quotes` table used by the koji-main Flutter app
@@ -551,6 +551,12 @@ export async function PATCH(request) {
         meta: { clientUserId: manualAccess.userId, email: manualAccess.email, phone: manualAccess.phone }
       });
     }
+    // Koji Client (audit 5, n° 67) : « Devis signé » (sur place) ou
+    // « Devis accepté » (accord enregistré par l'entreprise) au particulier.
+    await notifierParticuliersDuDevis(sideDb, quote, notifDevisSigne(quote), {
+      maintenant: now,
+      remplace: (n) => ["devis.a_signer", "devis.nouvelle_version", "devis.expiration"].includes(n.type) && n.quoteId === quote.id
+    });
   }
 
   // Marque explicitement un devis comme refuse par le client (15 oct,

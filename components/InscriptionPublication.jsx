@@ -2,6 +2,7 @@
 
 import { useEffect, useRef, useState } from "react";
 import Link from "next/link";
+import { INFORMATION_RGPD, LIEN_CONDITIONS, LIEN_CONFIDENTIALITE } from "../lib/consentement-inscription";
 
 // « Recevoir les propositions » (maquette CLI-01, lot C) : un visiteur sans
 // compte qui lance l'analyse ou publie son projet crée son espace Koji ici,
@@ -90,8 +91,9 @@ export function InscriptionPublication({ onConnecte, onAnnuler, action = "recevo
             </div>
             <label style={{ display: "flex", gap: 8, alignItems: "flex-start", fontSize: 13 }}>
               <input type="checkbox" checked={accord} onChange={(e) => { setAccord(e.target.checked); setErreur(""); }} />
-              <span>J'accepte les <Link href="/legal/conditions-particuliers" target="_blank">conditions</Link> et j'ai lu la <Link href="/legal/confidentialite" target="_blank">politique de confidentialité</Link>. Mon adresse n'est jamais montrée aux entreprises avant une visite confirmée.</span>
+              <span>J'accepte les <Link href={LIEN_CONDITIONS} target="_blank">conditions</Link> et j'ai lu la <Link href={LIEN_CONFIDENTIALITE} target="_blank">politique de confidentialité</Link>. Mon adresse n'est jamais montrée aux entreprises avant une visite confirmée.</span>
             </label>
+            <p className="kc-s" style={{ fontSize: 12, lineHeight: 1.5, margin: 0 }}>{INFORMATION_RGPD}</p>
             {erreur ? <p className="kc3-err" role="alert">{erreur}</p> : null}
             <button type="submit" className="kc-btn" disabled={envoi || !accord}>{envoi ? "Envoi…" : "Recevoir mon code"}</button>
             <p className="kc-s">Déjà un compte ? Le code vous connecte aussi.</p>

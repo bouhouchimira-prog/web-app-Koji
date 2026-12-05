@@ -823,8 +823,6 @@ class _KojiAuthScreenState extends ConsumerState<KojiAuthScreen> {
         controller: _password,
         masque: _obscure,
         autofillHints: [isLogin ? AutofillHints.password : AutofillHints.newPassword],
-        // Mêmes règles que le site (audit n° 14 et 15).
-        aide: isLogin ? null : '8 caractères, une lettre et un chiffre.',
         onChanged: (_) => setState(() {}),
         onSubmitted: (_) => isLogin ? _login() : _signup(),
         suffixe: IconButton(
@@ -837,6 +835,9 @@ class _KojiAuthScreenState extends ConsumerState<KojiAuthScreen> {
           icon: KojiIcon(_obscure ? KojiIcons.eye : KojiIcons.eyeOff, size: 19, color: ClCharte.gris),
         ),
       ),
+      // Mêmes trois règles que le site, cochées en direct (audit n° 14 et 15).
+      if (!isLogin)
+        ClReglesMotDePasse(motDePasse: _password.text, email: _email.text),
       if (isLogin)
         Align(
           alignment: Alignment.centerRight,

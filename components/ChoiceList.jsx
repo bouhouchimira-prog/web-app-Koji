@@ -39,7 +39,10 @@ function Row({ label, selected, onClick, multiple }) {
 // (app/client/radar/new/page.jsx) a besoin de " • " pour rester compatible
 // avec le court-circuit sans IA cote serveur (MULTI_SELECT_SEPARATOR,
 // app/api/radar-assistant/route.js) qui attend EXACTEMENT ce separateur.
-export default function ChoiceList({ question, options, multiple, allowUnknown = true, allowOther = true, separator = ", ", onSubmit, onRestart, disabled }) {
+// `questionCachee` : la question est déjà affichée ailleurs (bulle du chat) ;
+// elle nomme alors le groupe pour les lecteurs d'écran sans être répétée à
+// l'écran (audit F8).
+export default function ChoiceList({ question, questionCachee = false, options, multiple, allowUnknown = true, allowOther = true, separator = ", ", onSubmit, onRestart, disabled }) {
   const [selected, setSelected] = useState(new Set());
   const idQuestion = useId();
   const [otherOpen, setOtherOpen] = useState(false);
@@ -93,9 +96,14 @@ export default function ChoiceList({ question, options, multiple, allowUnknown =
 
   return (
     <div className="choice-list">
-      {question ? <p className="choice-list-question" id={idQuestion}>{question}</p> : null}
+      {question && !questionCachee ? <p className="choice-list-question" id={idQuestion}>{question}</p> : null}
       {multiple ? <p className="choice-list-question">Plusieurs choix possibles.</p> : null}
-      <div className="choice-list-rows" role={multiple ? "group" : "radiogroup"} aria-labelledby={question ? idQuestion : undefined} aria-label={question ? undefined : "Réponses proposées"}>
+      <div
+        className="choice-list-rows"
+        role={multiple ? "group" : "radiogroup"}
+        aria-labelledby={question && !questionCachee ? idQuestion : undefined}
+        aria-label={question && questionCachee ? question : (question ? undefined : "Réponses proposées")}
+      >
         {allOptions.map((option) => (
           <Row
             key={option}

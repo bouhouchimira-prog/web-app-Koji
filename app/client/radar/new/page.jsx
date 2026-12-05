@@ -9,7 +9,7 @@ import ChoiceList from "../../../../components/ChoiceList";
 import { MESSAGE_LIEU, budgetDonne } from "../../../../lib/adresse-demande";
 import { InscriptionPublication } from "../../../../components/InscriptionPublication";
 import { CHAMPS_PROJET } from "../../../../lib/radar-details";
-import { normaliserDonnees } from "../../../../lib/radar-chat-engine";
+import { appliquerProposition, normaliserDonnees, resumeProjet } from "../../../../lib/radar-chat-engine";
 import { compresserPhoto, MESSAGE_PHOTOS_TROP_LOURDES } from "../../../../lib/photo-compression";
 import { TOTAL_ETAPES } from "../../../../lib/radar-etapes";
 import "../../cli02.css";
@@ -222,23 +222,49 @@ function reponsesSansPhotos(answers = {}) {
 }
 
 // Panneau « Votre projet se remplit au fil de vos réponses » (maquette
-// PRO-13.5, audit F1) : ce que l'assistant a déjà retenu, jamais de prix.
-function PanneauProjet({ projet }) {
+// PRO-13.5, audits F1) : ce que l'assistant a déjà retenu, jamais de prix.
+// Les hypothèses de Koji sont marquées « proposée par Koji », à accepter ou
+// à retirer ; « Quand » n'est rempli que si le client l'a dit (le délai
+// n'est jamais demandé). Sur ordinateur, à côté du chat.
+function PanneauProjet({ projet, visiteur, onProposition, occupe }) {
   const lignes = [
     ["Pièce", projet?.piece],
-    ["Travaux", (projet?.travaux || []).join(" · ") || (projet?.metier ? projet.metier : "")],
+    ["Travaux", (projet?.travaux || []).join(" · ") || (projet?.metier ? projet.metier : "")]
+  ];
+  const suite = [
     ["Votre budget", projet?.budget],
     ["Photos", projet?.photos ? `${projet.photos} ajoutée${projet.photos > 1 ? "s" : ""}` : ""],
     ["Accès", projet?.acces],
+    ["Quand", projet?.quand],
     ["Ville", projet?.ville]
   ];
+  const propositions = Array.isArray(projet?.propositions) ? projet.propositions : [];
+  const ligne = ([libelle, valeur]) => (
+    <div className="kc-cr" key={libelle}><span>{libelle}</span><b className={valeur ? "" : "kcr-vide"}>{valeur || "à préciser"}</b></div>
+  );
   return (
     <section className="kc3-pan kcr-projet" aria-label="Votre projet">
-      <h3>Votre projet se remplit au fil de vos réponses</h3>
-      {lignes.map(([libelle, valeur]) => (
-        <div className="kc-cr" key={libelle}><span>{libelle}</span><b className={valeur ? "" : "kcr-vide"}>{valeur || "à préciser"}</b></div>
-      ))}
-      <p className="kc-s">Votre projet est gardé si vous quittez : retrouvez-le dans Mes projets.</p>
+      <h3>Votre projet <small>se remplit au fil de vos réponses</small></h3>
+      {lignes.map(ligne)}
+      {propositions.length > 0 ? (
+        <div className="kcr-props" role="group" aria-label="Propositions de Koji">
+          {propositions.map((p) => (
+            <div className="kcr-prop" key={p.cle}>
+              <p><span>{p.libelle}</span> {p.valeur} <small>· proposée par Koji</small></p>
+              <div>
+                <button type="button" className="kc3-lien" disabled={occupe} onClick={() => onProposition?.(p.cle, "accepter")} aria-label={`Accepter la proposition de Koji : ${p.libelle}`}>Accepter</button>
+                <button type="button" className="kc3-lien" disabled={occupe} onClick={() => onProposition?.(p.cle, "retirer")} aria-label={`Retirer la proposition de Koji : ${p.libelle}`}>Retirer</button>
+              </div>
+            </div>
+          ))}
+        </div>
+      ) : null}
+      {suite.map(ligne)}
+      <p className="kc-s">
+        {visiteur
+          ? "Votre projet reste sur cette page : votre espace Koji se crée quand vous l'envoyez, en 30 secondes, sans mot de passe."
+          : "Votre projet est gardé si vous quittez : retrouvez-le dans Mes projets."}
+      </p>
     </section>
   );
 }
@@ -346,6 +372,16 @@ export default function NewRadarOffrePage() {
   // Dernier message de l'assistant, annoncé une fois complet (audit F10).
   const [annonce, setAnnonce] = useState("");
   const draftIdRef = useRef("");
+  // Visiteur sans compte (CTA « Décrire mon projet ») : le serveur n'écrit
+  // rien en base ; le brouillon vit ici, renvoyé à chaque tour (`donnees`),
+  // jusqu'à la création du compte à l'analyse ou à la publication.
+  const donneesVisiteurRef = useRef(null);
+  const [visiteur, setVisiteur] = useState(false);
+  // « Réessayer » après une erreur de l'assistant (audit B13) : le dernier
+  // envoi, rejoué tel quel.
+  const dernierEnvoiRef = useRef(null);
+  const [peutReessayer, setPeutReessayer] = useState(false);
+  const [propositionEnCours, setPropositionEnCours] = useState(false);
   const cameraInputRef = useRef(null);
   const galerieInputRef = useRef(null);
   const messagesEndRef = useRef(null);
@@ -442,6 +478,9 @@ export default function NewRadarOffrePage() {
     setPhotos([]);
     setConversationId(`radarconv-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`);
     draftIdRef.current = "";
+    donneesVisiteurRef.current = null;
+    setVisiteur(false);
+    setPeutReessayer(false);
     setExpertiseAnswers({});
     setProjetEnCours(null);
     setPendingChoice(null);
@@ -460,6 +499,9 @@ export default function NewRadarOffrePage() {
     setPhotos([]);
     setConversationId(`radarconv-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`);
     draftIdRef.current = id;
+    donneesVisiteurRef.current = null;
+    setVisiteur(false);
+    setPeutReessayer(false);
     setExpertiseAnswers({});
     setProjetEnCours(null);
     setPendingChoice(null);
@@ -490,9 +532,17 @@ export default function NewRadarOffrePage() {
     const body = await response.json();
     if (!response.ok) throw new Error(body.error || "Brouillon introuvable.");
     draftIdRef.current = id;
+    remplirRecap(body.draft?.data || {});
+  }
+
+  // Récapitulatif à partir des données du brouillon : celui du serveur, ou
+  // celui gardé dans la page pour un visiteur sans compte (avec les photos
+  // envoyées pendant la conversation).
+  function remplirRecap(brut, photosDuProjet) {
     // Valeurs relues de façon tolérante : une liste enregistrée par l'IA ne
     // casse plus l'écran (audit A4).
-    const data = normaliserDonnees(body.draft?.data || {});
+    const data = normaliserDonnees(brut || {});
+    if (Array.isArray(photosDuProjet)) data.photos = photosDuProjet.slice(0, 8);
     setMetier(data.metier || "Tout corps d'état");
     setMode("ia");
     setExpertiseAnswers({ ...data, _needsRoomBreakdown: Array.isArray(data.rooms) && data.rooms.length > 0, _freeformSummary: true });
@@ -521,8 +571,13 @@ export default function NewRadarOffrePage() {
     setError("");
     setStreamingText("");
     setPendingPhotoRequest(null);
+    setPeutReessayer(false);
+    dernierEnvoiRef.current = { nextTurns, photosForThisTurn };
     const user = getStoredUser();
     const prenom = (user?.name || "").trim().split(/\s+/)[0] || "";
+    // Photos envoyées pendant la conversation (visiteur sans compte : le
+    // serveur ne les garde pas).
+    const photosEnvoyees = nextTurns.flatMap((t) => (Array.isArray(t.photos) ? t.photos : [])).slice(0, 8);
 
     try {
       const response = await fetch("/api/radar-chat", {
@@ -533,10 +588,17 @@ export default function NewRadarOffrePage() {
           conversationId,
           draftId: draftIdRef.current || undefined,
           photos: photosForThisTurn,
-          prenom
+          prenom,
+          donnees: donneesVisiteurRef.current || undefined
         })
       });
       if (response.status === 413) throw new Error(MESSAGE_PHOTOS_TROP_LOURDES);
+      // Jamais d'impasse « Session expirée » : la création de l'espace,
+      // puis le même message repart.
+      if (response.status === 401) {
+        setInscription({ action: "continuer avec l'assistant Koji", suite: () => sendToEngine(nextTurns, photosForThisTurn) });
+        return;
+      }
       if (!response.ok || !response.body) {
         const data = await response.json().catch(() => ({}));
         throw new Error(data.error || "L'assistant n'a pas pu répondre.");
@@ -599,7 +661,9 @@ export default function NewRadarOffrePage() {
             setPendingPhotoRequest(data);
             setAnnonce(`Une photo aiderait : ${data.sujet || "l'état actuel"}.`);
           } else if (eventType === "done") {
-            draftIdRef.current = data.draftId;
+            draftIdRef.current = data.draftId || "";
+            const deVisiteur = data.donnees && typeof data.donnees === "object";
+            if (deVisiteur) { donneesVisiteurRef.current = data.donnees; setVisiteur(true); }
             const finalMessage = uiHandled ? "" : (data.message || liveText || "").trim();
             // setTurns part d'un update FONCTIONNEL (current), jamais de
             // nextTurns ici — nextTurns contient le "Bonjour" synthetique du
@@ -610,12 +674,17 @@ export default function NewRadarOffrePage() {
             if (finalMessage) setTurns((current) => [...current, { role: "assistant", text: finalMessage, time: nowTime() }]);
             if (finalMessage) setAnnonce(finalMessage);
             setStreamingText("");
-            if (data.projet) setProjetEnCours(data.projet);
+            if (data.projet) setProjetEnCours(deVisiteur ? { ...data.projet, photos: photosEnvoyees.length } : data.projet);
             if (data.finished) {
-              loadDraftIntoRecap(data.draftId).catch(() => setError("Impossible de charger le récapitulatif. Réessayez."));
+              if (deVisiteur) remplirRecap(data.donnees, photosEnvoyees);
+              else {
+                loadDraftIntoRecap(data.draftId).catch(() => { setError("Impossible de charger le récapitulatif. Réessayez."); setPeutReessayer(true); });
+              }
             }
           } else if (eventType === "error") {
             if (data.draftId) draftIdRef.current = data.draftId;
+            if (data.donnees && typeof data.donnees === "object") { donneesVisiteurRef.current = data.donnees; setVisiteur(true); }
+            setPeutReessayer(true);
             // Ce qui était déjà écrit reste dans le fil.
             const partiel = liveText.trim();
             if (partiel && !uiHandled) setTurns((current) => [...current, { role: "assistant", text: partiel, time: nowTime() }]);
@@ -627,8 +696,45 @@ export default function NewRadarOffrePage() {
       }
     } catch (err) {
       setError(err.message || "L'assistant n'a pas pu répondre. Réessayez.");
+      setPeutReessayer(true);
     } finally {
       setSending(false);
+    }
+  }
+
+  // « Réessayer » : le dernier envoi repart tel quel (le message du client
+  // est déjà dans le fil).
+  function reessayer() {
+    const envoi = dernierEnvoiRef.current;
+    if (!envoi || sending) return;
+    sendToEngine(envoi.nextTurns, envoi.photosForThisTurn);
+  }
+
+  // Proposition de Koji acceptée ou retirée depuis le panneau (F1).
+  async function repondreProposition(cle, action) {
+    if (sending || propositionEnCours) return;
+    if (donneesVisiteurRef.current) {
+      const champ = appliquerProposition(donneesVisiteurRef.current, cle, action);
+      if (!champ) return;
+      donneesVisiteurRef.current = { ...donneesVisiteurRef.current, ...champ };
+      setProjetEnCours((p) => ({ ...resumeProjet(donneesVisiteurRef.current), photos: p?.photos || 0 }));
+      return;
+    }
+    if (!draftIdRef.current) return;
+    setPropositionEnCours(true);
+    try {
+      const response = await fetch(`/api/radar-chat/draft/${encodeURIComponent(draftIdRef.current)}`, {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ proposition: cle, action })
+      });
+      const body = await response.json().catch(() => ({}));
+      if (!response.ok) throw new Error(body.error || "La proposition n'a pas pu être enregistrée. Réessayez.");
+      if (body.projet) setProjetEnCours(body.projet);
+    } catch (err) {
+      setError(err.message);
+    } finally {
+      setPropositionEnCours(false);
     }
   }
 
@@ -896,12 +1002,18 @@ export default function NewRadarOffrePage() {
 
   // « Recommencer » efface la conversation : toujours après confirmation.
   function confirmerRecommencer() {
-    if (typeof window !== "undefined" && !window.confirm("Recommencer depuis le début ? La conversation en cours sera effacée de cet écran (votre brouillon reste dans Mes projets).")) return;
+    const texte = visiteur
+      ? "Recommencer depuis le début ? La conversation en cours et ce que Koji a retenu seront effacés."
+      : "Recommencer depuis le début ? La conversation en cours sera effacée de cet écran (votre brouillon reste dans Mes projets).";
+    if (typeof window !== "undefined" && !window.confirm(texte)) return;
     restart();
   }
 
   function restart() {
     setProjetEnCours(null);
+    donneesVisiteurRef.current = null;
+    setVisiteur(false);
+    setPeutReessayer(false);
     setPhase(mode === "ia" ? "hero" : "form");
     setExpertise(null);
     setSelectedConseils(new Set());
@@ -930,7 +1042,7 @@ export default function NewRadarOffrePage() {
     <div className={`${CHARTE_CLIENT} kc`}>
       <ClientTopbar titre="Publier un chantier" sousTitre="avec l'assistant Koji ou vous-même" backHref="/client" />
       <main className="kc-m">
-        <div className="kc2-in kcr">
+        <div className={`kc2-in kcr${phase === "chat" ? " kcr-large" : ""}`}>
           <div className="kc-d kcr-hd">
             <span className="kc-ey">Avec l'assistant Koji, ou en remplissant vous-même.</span>
             <h1 className="kc-h">Publier un chantier</h1>
@@ -990,6 +1102,7 @@ export default function NewRadarOffrePage() {
       ) : null}
 
       {phase === "chat" ? (
+        <div className="kcr-chat-grille">
         <section className="kc3-pan" aria-label="Assistant Koji">
           <div className="kc3-mh kcr-mh">
             <div>
@@ -1033,7 +1146,14 @@ export default function NewRadarOffrePage() {
           </div>
           <p style={LECTEUR_SEUL} aria-live="polite">{annonce}</p>
 
-          {error ? <p className="kc-alerte" role="alert">{error}</p> : null}
+          {error ? (
+            <div className="kcr-erreur">
+              <p className="kc-alerte" role="alert">{error}</p>
+              {peutReessayer && !sending ? (
+                <button type="button" className="kc-sec" onClick={reessayer}>Réessayer</button>
+              ) : null}
+            </div>
+          ) : null}
 
           {pendingPhotoRequest && photos.length === 0 ? (
             <>
@@ -1064,6 +1184,8 @@ export default function NewRadarOffrePage() {
 
           {pendingChoice ? (
             <ChoiceList
+              question={pendingChoice.question}
+              questionCachee
               options={pendingChoice.options}
               multiple={pendingChoice.multiple}
               allowUnknown={pendingChoice.allowUnknown}
@@ -1102,9 +1224,9 @@ export default function NewRadarOffrePage() {
           </form>
           <div ref={bottomAnchorRef} />
         </section>
+        <PanneauProjet projet={projetEnCours} visiteur={visiteur} onProposition={repondreProposition} occupe={sending || propositionEnCours} />
+        </div>
       ) : null}
-
-      {phase === "chat" ? <PanneauProjet projet={projetEnCours} /> : null}
 
       {phase === "recap" ? (
         <>

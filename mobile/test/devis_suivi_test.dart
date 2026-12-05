@@ -269,4 +269,53 @@ void main() {
     await tester.tap(find.text('Faire un avenant'));
     expect(appels, ['avenant']);
   });
+
+  // Audit signature n° 12 : la relance automatique des devis à J+7, même
+  // réglage du compte que le suivi du site (POST /api/relances type devis).
+  testWidgets('relance automatique : interrupteur du compte dans « Conditions envoyées »', (tester) async {
+    final reglages = <bool>[];
+    Widget vue({bool? relance}) => ProSuiviDevisView(
+          titre: 'Devis 2026-041',
+          sousTitre: 'Salle de bain · Mme Lefèvre',
+          devis: {..._envoye, 'versions': const []},
+          lots: _lots,
+          totalHt: 5271.40,
+          totalTtc: 5798.54,
+          aujourdhui: '2026-10-29',
+          onRetour: () {},
+          onRelancer: () {},
+          onModifier: () {},
+          onPdf: () {},
+          relanceAuto: relance,
+          onRelanceAuto: reglages.add,
+        );
+    // Pas encore lu : la ligne ne s'affiche pas.
+    await monter(tester, vue());
+    expect(find.text('Relance automatique'), findsNothing);
+    await monter(tester, vue(relance: false));
+    expect(find.text('Relance automatique'), findsOneWidget);
+    expect(find.text('par e-mail à J+7, tous vos devis'), findsOneWidget);
+    final interrupteur = find.byKey(const ValueKey('relance-auto-devis'));
+    await tester.ensureVisible(interrupteur);
+    expect(tester.widget<Switch>(interrupteur).value, isFalse);
+    await tester.tap(interrupteur);
+    expect(reglages, [true]);
+    // Devis signé : plus de « Conditions envoyées », plus de relance.
+    await monter(tester, ProSuiviDevisView(
+      titre: 'Devis 2026-041',
+      sousTitre: '',
+      devis: {..._signe, 'versions': const []},
+      lots: _lots,
+      totalHt: 5271.40,
+      totalTtc: 5798.54,
+      aujourdhui: '2026-10-31',
+      onRetour: () {},
+      onRelancer: () {},
+      onModifier: () {},
+      onPdf: () {},
+      relanceAuto: true,
+      onRelanceAuto: reglages.add,
+    ));
+    expect(find.text('Relance automatique'), findsNothing);
+  });
 }

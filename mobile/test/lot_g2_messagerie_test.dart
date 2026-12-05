@@ -95,7 +95,8 @@ void main() {
       expect(find.text('9 h · vu'), findsOneWidget);
       expect(find.text('8 h'), findsOneWidget);
       expect(find.text('receveur.jpg'), findsOneWidget);
-      expect(find.text('Joindre une photo'), findsOneWidget);
+      expect(find.text('Joindre une photo ou un PDF'), findsOneWidget);
+      expect(find.text('Réécrire avec Koji'), findsOneWidget);
       await tester.tap(find.text('Proposer un autre créneau'));
       await tester.pumpAndSettle();
       await tester.tap(find.text('OK'));
@@ -245,7 +246,7 @@ void main() {
       expect(find.textContaining('le texte original fait foi'), findsOneWidget);
       // Le jour de la visite, pas seulement l'heure (recette du 5 déc.).
       expect(find.textContaining('Visite confirmée · sam. 21 nov. 09:00'), findsOneWidget);
-      expect(find.text('Joindre une photo'), findsOneWidget);
+      expect(find.text('Joindre une photo ou un PDF'), findsOneWidget);
       await tester.tap(find.textContaining('Ajouter à mon agenda'));
       await tester.pumpAndSettle();
       expect(agenda, ['visite-2026-11-21.ics true']);

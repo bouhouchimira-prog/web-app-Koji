@@ -191,6 +191,16 @@ class SignatureLienApi {
     return _verifier(res, "La rétractation n'a pas pu être enregistrée.");
   }
 
+  /// « Demander une modification » (PRO-03.6 ; audit 5, n° 31) : la demande
+  /// part dans le fil du devis ; renvoie la confirmation à montrer.
+  Future<String> demanderModification(String jeton, String texte) async {
+    final res = await _http.post(_uri('${_devis(jeton)}/modification'),
+        headers: await _entetes(), body: jsonEncode({'texte': texte}));
+    final corps = _verifier(res, "La demande n'est pas partie. Réessayez.");
+    final confirmation = '${corps['confirmation'] ?? ''}';
+    return confirmation.isEmpty ? "Demande envoyée à l'entreprise." : confirmation;
+  }
+
   /// « Recevoir un nouveau lien » : renvoie le message à montrer.
   Future<String> nouveauLien(String email) async {
     final res = await _http.post(

@@ -139,6 +139,19 @@ class ProKojiWebClient {
     return data is Map ? Map<String, dynamic>.from(data) : {};
   }
 
+  /// Relance automatique des devis sans réponse à J+7 (PRO-03.3, audit
+  /// signature n° 12) : même réglage du compte que le suivi du site
+  /// (GET / POST /api/relances, type « devis », lib/relances-devis.js).
+  Future<bool> relanceAutoDevis() async {
+    final data = await _send('GET', '/api/relances');
+    return data is Map && data['devis'] == true;
+  }
+
+  Future<bool> changerRelanceAutoDevis(bool actif) async {
+    final data = await _send('POST', '/api/relances', {'type': 'devis', 'actif': actif});
+    return data is Map && data['devis'] == true;
+  }
+
   /// Facture d'acompte (maquette PRO-03.4) : création en brouillon depuis
   /// le devis signé, puis envoi par e-mail avec le PDF (la facture est émise).
   Future<Map<String, dynamic>> creerFacture(Map<String, dynamic> body) async {
@@ -156,10 +169,31 @@ class ProKojiWebClient {
   /// Zone de travail renvoyée avec la dernière liste d'offres (carte).
   RadarZone? zone;
 
+  /// Solde de jetons renvoyé avec la liste (`{ solde, reserves }`, maquette
+  /// PRO-04 : « 12 jetons disponibles · 3 réservés »), null s'il manque.
+  Map<String, dynamic>? jetons;
+
+  /// Alerte « Me prévenir » enregistrée (`{ distanceMax, metiers }`), null
+  /// sans alerte (lib/radar-filtres.js, normaliserAlerte).
+  Map<String, dynamic>? alerte;
+
   Future<List<Map<String, dynamic>>> offres() async {
     final data = await _send('GET', '/api/marketplace/offres');
     zone = RadarZone.fromJson(data is Map ? data['zone'] : null);
+    jetons = data is Map && data['jetons'] is Map ? Map<String, dynamic>.from(data['jetons'] as Map) : null;
+    alerte = data is Map && data['alerte'] is Map ? Map<String, dynamic>.from(data['alerte'] as Map) : null;
     return _list(data, 'offres');
+  }
+
+  /// « Me prévenir des nouveaux chantiers comme ceux-ci » (PATCH
+  /// /api/marketplace/offres, comme le site) : distance et métiers gardés
+  /// pour l'alerte « nouveau chantier ». [nouvelle] nulle : alerte retirée.
+  /// Renvoie l'alerte gardée par le site (null si rien à garder).
+  Future<Map<String, dynamic>?> enregistrerAlerte(Map<String, dynamic>? nouvelle) async {
+    final data = await _send('PATCH', '/api/marketplace/offres', {'alerte': nouvelle});
+    final a = data is Map ? data['alerte'] : null;
+    alerte = a is Map ? Map<String, dynamic>.from(a) : null;
+    return alerte;
   }
 
   Future<bool> estPositionne(String offreId) async {

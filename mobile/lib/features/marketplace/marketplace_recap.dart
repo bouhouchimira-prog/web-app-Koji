@@ -86,7 +86,42 @@ List<(String, String)> lignesProjet(Map<String, dynamic>? projet) {
     ('Votre budget', ou(texteChamp(p['budget']))),
     ('Photos', photos > 0 ? '$photos ajoutée${photos > 1 ? 's' : ''}' : 'à préciser'),
     ('Accès', ou(texteChamp(p['acces']))),
+    // Le délai, seulement s'il a été dit (jamais demandé, décision B10).
+    ('Quand', ou(texteChamp(p['quand']))),
     ('Ville', ou(texteChamp(p['ville']))),
+  ];
+}
+
+/// Une proposition de Koji du panneau (une hypothèse, maquette PRO-13.5) :
+/// champ, libellé et valeur proposée, à accepter ou retirer.
+typedef PropositionKoji = ({String cle, String libelle, String valeur});
+
+/// Propositions de Koji (`projet.propositions` de l'évènement done, F1).
+List<PropositionKoji> propositionsProjet(Map<String, dynamic>? projet) => [
+      for (final p in (projet?['propositions'] is List
+          ? projet!['propositions'] as List
+          : const []))
+        if (p is Map && texteChamp(p['cle']).isNotEmpty)
+          (
+            cle: texteChamp(p['cle']),
+            libelle: texteChamp(p['libelle']),
+            valeur: texteChamp(p['valeur']),
+          ),
+    ];
+
+/// « Ajouts de dernière minute » du brouillon (`complements`) : élément et
+/// précision, quelle que soit leur forme (audit D1).
+List<({String item, String precision})> complementsDuBrouillon(dynamic c) {
+  final liste = c is List ? c : (c == null ? const [] : [c]);
+  return [
+    for (final x in liste)
+      if (x is String && x.trim().isNotEmpty)
+        (item: x.trim(), precision: '')
+      else if (x is Map && texteChamp(x['item'] ?? x['element'] ?? x['label']).isNotEmpty)
+        (
+          item: texteChamp(x['item'] ?? x['element'] ?? x['label']),
+          precision: texteChamp(x['precision'] ?? x['detail']),
+        ),
   ];
 }
 

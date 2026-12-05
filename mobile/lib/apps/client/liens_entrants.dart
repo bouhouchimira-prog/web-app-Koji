@@ -23,6 +23,10 @@ const pagesPubliquesClient = {
   '/client/marketplace/login',
   '/client/connexion',
   '/client/signature-lien',
+  // « Décrire mon projet » (maquette CLI-01, audit messagerie n° 3) : le
+  // visiteur parle à l'assistant sans compte ; l'espace se crée à l'analyse
+  // ou à la publication (« Recevoir les propositions »).
+  '/client/marketplace/new',
 };
 
 /// Écran des personnes déconnectées.

@@ -8,6 +8,7 @@ import { fichierPourEnvoi } from "../../../../lib/fichier-client";
 import { euros2 } from "../../../../lib/intervention-rapide";
 import "../../../urgences/urgences.css";
 import { LienConnexionRetour } from "../../../../components/LienConnexionRetour";
+import { PrevenirSupport } from "../../../../components/PrevenirSupport";
 
 // Koji Client · commander une urgence (maquette PRO-17, écrans A à D) :
 // /client/urgence (A, choisir), /client/urgence/nouvelle/{type} (B, deux
@@ -43,6 +44,18 @@ function Cadre({ titre, sousTitre, backHref = "/client", h, children }) {
         </div>
       </main>
     </div>
+  );
+}
+
+// « Réessayer » et « Prévenir le support » sous une erreur de chargement
+// (maquette PRO-19, audit outils n° 67), comme les autres pages client.
+function ErreurChargement({ message, onReessayer }) {
+  return (
+    <>
+      <p className="kc-alerte" role="alert">{message}</p>
+      <button type="button" className="kc-sec" onClick={onReessayer}>Réessayer</button>
+      <PrevenirSupport />
+    </>
   );
 }
 
@@ -231,7 +244,7 @@ function Suivi({ id }) {
   }
 
   if (deconnecte) return <Deconnecte />;
-  if (!u) return <Cadre titre="Urgence" h="Urgence">{erreur ? <p className="kc-alerte">{erreur}</p> : <p className="kc-s">Chargement…</p>}</Cadre>;
+  if (!u) return <Cadre titre="Urgence" h="Urgence">{erreur ? <ErreurChargement message={erreur} onReessayer={() => { setErreur(""); charger(); }} /> : <p className="kc-s">Chargement…</p>}</Cadre>;
   const a = u.artisan;
   const annuler = u.actions.annuler ? <button type="button" className="ur-cancel" disabled={Boolean(busy)} onClick={() => agir("annuler")}>Annuler sans frais</button> : null;
   const erreurs = erreur ? <p className="kc-alerte" role="alert">{erreur}</p> : null;
@@ -301,14 +314,18 @@ export default function UrgenceClient() {
   const [etat, setEtat] = useState("chargement");
   const id = morceaux[0] && morceaux[0] !== "nouvelle" ? morceaux[0] : "";
 
+  const charger = useCallback(() => {
+    setEtat("chargement");
+    lire("/api/client/urgences").then((r) => { setD(r); setEtat("pret"); }).catch((e) => setEtat(e.status === 401 ? "deconnecte" : "erreur"));
+  }, []);
   useEffect(() => {
     if (id) return;
-    lire("/api/client/urgences").then((r) => { setD(r); setEtat("pret"); }).catch((e) => setEtat(e.status === 401 ? "deconnecte" : "erreur"));
-  }, [id]);
+    charger();
+  }, [id, charger]);
 
   if (id) return <Suivi id={id} />;
   if (etat === "deconnecte") return <Deconnecte />;
-  if (etat === "erreur") return <Cadre titre="Urgence" h="Urgence"><p className="kc-alerte">La page n'a pas pu être chargée.</p></Cadre>;
+  if (etat === "erreur") return <Cadre titre="Urgence" h="Urgence"><ErreurChargement message="La page n'a pas pu être chargée." onReessayer={charger} /></Cadre>;
   if (!d) return <Cadre titre="Urgence" sousTitre="un artisan chez vous rapidement" h="Urgence"><p className="kc-s">Chargement…</p></Cadre>;
   return morceaux[0] === "nouvelle" ? <Questions d={d} categorie={morceaux[1] || ""} /> : <Choisir d={d} />;
 }

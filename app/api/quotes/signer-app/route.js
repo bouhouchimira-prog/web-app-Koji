@@ -15,6 +15,8 @@ import { preuveDeRequete } from "../../../../lib/signature-devis";
 import { figerVersion } from "../../../../lib/devis-fige.js";
 import { conserverExemplaire } from "../../../../lib/exemplaire-signe.js";
 import { getSupabaseAdmin } from "../../../../lib/supabase";
+import { notifDevisSigne } from "../../../../lib/notifications-particulier";
+import { notifierParticuliersDuDevis } from "../../../../lib/notifications-particulier-serveur";
 
 // Faire signer sur place depuis l'app Koji Pro (maquette PRO-03.7). Les
 // devis de l'app gardent leurs lignes dans quote_rooms / quote_tasks : on
@@ -124,6 +126,11 @@ export async function POST(request) {
       createdAt: now
     });
     addHistory(db, { userId, type: "quote.signer-sur-place", label: `Devis signé sur place : ${quote.quoteNumber}`, entityId: id, entityType: "quote", meta: { lieu, origine: "app Koji Pro" } });
+    // Koji Client (audit 5, n° 67) : « Devis signé », confirmation au particulier.
+    await notifierParticuliersDuDevis(db, quote, notifDevisSigne(quote), {
+      maintenant: now,
+      remplace: (n) => ["devis.a_signer", "devis.nouvelle_version", "devis.expiration"].includes(n.type) && n.quoteId === id
+    });
     await writeDb(db);
   } catch {
     // La signature est enregistrée ; les suites se rattrapent au lancement.

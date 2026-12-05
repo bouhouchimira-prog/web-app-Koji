@@ -140,9 +140,13 @@ function SetPasswordScreen() {
     return <NouveauMotDePasseClient token={params.get("token")} app={app === "koji" ? "koji" : null} />;
   }
   const entrepriseReset = reset && params.get("type") !== "particulier";
-  // Demande venue de l'app Koji avec un lien entreprise : écran d'origine,
-  // pas la maquette Koji Pro (même jeton, même route côté serveur).
-  if (!entrepriseReset || app === "koji") return <SetPasswordLegacy />;
+  // Demande venue de l'app Koji (compte de l'app, lien type=entreprise) :
+  // même écran Client que le particulier, avec le jeton de la table Supabase
+  // `users` (5 déc., audit n° 36 et 37 ; avant : SetPasswordLegacy).
+  if (entrepriseReset && app === "koji") {
+    return <NouveauMotDePasseClient token={params.get("token")} app="koji" accountType="entreprise" />;
+  }
+  if (!entrepriseReset) return <SetPasswordLegacy />;
   return (
     <EntrepriseAuthLayout>
       <NouveauMotDePasse token={params.get("token")} app={app === "pro" ? "pro" : null} />

@@ -385,8 +385,15 @@ function Messages() {
     </p>
   )) : null;
 
-  const outils = active && (bloque || !radar(active)) ? (
+  // Photo ou PDF joint (ligne 20) : fils Radar, devis et KojiPage.
+  const joindre = <BoutonPiece className="kc3-lien" onPiece={async (piece) => { if (await poster({ message: texte.trim(), piece })) setTexte(""); }} disabled={envoi} />;
+  const outils = active && bloque ? (
     erreur ? <p className="kc3-err" role="alert">{erreur}</p> : null
+  ) : active && !radar(active) ? (
+    <>
+      <div className="kc3-outils">{joindre}</div>
+      {erreur ? <p className="kc3-err" role="alert">{erreur}</p> : null}
+    </>
   ) : active ? (
     <>
       {rdvOuvert ? (
@@ -401,7 +408,7 @@ function Messages() {
       ) : (
         <div className="kc3-outils">
           <button type="button" className="kc3-lien" onClick={() => setRdvOuvert(true)}>Proposer un rendez-vous</button>
-          <BoutonPiece className="kc3-lien" onPiece={async (piece) => { if (await poster({ message: texte.trim(), piece })) setTexte(""); }} disabled={envoi} />
+          {joindre}
           {photosDemandees ? <button type="button" className="kc3-lien" onClick={() => poster({ kind: "photo_grant" })} disabled={envoi}>Débloquer mes photos pour {nomDe(active)}</button> : null}
         </div>
       )}

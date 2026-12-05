@@ -256,4 +256,35 @@ void main() {
       expect(api.isLoggedIn, isFalse);
     });
   });
+
+  // Lot du 5 déc. (audit A6) : un envoi trop lourd (413 de l'hébergeur,
+  // corps en texte, pas en JSON) donne un message clair, jamais « Erreur
+  // serveur (413). » ni une erreur de lecture JSON.
+  group('envoi trop lourd (413)', () {
+    test('postJson et postSse : message clair, statut gardé', () async {
+      final api = KojiWebApiClient(
+        httpClient: MockClient((_) async =>
+            http.Response('Request Entity Too Large', 413)),
+        storage: const FlutterSecureStorage(),
+      );
+      await expectLater(
+        api.postJson('/api/expertise-koji', const {}),
+        throwsA(isA<KojiWebApiException>()
+            .having((e) => e.statusCode, 'statusCode', 413)
+            .having((e) => e.message, 'message', messageEnvoiTropLourd)),
+      );
+      await expectLater(
+        api.postSse('/api/radar-chat', const {}).toList(),
+        throwsA(isA<KojiWebApiException>()
+            .having((e) => e.message, 'message', messageEnvoiTropLourd)),
+      );
+    });
+
+    test("le message du site reste prioritaire ; autre code : l'ancien texte", () {
+      expect(messageErreurHttp(413, {'error': 'Trop lourd.'}), 'Trop lourd.');
+      expect(messageErreurHttp(413, null), messageEnvoiTropLourd);
+      expect(messageErreurHttp(500, 'texte'), 'Erreur serveur (500).');
+      expect(messageEnvoiTropLourd, isNot(contains('413')));
+    });
+  });
 }

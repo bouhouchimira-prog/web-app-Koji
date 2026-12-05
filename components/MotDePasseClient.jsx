@@ -13,6 +13,11 @@ import { REGLES_MOT_DE_PASSE, verifierMotDePasse } from "../lib/password-rules";
 //   direct, avertissement sur les autres appareils, heure limite du lien,
 //   « Enregistrer et me connecter » (ou « Enregistrer » et retour à l'app) ;
 // - LienExpireClient : « Ce lien ne fonctionne plus », nouveau lien.
+//
+// Comptes de l'app Koji (5 déc., audit n° 36 et 37) : leur lien « Mot de
+// passe oublié » porte type=entreprise&app=koji (jeton de la table Supabase
+// `users`, voir app/api/auth/forgot-password). Même écran Client, avec
+// accountType="entreprise" pour lire et utiliser ce jeton-là.
 
 const LIEN_MOT_DE_PASSE = "/login?type=particulier&mode=motdepasse";
 
@@ -33,7 +38,7 @@ export function heureLimite(iso) {
   return new Intl.DateTimeFormat("fr-FR", { timeZone: "Europe/Paris", hour: "2-digit", minute: "2-digit" }).format(date).replace(":", " h ");
 }
 
-function DemandeLienClient({ bouton, emailInitial = "", app = null }) {
+function DemandeLienClient({ bouton, emailInitial = "", app = null, accountType = "particulier" }) {
   const [email, setEmail] = useState(emailInitial);
   const [message, setMessage] = useState("");
   const [envoi, setEnvoi] = useState(false);
@@ -47,7 +52,7 @@ function DemandeLienClient({ bouton, emailInitial = "", app = null }) {
     setMessage("");
     setLienDev("");
     try {
-      const data = await envoyer("/api/auth/forgot-password", { email: email.trim(), accountType: "particulier", ...(app ? { app } : {}) });
+      const data = await envoyer("/api/auth/forgot-password", { email: email.trim(), accountType, ...(app ? { app } : {}) });
       setMessage(data.message || "Si ce compte existe, un e-mail vient d'être envoyé.");
       if (data.devResetUrl) setLienDev(data.devResetUrl);
     } catch (erreur) {
@@ -95,14 +100,14 @@ export function MotDePasseOublieClient() {
   );
 }
 
-export function LienExpireClient({ emailInitial = "", app = null }) {
+export function LienExpireClient({ emailInitial = "", app = null, accountType = "particulier" }) {
   return (
     <ClientAuthCadre titre="Lien expiré" sousTitre="demandez-en un nouveau" retour={LIEN_MOT_DE_PASSE}>
       {(tel) => (
         <div className="kc3-spc">
           {tel ? null : <div><span className="kc-ey">Koji</span><h1 className="kc-h">Ce lien ne fonctionne plus</h1></div>}
           <p className="kc-p">Il a expiré ou a déjà servi. Aucune donnée n'est perdue : demandez-en un nouveau.</p>
-          <DemandeLienClient bouton="Recevoir un nouveau lien" emailInitial={emailInitial} app={app} />
+          <DemandeLienClient bouton="Recevoir un nouveau lien" emailInitial={emailInitial} app={app} accountType={accountType} />
           <p className="kc-s"><Link className="kc3-lien" href={LIEN_MOT_DE_PASSE}>Revenir à la connexion</Link></p>
         </div>
       )}
@@ -112,8 +117,9 @@ export function LienExpireClient({ emailInitial = "", app = null }) {
 
 // `app` : "koji" quand la demande vient de l'app Koji (lib/reset-app.js) :
 // la personne retourne dans l'app au lieu d'être connectée au site.
-export function NouveauMotDePasseClient({ token, app = null }) {
+export function NouveauMotDePasseClient({ token, app = null, accountType = "particulier" }) {
   const depuisApp = app === "koji";
+  const type = accountType === "entreprise" ? "entreprise" : "particulier";
   const [lien, setLien] = useState({ status: "loading", email: "", expiresAt: null });
   const [password, setPassword] = useState("");
   const [confirm, setConfirm] = useState("");
@@ -122,14 +128,14 @@ export function NouveauMotDePasseClient({ token, app = null }) {
 
   useEffect(() => {
     if (!token) { setLien({ status: "expired", email: "", expiresAt: null }); return; }
-    fetch(`/api/auth/set-password?token=${encodeURIComponent(token)}&type=particulier`)
+    fetch(`/api/auth/set-password?token=${encodeURIComponent(token)}&type=${type}`)
       .then(async (reponse) => {
         const data = await reponse.json().catch(() => ({}));
         if (!reponse.ok) throw new Error(data.error || "Lien invalide");
         setLien({ status: "ok", email: data.email || "", expiresAt: data.expiresAt || null });
       })
       .catch(() => setLien({ status: "expired", email: "", expiresAt: null }));
-  }, [token]);
+  }, [token, type]);
 
   const regles = verifierMotDePasse(password, lien.email);
   const pret = regles.ok && confirm === password;
@@ -140,7 +146,7 @@ export function NouveauMotDePasseClient({ token, app = null }) {
     if (confirm !== password) { setEtat({ status: "idle", error: "Les deux mots de passe ne sont pas identiques." }); return; }
     setEtat({ status: "saving", error: "" });
     try {
-      const data = await envoyer("/api/auth/set-password", { token, mode: "reset", password, accountType: "particulier" });
+      const data = await envoyer("/api/auth/set-password", { token, mode: "reset", password, accountType: type });
       const email = data.email || lien.email;
       if (depuisApp) { setEtat({ status: "done", error: "", email }); return; }
       // Connexion immédiate avec le nouveau mot de passe (PRO-00.1).
@@ -160,7 +166,7 @@ export function NouveauMotDePasseClient({ token, app = null }) {
   if (lien.status === "loading") {
     return <ClientAuthCadre titre="Nouveau mot de passe">{() => <p className="kc-p">Vérification du lien…</p>}</ClientAuthCadre>;
   }
-  if (lien.status === "expired") return <LienExpireClient emailInitial={lien.email} app={app} />;
+  if (lien.status === "expired") return <LienExpireClient emailInitial={lien.email} app={app} accountType={type} />;
   if (etat.status === "done") {
     return (
       <ClientAuthCadre titre="Mot de passe enregistré">
@@ -216,6 +222,29 @@ export function NouveauMotDePasseClient({ token, app = null }) {
           </button>
           {limite ? <p className="kc-s">Lien valable jusqu'à {limite}. Après : refaire « Mot de passe oublié ».</p> : null}
         </form>
+      )}
+    </ClientAuthCadre>
+  );
+}
+
+// Lien e-mail Supabase expiré ou déjà utilisé, arrivé sur l'accueil
+// (lib/auth-link-redirect.js). Rien dans le lien ne dit s'il vient de l'app
+// Koji ou de Koji Pro : la personne choisit. Ces liens ne viennent que des
+// apps, d'où accountType="entreprise" et app="koji" pour Koji (compte de
+// l'app, table Supabase `users`).
+export function LienSupabaseExpireClient() {
+  const [choix, setChoix] = useState("");
+  if (choix === "koji") return <LienExpireClient app="koji" accountType="entreprise" />;
+  return (
+    <ClientAuthCadre titre="Lien expiré" sousTitre="demandez-en un nouveau">
+      {(tel) => (
+        <div className="kc3-spc">
+          {tel ? null : <div><span className="kc-ey">Koji</span><h1 className="kc-h">Ce lien ne fonctionne plus</h1></div>}
+          <p className="kc-p">Il a expiré ou a déjà servi. Aucune donnée n'est perdue : demandez-en un nouveau.</p>
+          <p className="kc-p">Quelle app utilisez-vous ?</p>
+          <button type="button" className="kc-btn" onClick={() => setChoix("koji")}>Koji, pour mes projets</button>
+          <Link className="kc-sec" href="/forgot-password?type=entreprise">Koji Pro, pour mon entreprise</Link>
+        </div>
       )}
     </ClientAuthCadre>
   );

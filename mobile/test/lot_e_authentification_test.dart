@@ -81,8 +81,10 @@ void main() {
 
     test('« Décrire un projet » reste dans l\'app (n° 9)', () {
       expect(cheminDecrireProjet(sessionOuverte: true), '/client/marketplace/new');
-      expect(cheminDecrireProjet(sessionOuverte: false),
-          '/signup?next=${Uri.encodeQueryComponent('/client/marketplace/new')}');
+      // Messagerie n° 3 : l'assistant s'ouvre sans compte, l'espace se crée
+      // à l'analyse ou à la publication.
+      expect(cheminDecrireProjet(sessionOuverte: false), '/client/marketplace/new');
+      expect(redirectionClient(Uri.parse('/client/marketplace/new'), sessionApp: false, sessionSite: false), isNull);
     });
   });
 

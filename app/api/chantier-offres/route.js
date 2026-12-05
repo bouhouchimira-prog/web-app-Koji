@@ -181,8 +181,12 @@ export async function POST(request) {
   // Jamais bloquant : une conversation introuvable (log echoue, vieux
   // navigateur sans conversationId...) ne doit jamais empecher la
   // publication de l'offre elle-meme.
+  // Audit B15 (5 déc.) : le lien passe par le brouillon (offer.draftId ↔
+  // ai_conversations.draft_id, lu par app/api/admin/conversations). L'ancien
+  // journal db.radarConversations n'est plus écrit ; il n'est relié ici que
+  // pour une publication sans brouillon (ancienne page encore ouverte).
   const conversationId = String(body.conversationId || "").trim();
-  if (conversationId && Array.isArray(db.radarConversations)) {
+  if (!offer.draftId && conversationId && Array.isArray(db.radarConversations)) {
     const conversation = db.radarConversations.find((c) => c.id === conversationId && c.userId === userId);
     if (conversation) conversation.chantierOffreId = offer.id;
   }

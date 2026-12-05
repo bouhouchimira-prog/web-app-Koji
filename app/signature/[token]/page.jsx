@@ -7,6 +7,7 @@ import { CHARTE_CLIENT } from "../../../components/ClientTopbar";
 import { SignatureDevisClient } from "../../../components/SignatureDevisClient";
 import { RetractationDevis } from "../../../components/RetractationDevis";
 import { NouveauLienSignature } from "../../../components/NouveauLienSignature";
+import { DemandeModificationDevis } from "../../../components/DemandeModificationDevis";
 import { formulaireRetractation } from "../../../lib/signature-lieu";
 import "../../client/cli02.css";
 import "./signature.css";
@@ -162,6 +163,20 @@ export default function SignatureParLien() {
     window.scrollTo({ top: 0, behavior: "smooth" });
   }
 
+  // « Demander une modification » (PRO-03.6 ; audit 5, n° 31) : même
+  // enregistrement que Koji Client, par la session du lien.
+  async function demanderModification(texte) {
+    const r = await fetch(`/api/signatures/${encodeURIComponent(token)}/modification`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ texte })
+    });
+    if (r.status === 401) { window.location.replace(`/signature/login?signatureToken=${encodeURIComponent(token)}`); return ""; }
+    const data = await r.json().catch(() => ({}));
+    if (!r.ok) throw new Error(data.error || "La demande n'est pas partie. Réessayez.");
+    return data.confirmation;
+  }
+
   const devis = vue?.devis;
   const entreprise = devis?.entreprise?.nom || "";
   const retracte = Boolean(quote?.retracteLe);
@@ -269,6 +284,7 @@ export default function SignatureParLien() {
             identite={{ nom: vue.nom, emailMasque: vue.emailMasque }}
             onSigner={signer}
             libelleSignature="Signez ici à la souris, ou au doigt sur votre téléphone"
+            suite={<DemandeModificationDevis onEnvoyer={demanderModification} />}
           />
         </div>
       </div>

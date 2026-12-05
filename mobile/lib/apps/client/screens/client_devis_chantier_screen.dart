@@ -7,6 +7,7 @@ import 'package:koji/app/koji_web_api_client.dart';
 import 'package:koji/app/koji_web_api_config.dart';
 import 'package:koji/apps/client/client_chantier_suivi.dart';
 import 'package:koji/apps/client/client_chantier_widgets.dart';
+import 'package:koji/apps/client/client_devis_demandes.dart';
 import 'package:koji/apps/client/client_fin_chantier.dart';
 import 'package:koji/apps/client/client_paiement_en_ligne.dart';
 import 'package:koji/apps/client/client_photos_chantier.dart';
@@ -407,6 +408,48 @@ class _ClientDevisChantierScreenState
     }
   }
 
+  /// « Signer l'avenant » : la page de signature de l'avenant sur le site
+  /// (même écran et mêmes preuves que le lien reçu par e-mail).
+  Future<void> _ouvrirLienSite(String lien) async {
+    final uri = Uri.tryParse('${KojiWebApiConfig.baseUrl}$lien');
+    if (uri == null) return;
+    try {
+      await launchUrl(uri, mode: LaunchMode.externalApplication);
+    } catch (_) {
+      _dire("Impossible d'ouvrir l'avenant.");
+    }
+  }
+
+  /// Avenants du devis signé (PRO-05 ; audit 5, n° 57) : à signer, signés,
+  /// refusés ou expirés, avec le PDF.
+  List<Widget> _avenants() {
+    final avenants =
+        ref.watch(clientAvenantsDevisProvider(widget.quoteId)).valueOrNull ??
+            const <Map<String, dynamic>>[];
+    if (avenants.isEmpty) return const [];
+    return [
+      const ClSection('Avenants'),
+      for (final a in avenants) ...[
+        ClRangee(
+          icone: ClIcones.document,
+          titre: '${texteSite(a['titre'])}'
+              '${a['etat'] == 'a_signer' ? ' · à signer' : a['etat'] == 'signe' ? ' · signé' : ''}',
+          detail: [texteSite(a['detail']), texteSite(a['motif'])]
+              .where((t) => t.isNotEmpty)
+              .join(' · '),
+        ),
+        if (a['etat'] == 'a_signer' && texteSite(a['lienSignature']).isNotEmpty)
+          ClBouton("Signer l'avenant",
+              onPressed: () => _ouvrirLienSite(texteSite(a['lienSignature']))),
+        if (texteSite(a['pdf']).isNotEmpty)
+          ClBouton('Télécharger le PDF',
+              secondaire: true,
+              onPressed: () =>
+                  _ouvrirFichier(texteSite(a['pdf']), texteSite(a['titre']))),
+      ],
+    ];
+  }
+
   // ─── Devis ──────────────────────────────────────────────────────────
 
   List<Widget> _ongletDevis(
@@ -479,6 +522,7 @@ class _ClientDevisChantierScreenState
         if (devis['etat'] == 'signe')
           ClNote('Le devis est établi et signé avec $entreprise. Koji '
               'conserve la preuve de signature (date, heure, appareil).'),
+        if (devis['etat'] == 'signe') ..._avenants(),
       ],
     ];
   }
@@ -592,6 +636,12 @@ class _ClientDevisChantierScreenState
       ClBouton('Signer le devis',
           charge: _envoi,
           onPressed: complet ? () => _signer(regles) : null),
+      // « Demander une modification » (PRO-03.6 ; audit 5, n° 31) : la
+      // demande part dans le fil du devis, l'entreprise est prévenue.
+      ClDemandeModification(
+          onEnvoyer: (texte) => ref
+              .read(clientDevisDemandesProvider)
+              .demanderModification(widget.quoteId, texte)),
       if (contact.isNotEmpty)
         ClBouton("Poser une question à l'entreprise",
             secondaire: true, onPressed: () => _contacter(contact)),
@@ -986,15 +1036,27 @@ class _DocDevis extends StatelessWidget {
   }
 }
 
-/// Écarts avec la version précédente (`.kc2-ecarts`).
-class _Ecarts extends StatelessWidget {
+/// Écarts avec la version précédente (`.kc2-ecarts`), et « Voir la
+/// version 1 en entier » en lecture seule, comme la page du lien
+/// (PRO-03.6 ; audit 5, n° 32).
+class _Ecarts extends StatefulWidget {
   const _Ecarts(this.changements);
 
   final Map<String, dynamic> changements;
 
   @override
+  State<_Ecarts> createState() => _EcartsState();
+}
+
+class _EcartsState extends State<_Ecarts> {
+  bool _avantEnEntier = false;
+
+  @override
   Widget build(BuildContext context) {
+    final changements = widget.changements;
     final avant = mapSite(changements['avant']);
+    final lignesAvant = listeSite(avant['lignes']);
+    final titreAvant = texteSite(avant['titre']);
     Widget rangee(Widget gauche, String droite) => Padding(
           padding: const EdgeInsets.only(bottom: 6),
           child: Row(
@@ -1046,6 +1108,60 @@ class _Ecarts extends StatelessWidget {
               child: Text(texteSite(changements['note']),
                   style: ClCharte.texte(12, couleur: ClCharte.gris)),
             ),
+          if (lignesAvant.isNotEmpty && titreAvant.isNotEmpty) ...[
+            Padding(
+              padding: const EdgeInsets.only(bottom: 6),
+              child: Align(
+                alignment: Alignment.centerLeft,
+                child: ClLien(
+                  _avantEnEntier
+                      ? 'Masquer la ${titreAvant.toLowerCase()}'
+                      : 'Voir la ${titreAvant.toLowerCase()} en entier',
+                  taille: 13,
+                  onTap: () =>
+                      setState(() => _avantEnEntier = !_avantEnEntier),
+                ),
+              ),
+            ),
+            if (_avantEnEntier)
+              Semantics(
+                label: '$titreAvant, lecture seule',
+                container: true,
+                child: Container(
+                  margin: const EdgeInsets.only(bottom: 8),
+                  padding: const EdgeInsets.fromLTRB(12, 8, 12, 4),
+                  decoration: BoxDecoration(
+                    color: ClCharte.blanc,
+                    border: Border.all(color: ClCharte.ligne),
+                  ),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      Text('$titreAvant · travaux',
+                          style: ClCharte.texte(12,
+                              couleur: ClCharte.gris,
+                              graisse: FontWeight.w600)),
+                      const SizedBox(height: 4),
+                      for (final l in lignesAvant)
+                        Padding(
+                          padding: const EdgeInsets.only(bottom: 6),
+                          child: Row(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Expanded(
+                                  child: Text(texteSite(l['libelle']),
+                                      style: ClCharte.texte(13))),
+                              const SizedBox(width: 12),
+                              Text(texteSite(l['montantHt']),
+                                  style: ClCharte.texte(13)),
+                            ],
+                          ),
+                        ),
+                    ],
+                  ),
+                ),
+              ),
+          ],
         ],
       ),
     );

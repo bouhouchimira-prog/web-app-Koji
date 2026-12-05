@@ -4,28 +4,106 @@ import 'package:supabase_flutter/supabase_flutter.dart';
 import 'package:url_launcher/url_launcher.dart';
 
 import 'package:koji/app/koji_web_api_config.dart';
+import 'package:koji/design/koji_client_charte.dart';
 
 // Règles de connexion et d'inscription communes aux deux apps (audit du
 // 1er déc. 2026, lot E) : mêmes règles du mot de passe que le site
 // (lib/password-rules.js), reconnaissance des erreurs de Supabase, accord
 // aux conditions avec l'information RGPD (lib/consentement-inscription.js).
 
+/// Les trois règles affichées sous le champ et cochées en direct, mêmes
+/// libellés que le site (REGLES_MOT_DE_PASSE de lib/password-rules.js).
+const reglesMotDePasse = <(String, String)>[
+  ('longueur', '8 caractères au moins'),
+  ('lettreChiffre', 'Une lettre et un chiffre'),
+  ('pasEmail', 'Pas votre e-mail ni « koji »'),
+];
+
+/// Chaque règle respectée ou non (verifierMotDePasse du site).
+Map<String, bool> verifierMotDePasse(String motDePasse, [String email = '']) {
+  final bas = motDePasse.toLowerCase();
+  final local = email.trim().split('@').first.toLowerCase();
+  return {
+    'longueur': motDePasse.length >= 8,
+    'lettreChiffre': RegExp(r'\p{L}', unicode: true).hasMatch(motDePasse) &&
+        RegExp(r'\d').hasMatch(motDePasse),
+    'pasEmail': motDePasse.isNotEmpty &&
+        !bas.contains('koji') &&
+        !(local.length >= 3 && bas.contains(local)),
+  };
+}
+
 /// Erreur du mot de passe choisi, ou nul : 8 caractères, une lettre et un
 /// chiffre, ni l'e-mail ni « koji » (audit n° 14 et 15).
 String? regleMotDePasse(String motDePasse, [String email = '']) {
-  if (motDePasse.length < 8) {
+  final r = verifierMotDePasse(motDePasse, email);
+  if (r['longueur'] != true) {
     return 'Le mot de passe doit contenir au moins 8 caractères.';
   }
-  if (!RegExp(r'\p{L}', unicode: true).hasMatch(motDePasse) ||
-      !RegExp(r'\d').hasMatch(motDePasse)) {
+  if (r['lettreChiffre'] != true) {
     return 'Le mot de passe doit contenir au moins une lettre et un chiffre.';
   }
-  final bas = motDePasse.toLowerCase();
-  final local = email.split('@').first.toLowerCase();
-  if (bas.contains('koji') || (local.length >= 3 && bas.contains(local))) {
+  if (r['pasEmail'] != true) {
     return 'Le mot de passe ne doit contenir ni votre e-mail ni « koji ».';
   }
   return null;
+}
+
+/// Les trois règles du mot de passe, cochées au fur et à mesure de la
+/// saisie, dans la charte Client (comme `.kc-auth-regles` du site, audit
+/// n° 15) : carré vide, puis carré marine quand la règle est respectée.
+class ClReglesMotDePasse extends StatelessWidget {
+  const ClReglesMotDePasse({super.key, required this.motDePasse, this.email = ''});
+
+  final String motDePasse;
+  final String email;
+
+  @override
+  Widget build(BuildContext context) {
+    final r = verifierMotDePasse(motDePasse, email);
+    return Semantics(
+      label: 'Règles du mot de passe',
+      container: true,
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          for (final (id, libelle) in reglesMotDePasse)
+            Padding(
+              padding: const EdgeInsets.only(bottom: 6),
+              child: Row(
+                children: [
+                  Container(
+                    key: ValueKey('regle-$id-${r[id] == true ? 'ok' : 'non'}'),
+                    width: 14,
+                    height: 14,
+                    padding: const EdgeInsets.all(3),
+                    decoration: BoxDecoration(
+                      color: ClCharte.blanc,
+                      border: Border.all(
+                          color: r[id] == true
+                              ? ClCharte.marine
+                              : const Color(0xFFB9BBC6)),
+                    ),
+                    child: r[id] == true
+                        ? const ColoredBox(color: ClCharte.marine)
+                        : null,
+                  ),
+                  const SizedBox(width: 8),
+                  Expanded(
+                    child: Text(libelle,
+                        style: ClCharte.texte(13,
+                            couleur: r[id] == true
+                                ? ClCharte.marine
+                                : ClCharte.gris)),
+                  ),
+                ],
+              ),
+            ),
+        ],
+      ),
+    );
+  }
 }
 
 String _message(Object e) =>

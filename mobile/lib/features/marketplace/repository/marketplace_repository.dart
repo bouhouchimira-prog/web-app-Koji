@@ -316,6 +316,7 @@ class MarketplaceRepository {
     String? draftId,
     List<String> photos = const [],
     String prenom = '',
+    Map<String, dynamic>? donnees,
   }) {
     return _api.postSse('/api/radar-chat', {
       'turns': turns,
@@ -323,12 +324,28 @@ class MarketplaceRepository {
       if (draftId != null && draftId.isNotEmpty) 'draftId': draftId,
       'photos': photos,
       'prenom': prenom,
+      // Visiteur sans compte : le brouillon gardé par l'app, renvoyé par le
+      // site à chaque tour (`donnees` de l'évènement done).
+      if (donnees != null) 'donnees': donnees,
     });
   }
 
   /// Fetches the finished draft once the assistant calls terminer_collecte
   /// (SSE "done" event, finished: true) — its `data` is the recap shown to
   /// the particulier before launching the expertise.
+  /// Proposition de Koji acceptée ou retirée depuis le panneau « Votre
+  /// projet » (PATCH /api/radar-chat/draft/{id}, maquette PRO-13.5) :
+  /// [action] « accepter » ou « retirer ». Renvoie le panneau à jour.
+  Future<Map<String, dynamic>> repondreProposition(
+      String draftId, String cle, String action) async {
+    final data = await _api.patchJson(
+      '/api/radar-chat/draft/${Uri.encodeComponent(draftId)}',
+      {'proposition': cle, 'action': action},
+    ) as Map<String, dynamic>;
+    final projet = data['projet'];
+    return projet is Map ? Map<String, dynamic>.from(projet) : const {};
+  }
+
   Future<Map<String, dynamic>> getChatDraft(String draftId) async {
     final data =
         await _api.get('/api/radar-chat/draft/$draftId') as Map<String, dynamic>;
@@ -427,6 +444,35 @@ class MarketplaceRepository {
       'message': message,
     }) as Map<String, dynamic>;
     return data['message'] as Map<String, dynamic>;
+  }
+
+  /// Photo ou PDF joint dans le fil Radar avec cette entreprise (audit du
+  /// 1er déc., ligne 20) : `piece` = { nom, dataUrl }, [message] facultatif.
+  Future<Map<String, dynamic>> sendPiece(
+    String offerId, {
+    required String entrepriseUserId,
+    required Map<String, String> piece,
+    String message = '',
+  }) async {
+    final data = await _api.postJson('/api/marketplace/offres/$offerId/messages', {
+      'entrepriseUserId': entrepriseUserId,
+      'message': message,
+      'piece': piece,
+    }) as Map<String, dynamic>;
+    return data['message'] as Map<String, dynamic>;
+  }
+
+  /// Photo ou PDF joint dans un fil « devis:<id> » ou « kojipage:<id> »
+  /// (POST /api/client/messages).
+  Future<Map<String, dynamic>> sendFilPiece(
+      String fil, Map<String, String> piece,
+      {String message = ''}) async {
+    final data = await _api.postJson('/api/client/messages', {
+      'fil': fil,
+      'message': message,
+      'piece': piece,
+    }) as Map<String, dynamic>;
+    return (data['message'] as Map?)?.cast<String, dynamic>() ?? const {};
   }
 
   /// Proposition de visite par le particulier. Demande publiée avec la ville

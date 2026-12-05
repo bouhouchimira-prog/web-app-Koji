@@ -1,9 +1,6 @@
-import 'dart:convert';
-
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
-import 'package:image_picker/image_picker.dart';
 import 'package:url_launcher/url_launcher.dart';
 
 import 'package:koji/app/koji_pro_api.dart';
@@ -13,6 +10,7 @@ import 'package:koji/design/koji_tokens.dart';
 import 'package:koji/design/koji_widgets.dart';
 import 'package:koji/features/depenses/depenses_logic.dart' show Json, num2;
 import 'package:koji/features/factures/factures_widgets.dart' show errorText, showFacturesMessage;
+import 'package:koji/features/marketplace/piece_jointe.dart' show PieceChoisie, PieceRefusee, choisirPieceProvider;
 import 'package:koji/features/moderation/moderation.dart';
 
 // Messages de Koji Pro (maquette PRO-12, téléphone) sur l'API du site
@@ -55,10 +53,22 @@ class MessagesRepository {
   Future<Json> relancer(String offreId, String texte) => _api.post('/api/marketplace/offres/$offreId/messages', {'message': texte, 'relance': true});
   /// « Proposer un autre créneau » dans un fil du Radar (maquette PRO-04).
   Future<Json> proposerCreneau(String offreId, DateTime quand) => _api.post('/api/marketplace/offres/$offreId/messages', {'kind': 'rdv_proposal', 'rdvDate': quand.toUtc().toIso8601String()});
-  /// Photo jointe dans un fil du Radar (data URL, 4 Mo au plus), lue par le
-  /// client dans Koji (audit du 1er déc., ligne 20).
-  Future<Json> joindre(String offreId, {required String nom, required String dataUrl, String texte = ''}) =>
-      _api.post('/api/marketplace/offres/$offreId/messages', {'message': texte, 'piece': {'nom': nom, 'dataUrl': dataUrl}});
+  /// Photo ou PDF joint (data URL, 4 Mo au plus), lu par le client dans
+  /// Koji (audit du 1er déc., ligne 20) : fil du Radar, d'un devis, ou d'une
+  /// demande KojiPage reliée à un espace Koji ; mêmes routes que l'envoi.
+  Future<Json> joindre(Json fil, {required String nom, required String dataUrl, String texte = ''}) {
+    final piece = {'nom': nom, 'dataUrl': dataUrl};
+    if (_s(fil['leadId']).isNotEmpty) return _api.post('/api/kojipage/demandes', {'action': 'repondre', 'id': fil['leadId'], 'texte': texte, 'piece': piece});
+    if (_s(fil['quoteId']).isNotEmpty) return _api.post('/api/quotes/${fil['quoteId']}/messages', {'texte': texte, 'piece': piece});
+    return _api.post('/api/marketplace/offres/${fil['offreId']}/messages', {'message': texte, 'piece': piece});
+  }
+  /// « Réécrire avec Koji » (maquette PRO-04, audit n° 37) : le message au
+  /// client reformulé par /api/marketplace/reecrire (réservé aux comptes
+  /// Koji Pro) ; l'artisan relit et envoie lui-même.
+  Future<String> reecrire(String texte, {String metier = '', String ville = ''}) async {
+    final r = await _api.post('/api/marketplace/reecrire', {'texte': texte, if (metier.isNotEmpty) 'metier': metier, if (ville.isNotEmpty) 'ville': ville});
+    return _s(r['texte']);
+  }
   Future<Json> traduire(List<String> textes, String vers, {String depuis = ''}) => _api.post('/api/traduire', {'textes': textes, 'vers': vers, if (depuis.isNotEmpty) 'depuis': depuis, 'genre': 'message'});
   Future<Json> suggestion(String cle, String decision) => _api.patch('/api/messages', {'action': 'suggestion', 'fil': cle, 'decision': decision});
 }
@@ -284,22 +294,41 @@ class _FilScreenState extends ConsumerState<FilScreen> {
     return quand;
   }
 
-  /// Photo de la galerie, réduite avant l'envoi (limite de 4 Mo du serveur).
-  Future<void> _joindrePhoto(String offreId) async {
-    final XFile? photo;
+  /// Photo de la galerie (réduite) ou PDF de 3 Mo au plus (limite de 4 Mo
+  /// du serveur).
+  Future<void> _joindrePiece(Json fil) async {
+    final PieceChoisie? piece;
     try {
-      photo = await ImagePicker().pickImage(source: ImageSource.gallery, maxWidth: 2000, maxHeight: 2000, imageQuality: 80);
+      piece = await ref.read(choisirPieceProvider)(context);
+    } on PieceRefusee catch (e) {
+      if (mounted) showFacturesMessage(context, e.message);
+      return;
     } catch (_) {
-      if (mounted) showFacturesMessage(context, "La galerie n'a pas pu s'ouvrir.");
+      if (mounted) showFacturesMessage(context, "Le fichier n'a pas pu être lu.");
       return;
     }
-    if (photo == null) return;
-    final octets = await photo.readAsBytes();
-    final nom = photo.name.isEmpty ? 'photo.jpg' : photo.name;
-    final type = nom.toLowerCase().endsWith('.png') ? 'image/png' : 'image/jpeg';
+    if (piece == null || !mounted) return;
     final texte = _texte.text.trim();
-    await _faire(() => ref.read(messagesRepositoryProvider).joindre(offreId, nom: nom, dataUrl: 'data:$type;base64,${base64Encode(octets)}', texte: texte), ok: 'Photo envoyée.');
+    await _faire(() => ref.read(messagesRepositoryProvider).joindre(fil, nom: piece!.nom, dataUrl: piece.dataUrl, texte: texte), ok: 'Pièce jointe envoyée.');
     if (texte.isNotEmpty) _texte.clear();
+  }
+
+  bool _reecriture = false;
+
+  /// « Réécrire avec Koji » : le brouillon remplacé par la version de Koji,
+  /// à relire avant l'envoi. Rien ne part sans l'artisan.
+  Future<void> _reecrire(Json fil, Json ctx) async {
+    final texte = _texte.text.trim();
+    if (texte.isEmpty || _reecriture) return;
+    setState(() => _reecriture = true);
+    try {
+      final propre = await ref.read(messagesRepositoryProvider).reecrire(texte, metier: _s(ctx['chantier']));
+      if (mounted && propre.trim().isNotEmpty) setState(() => _texte.text = propre);
+    } catch (e) {
+      if (mounted) showFacturesMessage(context, errorText(e));
+    } finally {
+      if (mounted) setState(() => _reecriture = false);
+    }
   }
 
   Future<void> _faire(Future<Json> Function() appel, {String? ok}) async {
@@ -416,22 +445,34 @@ class _FilScreenState extends ConsumerState<FilScreen> {
             TextButton(onPressed: () => setState(() { _texte.text = _apercu!; _apercu = null; _apercuOriginal = ''; }), child: const Text('Corriger la traduction')),
           ]),
         ],
-        // Fil du Radar : autre créneau de visite et photo jointe.
-        if (!bloque && _s(fil['offreId']).isNotEmpty)
+        // Fil du Radar : autre créneau de visite. Photo ou PDF joint : fils
+        // Radar, devis et demandes KojiPage reliées à un espace Koji.
+        if (!bloque && (_s(fil['offreId']).isNotEmpty || _s(fil['quoteId']).isNotEmpty || (_s(fil['leadId']).isNotEmpty && fil['espaceKoji'] == true)))
           Wrap(spacing: 4, children: [
-            TextButton.icon(
-              onPressed: _busy
-                  ? null
-                  : () async {
-                      final quand = await _choisirCreneau();
-                      if (quand != null) await _faire(() => repo.proposerCreneau(_s(fil['offreId']), quand), ok: 'Créneau proposé au client.');
-                    },
-              icon: const Icon(Icons.event_outlined, size: 18),
-              label: const Text('Proposer un autre créneau'),
-            ),
-            TextButton.icon(onPressed: _busy ? null : () => _joindrePhoto(_s(fil['offreId'])), icon: const Icon(Icons.attach_file, size: 18), label: const Text('Joindre une photo')),
+            if (_s(fil['offreId']).isNotEmpty)
+              TextButton.icon(
+                onPressed: _busy
+                    ? null
+                    : () async {
+                        final quand = await _choisirCreneau();
+                        if (quand != null) await _faire(() => repo.proposerCreneau(_s(fil['offreId']), quand), ok: 'Créneau proposé au client.');
+                      },
+                icon: const Icon(Icons.event_outlined, size: 18),
+                label: const Text('Proposer un autre créneau'),
+              ),
+            TextButton.icon(onPressed: _busy ? null : () => _joindrePiece(fil), icon: const Icon(Icons.attach_file, size: 18), label: const Text('Joindre une photo ou un PDF')),
           ]),
         if (!bloque) KojiField(label: 'Écrire à ${fil['titre']}', controller: _texte, maxLines: 3),
+        // « Réécrire avec Koji » sur un fil du Radar (PRO-04, audit n° 37).
+        if (!bloque && _s(fil['offreId']).isNotEmpty)
+          Align(
+            alignment: Alignment.centerLeft,
+            child: TextButton.icon(
+              onPressed: _busy || _reecriture ? null : () => _reecrire(fil, ctx),
+              icon: const Icon(Icons.auto_fix_high_outlined, size: 18),
+              label: Text(_reecriture ? 'Koji réécrit…' : 'Réécrire avec Koji'),
+            ),
+          ),
         if (!bloque) KojiButton(
           label: 'Envoyer',
           expand: true,

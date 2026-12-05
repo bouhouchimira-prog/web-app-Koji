@@ -8,8 +8,8 @@ import { buildRadarSystemPrompt } from "../../../lib/radar-chat-prompt";
 import { readDb } from "../../../lib/db";
 import { ADMIN_INSTRUCTION_TOOL, requesterIsAdmin } from "../../../lib/ai-assistant-instructions";
 import { logConversationSafely } from "../../../lib/ai-chat-logs";
-import { historiqueBorne, limiteurIA, messageLimiteIA } from "../../../lib/limite-ia";
-import { resumeProjet, tourRadar } from "../../../lib/radar-chat-engine";
+import { autoriserVisiteur, historiqueBorne, ipDeLaRequete, limiteurIA, messageLimiteIA } from "../../../lib/limite-ia";
+import { MESSAGE_ASSISTANT_INDISPONIBLE, brouillonVisiteur, resumeProjet, tourRadar } from "../../../lib/radar-chat-engine";
 
 // Assistant Radar des Chantiers côté particulier (web app/client/radar/new,
 // app Koji marketplace_new_screen.dart) : un seul system prompt
@@ -43,8 +43,16 @@ function prenomDuCompte(requester, envoye) {
 export async function POST(request) {
   const body = await request.json().catch(() => ({}));
   const portalUserId = await getVerifiedPortalUserId(request, body);
-  if (!portalUserId) return badRequest("Session expirée. Reconnectez-vous.", 401);
-  if (!process.env.ANTHROPIC_API_KEY) return badRequest("L'assistant IA n'est pas configuré (clé API manquante).", 500);
+  // Jamais de détail technique au particulier (audit B13) : la cause reste
+  // dans le journal du serveur.
+  if (!process.env.ANTHROPIC_API_KEY) {
+    console.error("[radar-chat] ANTHROPIC_API_KEY manquante");
+    return badRequest(MESSAGE_ASSISTANT_INDISPONIBLE, 503);
+  }
+  // Visiteur sans compte (CTA « Décrire mon projet ») : plus de « Session
+  // expirée » en impasse, il discute avec l'assistant ; rien n'est lu ni
+  // écrit en base pour lui (voir visiteur() plus bas).
+  if (!portalUserId) return visiteur(request, body);
 
   // Limite d'appels et historique borné (revue du 30 nov.).
   const limite = limiteurIA.autoriser(`radar:${portalUserId}`);
@@ -64,7 +72,7 @@ export async function POST(request) {
     if (!draft) draft = await createDraft({ userId: portalUserId, conversationId });
   } catch (err) {
     console.error("[radar-chat] brouillon :", err.message);
-    return badRequest("L'assistant est momentanément indisponible. Réessayez dans un instant.", 500);
+    return badRequest(MESSAGE_ASSISTANT_INDISPONIBLE, 500);
   }
 
   if (draft.status === "termine") {
@@ -76,7 +84,7 @@ export async function POST(request) {
     );
   }
 
-  const newPhotos = (Array.isArray(body.photos) ? body.photos : []).filter((p) => typeof p === "string").slice(0, 8);
+  const newPhotos = photosDuTour(body);
   // Les photos sont un simple attachement, jamais une décision de l'IA :
   // enregistrées dès qu'elles arrivent, avec celles déjà connues.
   if (newPhotos.length > 0) {
@@ -94,34 +102,73 @@ export async function POST(request) {
   const isAdmin = requesterIsAdmin(requester?.email);
   const tools = isAdmin ? [...RADAR_TOOLS, ADMIN_INSTRUCTION_TOOL] : RADAR_TOOLS;
   const prenom = prenomDuCompte(requester, body.prenom);
-  const anthropic = new Anthropic({ apiKey: process.env.ANTHROPIC_API_KEY });
 
+  return flux({
+    tools,
+    buildSystem: (d) => buildRadarSystemPrompt({ draft: d, prenom, db, isAdmin }),
+    executeTool: (name, input, draftId) => executeRadarTool(name, input, { draftId, db, store: { updateDraftData, finishDraft } }),
+    getDraft,
+    // Ce que l'IA a vu sur une photo, gardé pour la suite (audit B8).
+    updateDraftData,
+    // Journal admin : la conversation lisible, jamais bloquant.
+    log: (allTurns, d) => logConversationSafely({
+      kind: "radar",
+      conversationId,
+      particulierUserId: portalUserId,
+      draftId: d.id,
+      turns: allTurns.map(({ role, text }) => ({ role, text: text || (role === "user" ? "(photo jointe)" : "") }))
+    })
+  }, { turns, photos: newPhotos, draft, conversationId });
+}
+
+function photosDuTour(body) {
+  return (Array.isArray(body.photos) ? body.photos : []).filter((p) => typeof p === "string").slice(0, 8);
+}
+
+// Un tour de l'assistant, diffusé en SSE.
+function flux(deps, tour) {
+  const anthropic = new Anthropic({ apiKey: process.env.ANTHROPIC_API_KEY });
   const encoder = new TextEncoder();
   const stream = new ReadableStream({
     async start(controller) {
       const send = (event, data) => controller.enqueue(encoder.encode(sseFrame(event, data)));
       try {
-        await tourRadar({
-          anthropic,
-          tools,
-          send,
-          buildSystem: (d) => buildRadarSystemPrompt({ draft: d, prenom, db, isAdmin }),
-          executeTool: (name, input, draftId) => executeRadarTool(name, input, { draftId, db, store: { updateDraftData, finishDraft } }),
-          getDraft,
-          // Journal admin : la conversation lisible, jamais bloquant.
-          log: (allTurns, d) => logConversationSafely({
-            kind: "radar",
-            conversationId,
-            particulierUserId: portalUserId,
-            draftId: d.id,
-            turns: allTurns.map(({ role, text }) => ({ role, text: text || (role === "user" ? "(photo jointe)" : "") }))
-          })
-        }, { turns, photos: newPhotos, draft, conversationId });
+        await tourRadar({ anthropic, send, ...deps }, tour);
       } finally {
         controller.close();
       }
     }
   });
-
   return new Response(stream, { headers: SSE_HEADERS });
+}
+
+// Visiteur sans compte. Le brouillon vit dans la page (`donnees`, relu de
+// façon stricte par donneesVisiteur) et repart dans `done` ; aucun
+// brouillon, journal ni compte n'est lu ou écrit en base (un `draftId`
+// envoyé est ignoré) ; jamais l'outil admin. Limite plus stricte, par
+// adresse IP et pour l'ensemble des visiteurs (lib/limite-ia.js). Le compte
+// est créé à l'analyse ou à la publication (InscriptionPublication).
+async function visiteur(request, body) {
+  const limite = autoriserVisiteur(ipDeLaRequete(request));
+  if (!limite.ok) return badRequest(messageLimiteIA(limite.reessayerDansS), 429);
+  const turns = historiqueBorne(body.turns, { max: 40 });
+  if (turns.length === 0 || turns[turns.length - 1].role !== "user") {
+    return badRequest("Message manquant.");
+  }
+  const conversationId = String(body.conversationId || "").slice(0, 80) || `radarchat-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
+  const photos = photosDuTour(body);
+  const memoire = brouillonVisiteur(body.donnees, photos);
+  // Consignes permanentes de l'admin, en lecture seulement.
+  let db = null;
+  try { db = await readDb(); } catch { /* sans les consignes */ }
+  const prenom = prenomDuCompte(null, body.prenom);
+
+  return flux({
+    tools: RADAR_TOOLS,
+    buildSystem: (d) => buildRadarSystemPrompt({ draft: d, prenom, db, isAdmin: false }),
+    executeTool: (name, input, draftId) => executeRadarTool(name, input, { draftId, db: null, store: memoire.store }),
+    getDraft: memoire.getDraft,
+    updateDraftData: memoire.store.updateDraftData,
+    renvoyerDonnees: true
+  }, { turns, photos, draft: memoire.draft, conversationId });
 }

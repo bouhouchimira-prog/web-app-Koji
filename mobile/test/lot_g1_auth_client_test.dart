@@ -64,7 +64,23 @@ void main() {
   testWidgets('inscription : règles du mot de passe, case jamais cochée, information RGPD', (tester) async {
     await _ouvrir(tester, KojiAuthTab.signup);
     expect(find.widgetWithText(ClBouton, 'Créer mon compte'), findsOneWidget);
-    expect(find.text('8 caractères, une lettre et un chiffre.'), findsOneWidget);
+    // Les trois règles du site (audit n° 15), cochées en direct.
+    expect(find.text('8 caractères au moins'), findsOneWidget);
+    expect(find.text('Une lettre et un chiffre'), findsOneWidget);
+    expect(find.text('Pas votre e-mail ni « koji »'), findsOneWidget);
+    expect(find.byKey(const ValueKey('regle-longueur-non')), findsOneWidget);
+    await tester.enterText(find.byType(TextField).at(0), 'moi@exemple.fr');
+    await tester.enterText(find.byType(TextField).at(1), 'koji2026');
+    await tester.pump();
+    expect(find.byKey(const ValueKey('regle-longueur-ok')), findsOneWidget);
+    expect(find.byKey(const ValueKey('regle-lettreChiffre-ok')), findsOneWidget);
+    expect(find.byKey(const ValueKey('regle-pasEmail-non')), findsOneWidget);
+    await tester.enterText(find.byType(TextField).at(1), 'Maison2026');
+    await tester.pump();
+    expect(find.byKey(const ValueKey('regle-pasEmail-ok')), findsOneWidget);
+    await tester.enterText(find.byType(TextField).at(0), '');
+    await tester.enterText(find.byType(TextField).at(1), '');
+    await tester.pump();
     expect(find.textContaining("J'accepte les", findRichText: true), findsOneWidget);
     expect(find.textContaining('politique de confidentialité', findRichText: true), findsOneWidget);
     _sansDecorations(tester);

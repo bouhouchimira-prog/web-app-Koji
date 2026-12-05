@@ -8,6 +8,8 @@ import { ETATS_DEMANDE, MOTIFS_DECLIN, budgetCompatibilite, clientAffiche, etatD
 import { demandesDe, messageDevisGuide, preparerBaseDevis, siteDe, urlsPhotos } from "../../../../lib/kojipage-serveur";
 import { notifierParticuliers } from "../../../../lib/notifications-particulier";
 import { notifReponseKojiPage } from "../../../../lib/fils-client";
+import { lirePiece, texteDePiece } from "../../../../lib/pieces-radar";
+import { enregistrerPieceKojiPage } from "../../../../lib/pieces-radar-serveur";
 
 // Demandes reçues par la KojiPage (maquette PRO-13.1) : réservées à
 // l'entreprise, sans jeton. Coordonnées complètes après la première
@@ -125,14 +127,26 @@ export async function POST(request) {
   };
 
   if (body.action === "repondre") {
-    const t = texte(body.texte, 2000);
+    // Photo ou PDF joint (audit messagerie n° 20) : seulement quand le
+    // client a un espace Koji, où il la lit (un e-mail ne la porte pas).
+    const lu = body.piece ? lirePiece(body.piece) : null;
+    if (lu?.erreur) return badRequest(lu.erreur);
+    if (lu && !espace) return badRequest("Ce client n'a pas d'espace Koji : la pièce jointe ne peut pas lui parvenir. Envoyez-la-lui par e-mail.");
+    const t = texte(body.texte, 2000) || (lu ? texteDePiece(lu.nom) : "");
     if (!t) return badRequest("Écrivez votre réponse.");
     if (!d.email && !espace) return badRequest("Ce client a laissé seulement son téléphone : appelez-le, puis notez « Client appelé ».");
+    let pieces = [];
+    if (lu) {
+      const r = await enregistrerPieceKojiPage(body.piece, { leadId: d.id });
+      if (r.erreur) return badRequest(r.erreur, 500);
+      pieces = [r.piece];
+    }
     if (d.email) {
-      const envoi = await sendClientMessageEmail({ to: d.email, subject: `${nom} · votre demande de devis`, message: `${t}\n\n${signature(webUser)}${piedKoji}`, replyTo }).catch(() => null);
+      const mention = pieces.length ? `\n\nPièce jointe : ${pieces[0].nom} (dans votre espace Koji)` : "";
+      const envoi = await sendClientMessageEmail({ to: d.email, subject: `${nom} · votre demande de devis`, message: `${t}${mention}\n\n${signature(webUser)}${piedKoji}`, replyTo }).catch(() => null);
       if (envoi && envoi.ok === false && !espace) return badRequest("L'e-mail n'est pas parti. Réessayez.");
     }
-    d.messages.push({ id: `${d.id}-${d.messages.length + 1}`, texte: t, le: maintenant, entreprise: true });
+    d.messages.push({ id: `${d.id}-${d.messages.length + 1}`, texte: t, le: maintenant, entreprise: true, ...(pieces.length ? { pieces } : {}) });
     d.reponduLe = d.reponduLe || maintenant;
     prevenirClient(t);
   } else if (body.action === "appele") {

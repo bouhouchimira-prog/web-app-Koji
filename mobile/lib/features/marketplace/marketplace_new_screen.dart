@@ -14,6 +14,7 @@ import 'package:koji/design/koji_client_charte.dart';
 import 'package:koji/design/koji_icons.dart';
 import 'package:koji/design/koji_tokens.dart';
 import 'package:koji/features/marketplace/marketplace_address.dart';
+import 'package:koji/features/marketplace/inscription_publication.dart';
 import 'package:koji/features/marketplace/marketplace_choice_list.dart';
 import 'package:koji/features/marketplace/marketplace_recap.dart';
 import 'package:koji/features/marketplace/providers/marketplace_providers.dart';
@@ -35,6 +36,35 @@ class _Turn {
 const double photoCoteMax = 1600;
 const int photoQualite = 70;
 
+/// Photos trop lourdes (413) : même texte que le site
+/// (MESSAGE_PHOTOS_TROP_LOURDES de lib/photo-compression.js, audit A6).
+const String messagePhotosTropLourdes =
+    'Vos photos sont trop lourdes pour être envoyées. Retirez-en une ou '
+    'deux, puis réessayez.';
+
+/// Message d'une erreur d'envoi : celui du site, ou [defaut] ; un envoi
+/// trop lourd parle des photos.
+String messageErreurEnvoi(Object err, String defaut) {
+  if (err is KojiWebApiException) {
+    return err.statusCode == 413 ? messagePhotosTropLourdes : err.message;
+  }
+  return defaut;
+}
+
+/// Une pièce du récapitulatif : nom, travaux, métiers détectés (gardés).
+class _PieceRecap {
+  _PieceRecap(String label, String resume, this.metiers)
+      : label = TextEditingController(text: label),
+        resume = TextEditingController(text: resume);
+  final TextEditingController label;
+  final TextEditingController resume;
+  final List<String> metiers;
+  void dispose() {
+    label.dispose();
+    resume.dispose();
+  }
+}
+
 /// Choix de la source d'une photo, remplaçable dans les tests.
 typedef ChoisirPhoto = Future<XFile?> Function(ImageSource source);
 
@@ -45,6 +75,31 @@ final choisirPhotoProvider = Provider<ChoisirPhoto>((ref) => (source) =>
       maxHeight: photoCoteMax,
       imageQuality: photoQualite,
     ));
+
+/// Ouverture de « Recevoir les propositions » (vrai : session ouverte),
+/// remplaçable dans les tests.
+typedef DemanderInscription = Future<bool> Function(
+    BuildContext context, String action);
+
+final demanderInscriptionProvider = Provider<DemanderInscription>(
+    (ref) => (context, action) =>
+        demanderInscriptionPublication(context, action: action));
+
+/// Proposition de Koji acceptée ou retirée par un visiteur sans compte : le
+/// champ changé dans le brouillon gardé par l'app (même règle que
+/// appliquerProposition de lib/radar-chat-engine.js), ou null si rien ne
+/// change.
+Map<String, dynamic>? appliquerPropositionVisiteur(
+    Map<String, dynamic> donnees, String cle, String action) {
+  if (action != 'accepter' && action != 'retirer') return null;
+  final texte = texteChamp(donnees[cle]);
+  final marque = RegExp(r'\s*\(\s*hypoth[eè]se\s+koji\s*\)', caseSensitive: false, unicode: true);
+  if (texte.isEmpty || !marque.hasMatch(texte)) return null;
+  final valeur = action == 'accepter'
+      ? texte.replaceAll(marque, '').replaceAllMapped(RegExp(r'\s+([,.;:])'), (m) => m[1]!).trim()
+      : '';
+  return {...donnees, cle: valeur};
+}
 
 /// AI publishing assistant + manual form. The IA mode implements the
 /// conversational flow of app/client/radar/new/page.jsx (SSE-driven
@@ -75,6 +130,11 @@ class _MarketplaceNewScreenState extends ConsumerState<MarketplaceNewScreen> {
   final _manualBudgetController = TextEditingController();
   late String _conversationId;
   String? _draftId;
+  // Visiteur sans compte (CTA « Décrire mon projet ») : le site n'écrit
+  // rien en base ; le brouillon vit ici et repart à chaque tour (`donnees`),
+  // comme app/client/radar/new/page.jsx. Le compte se crée à l'analyse ou
+  // à la publication (« Recevoir les propositions »).
+  Map<String, dynamic>? _donnees;
   final List<_Turn> _turns = [];
   String _streamingText = '';
   Map<String, dynamic>? _pendingChoice;
@@ -93,7 +153,19 @@ class _MarketplaceNewScreenState extends ConsumerState<MarketplaceNewScreen> {
   // Champs du récapitulatif, modifiables (audit D1) : un contrôleur par
   // champ rempli par l'assistant, et les pièces.
   final Map<String, TextEditingController> _champs = {};
-  final List<(TextEditingController, TextEditingController)> _pieces = [];
+  final List<_PieceRecap> _pieces = [];
+  // « Ajouts de dernière minute » (`complements`), relus et modifiables
+  // comme sur le site (audit D1) : élément et précision.
+  final List<(TextEditingController, TextEditingController)> _complements =
+      [];
+  // Le brouillon avait des pièces / des ajouts : la liste relue part telle
+  // quelle, même vidée (une pièce retirée ne revient pas).
+  bool _avaitPieces = false;
+  bool _avaitComplements = false;
+  // « Réessayer » après une erreur de l'assistant (audit B13).
+  (List<_Turn>, List<String>)? _dernierEnvoi;
+  bool _peutReessayer = false;
+  bool _propositionEnCours = false;
   // Photos du brouillon (reprise comprise, audit A7).
   List<String> _draftPhotos = [];
   // Photos retirées au récapitulatif (audit C6) : ni analysées ni publiées.
@@ -174,11 +246,15 @@ class _MarketplaceNewScreenState extends ConsumerState<MarketplaceNewScreen> {
       c.dispose();
     }
     _champs.clear();
-    for (final (a, b) in _pieces) {
+    for (final p in _pieces) {
+      p.dispose();
+    }
+    _pieces.clear();
+    for (final (a, b) in _complements) {
       a.dispose();
       b.dispose();
     }
-    _pieces.clear();
+    _complements.clear();
   }
 
   /// Prépare les champs modifiables du récapitulatif à partir des réponses.
@@ -192,10 +268,18 @@ class _MarketplaceNewScreenState extends ConsumerState<MarketplaceNewScreen> {
         _champs[champ.cle] = TextEditingController(text: valeur);
       }
     }
-    for (final r in piecesDuBrouillon(data['rooms'])) {
-      _pieces.add((
-        TextEditingController(text: '${r['label']}'),
-        TextEditingController(text: '${r['summary']}'),
+    final rooms = piecesDuBrouillon(data['rooms']);
+    _avaitPieces = rooms.isNotEmpty;
+    for (final r in rooms) {
+      _pieces.add(_PieceRecap('${r['label']}', '${r['summary']}',
+          [for (final m in r['metiers'] as List) '$m']));
+    }
+    final complements = complementsDuBrouillon(data['complements']);
+    _avaitComplements = complements.isNotEmpty;
+    for (final c in complements) {
+      _complements.add((
+        TextEditingController(text: c.item),
+        TextEditingController(text: c.precision),
       ));
     }
   }
@@ -203,22 +287,44 @@ class _MarketplaceNewScreenState extends ConsumerState<MarketplaceNewScreen> {
   /// Réponses relues au récapitulatif : envoyées à l'analyse et publiées
   /// pour les entreprises (audit A1), sans les photos (A6).
   Map<String, dynamic> _reponsesRecap() {
-    final rooms = piecesDuBrouillon(_draftAnswers['rooms']);
     return {
       ...reponsesSansPhotos(_draftAnswers),
       for (final e in _champs.entries) e.key: e.value.text.trim(),
-      if (_pieces.isNotEmpty)
+      if (_avaitPieces || _pieces.isNotEmpty)
         'rooms': [
-          for (final (i, (label, resume)) in _pieces.indexed)
-            if (label.text.trim().isNotEmpty || resume.text.trim().isNotEmpty)
+          for (final p in _pieces)
+            if (p.label.text.trim().isNotEmpty || p.resume.text.trim().isNotEmpty)
               {
-                'label': label.text.trim(),
-                'summary': resume.text.trim(),
-                'metiers': i < rooms.length ? rooms[i]['metiers'] : const [],
+                'label': p.label.text.trim(),
+                'summary': p.resume.text.trim(),
+                'metiers': p.metiers,
               },
+        ],
+      if (_avaitComplements || _complements.isNotEmpty)
+        'complements': [
+          for (final (item, precision) in _complements)
+            if (item.text.trim().isNotEmpty)
+              {'item': item.text.trim(), 'precision': precision.text.trim()},
         ],
       'metier': _metier,
     };
+  }
+
+  // Les champs retirés sont libérés après l'image suivante, quand plus
+  // aucun TextField ne les écoute.
+  void _retirerPiece(int index) {
+    final p = _pieces[index];
+    setState(() => _pieces.removeAt(index));
+    WidgetsBinding.instance.addPostFrameCallback((_) => p.dispose());
+  }
+
+  void _retirerComplement(int index) {
+    final (a, b) = _complements[index];
+    setState(() => _complements.removeAt(index));
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      a.dispose();
+      b.dispose();
+    });
   }
 
   /// Toutes les photos du projet : celles du brouillon et celles du chat.
@@ -244,11 +350,13 @@ class _MarketplaceNewScreenState extends ConsumerState<MarketplaceNewScreen> {
       _error = null;
       _turns.clear();
       _draftId = null;
+      _donnees = null;
       _draftAnswers = {};
       _draftPhotos = [];
       _projet = null;
       _pendingChoice = null;
       _pendingPhotoRequest = null;
+      _peutReessayer = false;
       _phase = _Phase.chat;
     });
     _sendToEngine([_Turn(role: 'user', text: 'Bonjour')], const []);
@@ -291,6 +399,8 @@ class _MarketplaceNewScreenState extends ConsumerState<MarketplaceNewScreen> {
       _error = null;
       _streamingText = '';
       _pendingPhotoRequest = null;
+      _peutReessayer = false;
+      _dernierEnvoi = (nextTurns, photosForThisTurn);
     });
     final repo = ref.read(marketplaceRepositoryProvider);
     final api = ref.read(kojiWebApiClientProvider);
@@ -307,6 +417,7 @@ class _MarketplaceNewScreenState extends ConsumerState<MarketplaceNewScreen> {
         draftId: _draftId,
         photos: photosForThisTurn,
         prenom: api.accountFirstName,
+        donnees: _donnees,
       )
           .listen(
         (event) {
@@ -351,6 +462,8 @@ class _MarketplaceNewScreenState extends ConsumerState<MarketplaceNewScreen> {
             case 'done':
               final draftId = event.data['draftId'] as String?;
               final finished = event.data['finished'] == true;
+              final donnees = event.data['donnees'];
+              if (donnees is Map) _donnees = Map<String, dynamic>.from(donnees);
               final finalMessage = uiHandled
                   ? ''
                   : ((event.data['message'] as String?) ?? liveText).trim();
@@ -366,11 +479,17 @@ class _MarketplaceNewScreenState extends ConsumerState<MarketplaceNewScreen> {
                 _streamingText = '';
               });
               _scrollToBottom();
-              if (finished && draftId != null) {
+              if (finished && donnees is Map) {
+                _remplirRecapVisiteur();
+              } else if (finished && draftId != null && draftId.isNotEmpty) {
                 _loadDraftIntoRecap(draftId);
               }
             case 'error':
               final id = event.data['draftId'];
+              final donneesErreur = event.data['donnees'];
+              if (donneesErreur is Map) {
+                _donnees = Map<String, dynamic>.from(donneesErreur);
+              }
               setState(() {
                 if (id is String && id.isNotEmpty) _draftId = id;
                 // Ce qui était déjà écrit reste dans le fil.
@@ -381,15 +500,17 @@ class _MarketplaceNewScreenState extends ConsumerState<MarketplaceNewScreen> {
                 _streamingText = '';
                 _error = (event.data['message'] as String?) ??
                     "L'assistant n'a pas pu répondre.";
+                _peutReessayer = true;
               });
           }
         },
         onError: (err) {
+          if (!mounted) return;
           setState(() {
-            _error = err is KojiWebApiException
-                ? err.message
-                : "L'assistant n'a pas pu répondre. Réessayez.";
+            _error = messageErreurEnvoi(
+                err, "L'assistant n'a pas pu répondre. Réessayez.");
             _sending = false;
+            _peutReessayer = true;
           });
         },
         onDone: () {
@@ -398,11 +519,64 @@ class _MarketplaceNewScreenState extends ConsumerState<MarketplaceNewScreen> {
       );
     } catch (err) {
       setState(() {
-        _error = err is KojiWebApiException
-            ? err.message
-            : "L'assistant n'a pas pu répondre. Réessayez.";
+        _error = messageErreurEnvoi(
+            err, "L'assistant n'a pas pu répondre. Réessayez.");
         _sending = false;
+        _peutReessayer = true;
       });
+    }
+  }
+
+  /// « Réessayer » : le dernier envoi repart tel quel (le message du
+  /// particulier est déjà dans le fil).
+  void _reessayer() {
+    final envoi = _dernierEnvoi;
+    if (envoi == null || _sending) return;
+    _sendToEngine(envoi.$1, envoi.$2);
+  }
+
+  /// Proposition de Koji acceptée ou retirée depuis le panneau (F1).
+  Future<void> _repondreProposition(String cle, String action) async {
+    final visiteur = _donnees;
+    if (visiteur != null) {
+      // Visiteur : le champ change dans le brouillon gardé ici ; la
+      // proposition quitte le panneau, le tour suivant relit le reste.
+      final nouveau = appliquerPropositionVisiteur(visiteur, cle, action);
+      if (nouveau == null) return;
+      setState(() {
+        _donnees = nouveau;
+        final projet = _projet;
+        if (projet != null) {
+          _projet = {
+            ...projet,
+            'propositions': [
+              for (final p in (projet['propositions'] as List? ?? const []))
+                if (p is! Map || p['cle'] != cle) p,
+            ],
+          };
+        }
+      });
+      return;
+    }
+    final draftId = _draftId;
+    if (draftId == null || draftId.isEmpty || _sending || _propositionEnCours) {
+      return;
+    }
+    setState(() => _propositionEnCours = true);
+    try {
+      final projet = await ref
+          .read(marketplaceRepositoryProvider)
+          .repondreProposition(draftId, cle, action);
+      if (!mounted) return;
+      setState(() {
+        if (projet.isNotEmpty) _projet = projet;
+      });
+    } catch (err) {
+      if (!mounted) return;
+      setState(() => _error = messageErreurEnvoi(
+          err, "La proposition n'a pas pu être enregistrée. Réessayez."));
+    } finally {
+      if (mounted) setState(() => _propositionEnCours = false);
     }
   }
 
@@ -475,6 +649,34 @@ class _MarketplaceNewScreenState extends ConsumerState<MarketplaceNewScreen> {
     }
   }
 
+  /// Visiteur : le récapitulatif à partir du brouillon gardé dans l'app
+  /// (les photos sont celles envoyées pendant la conversation).
+  void _remplirRecapVisiteur() {
+    final data = Map<String, dynamic>.from(_donnees ?? const {});
+    setState(() {
+      _draftAnswers = data;
+      _draftPhotos = const [];
+      _remplirRecap(data);
+      final metier = texteChamp(data['metier']);
+      _metier = metier.isNotEmpty ? metier : "Tout corps d'état";
+      _addressController.text = texteChamp(data['adresse']);
+      _budgetController.text = budgetDonne(texteChamp(data['budget']));
+      _phase = _Phase.recap;
+    });
+  }
+
+  /// Sans session du site : « Recevoir les propositions » (prénom, e-mail,
+  /// accord, code), puis vrai pour reprendre l'action. Vrai tout de suite
+  /// quand la session est ouverte.
+  Future<bool> _exigerCompte(String action) async {
+    if (ref.read(kojiWebApiClientProvider).isLoggedIn) return true;
+    final ok = await ref.read(demanderInscriptionProvider)(context, action);
+    return ok && mounted;
+  }
+
+  bool _sessionRefusee(Object err) =>
+      err is KojiWebApiException && err.statusCode == 401;
+
   Future<void> _loadDraftIntoRecap(String draftId) async {
     try {
       final draft =
@@ -530,8 +732,9 @@ class _MarketplaceNewScreenState extends ConsumerState<MarketplaceNewScreen> {
     if (mounted) setState(() => _geocoding = false);
   }
 
-  Future<void> _launchExpertise() async {
+  Future<void> _launchExpertise({bool apresInscription = false}) async {
     setState(() => _error = null);
+    if (!await _exigerCompte("lancer l'analyse de votre projet")) return;
     try {
       // Les photos partent une seule fois, à part (audit A6), y compris
       // celles d'un brouillon repris (A7).
@@ -549,19 +752,26 @@ class _MarketplaceNewScreenState extends ConsumerState<MarketplaceNewScreen> {
       });
     } catch (err) {
       if (!mounted) return;
+      // Session expirée entre-temps : l'inscription, puis l'analyse repart.
+      if (_sessionRefusee(err) && !apresInscription &&
+          await ref.read(demanderInscriptionProvider)(
+              context, "lancer l'analyse de votre projet") &&
+          mounted) {
+        return _launchExpertise(apresInscription: true);
+      }
+      if (!mounted) return;
       setState(() {
-        _error = err is KojiWebApiException
-            ? err.message
-            : "L'expertise n'a pas pu se terminer.";
+        _error = messageErreurEnvoi(err, "L'expertise n'a pas pu se terminer.");
       });
     }
   }
 
-  Future<void> _publish() async {
+  Future<void> _publish({bool apresInscription = false}) async {
     if (_expertise == null || !(_address?.lieuValide ?? false)) {
       setState(() => _error = messageLieuChantier);
       return;
     }
+    if (!await _exigerCompte('recevoir les propositions')) return;
     setState(() {
       _publishing = true;
       _error = null;
@@ -596,10 +806,17 @@ class _MarketplaceNewScreenState extends ConsumerState<MarketplaceNewScreen> {
       });
     } catch (err) {
       if (!mounted) return;
+      if (_sessionRefusee(err) && !apresInscription) {
+        setState(() => _publishing = false);
+        if (await ref.read(demanderInscriptionProvider)(
+                context, 'recevoir les propositions') &&
+            mounted) {
+          return _publish(apresInscription: true);
+        }
+        return;
+      }
       setState(() {
-        _error = err is KojiWebApiException
-            ? err.message
-            : 'Erreur lors de la publication.';
+        _error = messageErreurEnvoi(err, 'Erreur lors de la publication.');
         _publishing = false;
       });
     }
@@ -788,6 +1005,7 @@ class _MarketplaceNewScreenState extends ConsumerState<MarketplaceNewScreen> {
   /// (maquette PRO-13.5, bandeau sur téléphone) : se déplie au toucher.
   Widget _panneauProjet() {
     final lignes = lignesProjet(_projet);
+    final propositions = propositionsProjet(_projet);
     return Container(
       decoration: const BoxDecoration(
         color: ClCharte.sable,
@@ -816,6 +1034,13 @@ class _MarketplaceNewScreenState extends ConsumerState<MarketplaceNewScreen> {
                           Text('Votre projet est gardé si vous quittez.',
                               style:
                                   ClCharte.texte(11, couleur: ClCharte.gris)),
+                          if (propositions.isNotEmpty)
+                            Text(
+                                propositions.length == 1
+                                    ? '1 proposition de Koji à valider'
+                                    : '${propositions.length} propositions de Koji à valider',
+                                style: ClCharte.texte(11,
+                                    graisse: FontWeight.w700)),
                         ],
                       ),
                     ),
@@ -832,11 +1057,70 @@ class _MarketplaceNewScreenState extends ConsumerState<MarketplaceNewScreen> {
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
-                  for (final (libelle, valeur) in lignes)
+                  for (final (libelle, valeur) in lignes.take(2))
+                    ClLigne(libelle, valeur),
+                  // Propositions de Koji (hypothèses), marquées comme
+                  // telles, à accepter ou retirer (maquette PRO-13.5).
+                  for (final p in propositions) _proposition(p),
+                  for (final (libelle, valeur) in lignes.skip(2))
                     ClLigne(libelle, valeur),
                 ],
               ),
             ),
+        ],
+      ),
+    );
+  }
+
+  /// Une proposition de Koji dans le panneau : valeur, « proposée par
+  /// Koji », Accepter / Retirer.
+  Widget _proposition(PropositionKoji p) {
+    final actif = !_sending && !_propositionEnCours;
+    return Container(
+      margin: const EdgeInsets.symmetric(vertical: 4),
+      padding: const EdgeInsets.fromLTRB(10, 8, 10, 8),
+      decoration: BoxDecoration(
+        color: ClCharte.riz,
+        border: Border.all(color: ClCharte.marine),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text.rich(
+            TextSpan(children: [
+              TextSpan(
+                  text: '${p.libelle} ',
+                  style: ClCharte.texte(13, graisse: FontWeight.w700)),
+              TextSpan(text: p.valeur, style: ClCharte.texte(13)),
+              TextSpan(
+                  text: ' · proposée par Koji',
+                  style: ClCharte.texte(12, couleur: ClCharte.gris)),
+            ]),
+          ),
+          const SizedBox(height: 4),
+          Wrap(
+            spacing: 16,
+            children: [
+              Semantics(
+                label: 'Accepter la proposition de Koji : ${p.libelle}',
+                excludeSemantics: true,
+                button: true,
+                child: ClLien('Accepter',
+                    onTap: actif
+                        ? () => _repondreProposition(p.cle, 'accepter')
+                        : () {}),
+              ),
+              Semantics(
+                label: 'Retirer la proposition de Koji : ${p.libelle}',
+                excludeSemantics: true,
+                button: true,
+                child: ClLien('Retirer',
+                    onTap: actif
+                        ? () => _repondreProposition(p.cle, 'retirer')
+                        : () {}),
+              ),
+            ],
+          ),
         ],
       ),
     );
@@ -946,6 +1230,13 @@ class _MarketplaceNewScreenState extends ConsumerState<MarketplaceNewScreen> {
                   Padding(
                     padding: const EdgeInsets.only(top: 8),
                     child: ClInfo(_error!),
+                  ),
+                // Le dernier envoi repart tel quel (audit B13).
+                if (_error != null && _peutReessayer && !_sending)
+                  Padding(
+                    padding: const EdgeInsets.only(top: 6),
+                    child: ClBouton('Réessayer',
+                        secondaire: true, onPressed: _reessayer),
                   ),
               ],
             ),
@@ -1105,7 +1396,7 @@ class _MarketplaceNewScreenState extends ConsumerState<MarketplaceNewScreen> {
   /// entreprises (A1). L'accord et la publication viennent à l'écran
   /// suivant (« Votre projet est prêt »), comme sur le site. Aucun prix ici.
   Widget _buildRecap(BuildContext context) {
-    final pieces = [for (final (label, _) in _pieces) label.text.trim()];
+    final pieces = [for (final p in _pieces) p.label.text.trim()];
     final sousTitre = <String>{_metier.trim(), ...pieces}
         .where((t) => t.isNotEmpty)
         .join(' · ');
@@ -1138,21 +1429,53 @@ class _MarketplaceNewScreenState extends ConsumerState<MarketplaceNewScreen> {
                         controller: _champs[champ.cle]!,
                         maxLines: champ.lignes,
                       ),
+                  // « Ajouts de dernière minute » : relus et modifiables avant
+                  // de partir aux entreprises (audit D1), comme le site.
+                  if (_complements.isNotEmpty) ...[
+                    const ClSection('Ajouts de dernière minute'),
+                    for (final (i, (item, precision)) in _complements.indexed)
+                      Column(
+                        key: ObjectKey(item),
+                        crossAxisAlignment: CrossAxisAlignment.stretch,
+                        children: [
+                          ClChamp(label: 'Ajout ${i + 1}', controller: item),
+                          const SizedBox(height: 6),
+                          ClChamp(
+                              label: 'Précision (surface, quantité…)',
+                              controller: precision),
+                          Align(
+                            alignment: Alignment.centerRight,
+                            child: ClLien("Retirer l'ajout ${i + 1}",
+                                onTap: () => _retirerComplement(i)),
+                          ),
+                        ],
+                      ),
+                  ],
                   if (_pieces.isNotEmpty) ...[
                     const ClSection('Pièces détaillées'),
-                    for (final (i, (label, resume)) in _pieces.indexed)
+                    for (final (i, p) in _pieces.indexed)
                       Column(
+                        key: ObjectKey(p),
                         crossAxisAlignment: CrossAxisAlignment.stretch,
                         children: [
                           ClChamp(
                               label: 'Pièce ${i + 1}',
-                              controller: label,
+                              controller: p.label,
                               onChanged: (_) => setState(() {})),
+                          if (p.metiers.isNotEmpty)
+                            Text(p.metiers.join(', '),
+                                style: ClCharte.texte(12,
+                                    couleur: ClCharte.gris)),
                           const SizedBox(height: 6),
                           ClChamp(
                               label: 'Travaux pour cette pièce',
-                              controller: resume,
+                              controller: p.resume,
                               maxLines: 2),
+                          Align(
+                            alignment: Alignment.centerRight,
+                            child: ClLien('Retirer la pièce ${i + 1}',
+                                onTap: () => _retirerPiece(i)),
+                          ),
                         ],
                       ),
                   ],

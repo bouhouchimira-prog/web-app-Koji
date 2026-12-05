@@ -10,6 +10,7 @@ import 'package:url_launcher/url_launcher.dart';
 
 import 'package:koji/app/koji_web_api_client.dart';
 import 'package:koji/apps/client/client_chantier_widgets.dart';
+import 'package:koji/apps/client/client_devis_demandes.dart' show ClDemandeModification;
 import 'package:koji/apps/client/client_signature_pad.dart';
 import 'package:koji/apps/client/signature_lien/signature_lien_api.dart';
 import 'package:koji/design/koji_client_charte.dart';
@@ -460,7 +461,7 @@ class _ClientSignatureLienScreenState
           charge: _envoi, onPressed: pret ? _connexion : null),
       const ClNote(
           "L'identifiant et le mot de passe sont dans l'e-mail du devis. Un "
-          'lien vaut 30 jours, comme le devis ; une nouvelle version '
+          'lien vaut le temps de validité du devis ; une nouvelle version '
           'remplace le lien précédent.'),
       if (_nouveauLienOuvert)
         ..._blocNouveauLien()
@@ -551,6 +552,10 @@ class _ClientSignatureLienScreenState
       if (_erreur.isNotEmpty) _message(),
       ClBouton('Signer le devis',
           charge: _envoi, onPressed: complet ? () => _signer(regles) : null),
+      // « Demander une modification » (PRO-03.6 ; audit 5, n° 31), comme la
+      // page du lien sur le site.
+      ClDemandeModification(
+          onEnvoyer: (texte) => _api.demanderModification(_jeton, texte)),
       if (texteSite(regles['preuve']).isNotEmpty)
         ClNote(texteSite(regles['preuve'])),
     ];
@@ -694,8 +699,8 @@ class _ClientSignatureLienScreenState
               'de la signature.'),
       const ClRangee(
           titre: 'Lien expiré ?',
-          detail: 'Un lien de signature vaut 30 jours, comme le devis. '
-              'Demandez-en un nouveau ci-dessous.'),
+          detail: 'Un lien de signature vaut le temps de validité du '
+              'devis. Demandez-en un nouveau ci-dessous.'),
       const ClRangee(
           titre: 'Nouvelle version ?',
           detail: 'Utilisez le lien et le mot de passe du dernier e-mail '

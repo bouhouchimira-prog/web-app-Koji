@@ -1,9 +1,6 @@
-import 'dart:convert';
-
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
-import 'package:image_picker/image_picker.dart';
 import 'package:url_launcher/url_launcher.dart';
 
 import 'package:koji/app/koji_web_api_client.dart';
@@ -17,6 +14,7 @@ import 'package:koji/features/marketplace/marketplace_address.dart'
     show adresseExacteManquante;
 import 'package:koji/features/marketplace/marketplace_traduction.dart';
 import 'package:koji/features/marketplace/marketplace_visite_adresse.dart';
+import 'package:koji/features/marketplace/piece_jointe.dart';
 import 'package:koji/features/marketplace/providers/marketplace_providers.dart';
 import 'package:koji/features/marketplace/repository/marketplace_repository.dart';
 import 'package:koji/features/moderation/moderation.dart';
@@ -93,7 +91,7 @@ final clientFilLuProvider = Provider<Future<void> Function(String fil)>(
   },
 );
 
-/// Photo jointe dans un fil du Radar (data URL, 4 Mo au plus, ligne 20).
+/// Photo ou PDF joint dans un fil du Radar (data URL, 4 Mo au plus, ligne 20).
 /// Remplacé dans les tests.
 final clientJoindrePieceProvider = Provider<Future<void> Function(Map<String, dynamic> fil, String nom, String dataUrl, String texte)>(
   (ref) => (fil, nom, dataUrl, texte) async {
@@ -221,22 +219,29 @@ class _ClientMessagesInboxScreenState
     }
   }
 
-  /// Photo de la galerie, réduite avant l'envoi.
-  Future<void> _joindrePhoto(Map<String, dynamic> fil) async {
-    final XFile? photo;
+  /// « Joindre une photo ou un PDF » (ligne 20) : photo de la galerie
+  /// réduite, ou PDF de 3 Mo au plus. Fil Radar : la route de la demande ;
+  /// fils devis et KojiPage : /api/client/messages.
+  Future<void> _joindrePiece(Map<String, dynamic> fil) async {
+    if (_envoi) return;
+    final PieceChoisie? piece;
     try {
-      photo = await ImagePicker().pickImage(source: ImageSource.gallery, maxWidth: 2000, maxHeight: 2000, imageQuality: 80);
+      piece = await ref.read(choisirPieceProvider)(context);
+    } on PieceRefusee catch (e) {
+      if (mounted) setState(() => _erreur = e.message);
+      return;
     } catch (_) {
-      if (mounted) setState(() => _erreur = "La galerie n'a pas pu s'ouvrir.");
+      if (mounted) setState(() => _erreur = "Le fichier n'a pas pu être lu.");
       return;
     }
-    if (photo == null) return;
-    final octets = await photo.readAsBytes();
-    final nom = photo.name.isEmpty ? 'photo.jpg' : photo.name;
-    final type = nom.toLowerCase().endsWith('.png') ? 'image/png' : 'image/jpeg';
+    if (piece == null || !mounted) return;
     final texte = _brouillon.text.trim();
     await _poster(() async {
-      await ref.read(clientJoindrePieceProvider)(fil, nom, 'data:$type;base64,${base64Encode(octets)}', texte);
+      if (typeFil(fil) == 'radar') {
+        await ref.read(clientJoindrePieceProvider)(fil, piece!.nom, piece.dataUrl, texte);
+      } else {
+        await _repo.sendFilPiece(_cle(fil), piece!.toJson(), message: texte);
+      }
       _brouillon.clear();
     });
   }
@@ -710,11 +715,11 @@ class _ClientMessagesInboxScreenState
     // Du plus récent au plus ancien : la liste part du bas, comme un fil.
     // Liste inversée : le premier bloc est en bas, près de la saisie.
     final blocs = <Widget>[
-      // Photo jointe (fil du Radar), juste au-dessus de la saisie.
-      if (radar && !bloque)
+      // Photo ou PDF joint (tous les fils), juste au-dessus de la saisie.
+      if (!bloque)
         Align(
           alignment: Alignment.centerLeft,
-          child: ClLien('Joindre une photo', taille: 12, onTap: () => _envoi ? null : _joindrePhoto(fil)),
+          child: ClLien('Joindre une photo ou un PDF', taille: 12, onTap: () => _joindrePiece(fil)),
         ),
       // CLI-03 : comme sur le site, sous le fil.
       Text('Vos messages sont traduits pour les compagnons qui le souhaitent ; en cas de doute, le texte original fait foi.',

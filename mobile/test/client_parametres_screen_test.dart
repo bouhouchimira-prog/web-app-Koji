@@ -227,6 +227,9 @@ void main() {
     await tester.pumpWidget(_ecran());
     await tester.pumpAndSettle();
     await _voir(tester, 'Sombre');
+    // Ligne construite mais parfois sous le bord de l'écran : on l'y amène.
+    await tester.ensureVisible(find.text('Sombre'));
+    await tester.pumpAndSettle();
     await tester.tap(find.text('Sombre'));
     await tester.pumpAndSettle();
     final conteneur = ProviderScope.containerOf(

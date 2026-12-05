@@ -372,10 +372,15 @@ class _ClientProfilScreenState extends ConsumerState<ClientProfilScreen> {
           ClChamp(
               label: 'Nouveau mot de passe',
               controller: _nouveauMotDePasse,
-              masque: true),
+              masque: true,
+              onChanged: (_) => setState(() {})),
+          // Les trois règles du site, cochées en direct (audit n° 15).
+          if (_nouveauMotDePasse.text.isNotEmpty)
+            ClReglesMotDePasse(
+                motDePasse: _nouveauMotDePasse.text, email: _email.text),
           Text(
-              "Le même pour l'app et le site getkoji.io : 8 caractères, une "
-              'lettre et un chiffre. Laissez-les vides pour le garder.',
+              "Le même pour l'app et le site getkoji.io. Laissez-les vides "
+              'pour le garder.',
               style: ClCharte.texte(12, couleur: ClCharte.gris)),
         ],
         if (_erreur != null)

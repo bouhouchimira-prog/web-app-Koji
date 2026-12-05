@@ -10,6 +10,7 @@ import 'package:koji/app/koji_web_api_client.dart';
 import 'package:koji/design/koji_client_charte.dart';
 import 'package:koji/design/koji_theme.dart';
 import 'package:koji/features/marketplace/marketplace_address.dart';
+import 'package:koji/features/marketplace/marketplace_choice_list.dart';
 import 'package:koji/features/marketplace/marketplace_new_screen.dart';
 import 'package:koji/features/marketplace/marketplace_recap.dart';
 import 'package:koji/features/marketplace/repository/marketplace_repository.dart';
@@ -42,6 +43,20 @@ class _DepotPublication extends DepotSimule {
   List<String> analysePhotos = const [];
   int expertises = 0;
 
+  /// Réponses aux propositions de Koji (brouillon, champ, action).
+  final List<(String, String, String)> propositions = [];
+  Map<String, dynamic> projetApresProposition = const {};
+
+  /// Erreur rendue par l'analyse, quand donnée (ex. 413).
+  Object? erreurAnalyse;
+
+  @override
+  Future<Map<String, dynamic>> repondreProposition(
+      String draftId, String cle, String action) async {
+    propositions.add((draftId, cle, action));
+    return projetApresProposition;
+  }
+
   @override
   Stream<SseEvent> sendChatTurn({
     required List<Map<String, dynamic>> turns,
@@ -49,8 +64,9 @@ class _DepotPublication extends DepotSimule {
     String? draftId,
     List<String> photos = const [],
     String prenom = '',
+    Map<String, dynamic>? donnees,
   }) {
-    envois.add({'turns': turns, 'draftId': draftId, 'photos': photos});
+    envois.add({'turns': turns, 'draftId': draftId, 'photos': photos, 'donnees': donnees});
     if (tours != null && tours!.isNotEmpty) {
       return Stream.fromIterable(tours!.removeAt(0));
     }
@@ -68,6 +84,7 @@ class _DepotPublication extends DepotSimule {
     List<String> photos = const [],
     String? remplace,
   }) async {
+    if (erreurAnalyse != null) throw erreurAnalyse!;
     expertises++;
     remplacees.add(remplace);
     analyse = answers;
@@ -134,7 +151,10 @@ Future<MarketplaceAddress> _villeSimulee(String texte) async =>
             : MarketplaceAddress(address: '', city: texte.trim());
 
 Widget _app(_DepotPublication depot,
-    {String? draftId, ChoisirPhoto? choisirPhoto}) {
+    {String? draftId,
+    ChoisirPhoto? choisirPhoto,
+    KojiWebApiClient? api,
+    DemanderInscription? inscription}) {
   final router = GoRouter(
     initialLocation: '/publier',
     routes: [
@@ -150,9 +170,11 @@ Widget _app(_DepotPublication depot,
   );
   return ProviderScope(
     overrides: [
-      kojiWebApiClientProvider.overrideWithValue(ApiConnectee()),
+      kojiWebApiClientProvider.overrideWithValue(api ?? ApiConnectee()),
       marketplaceRepositoryProvider.overrideWithValue(depot),
       villeChantierGeocodeurProvider.overrideWithValue(_villeSimulee),
+      if (inscription != null)
+        demanderInscriptionProvider.overrideWithValue(inscription),
       if (choisirPhoto != null)
         choisirPhotoProvider.overrideWithValue(choisirPhoto),
     ],
@@ -622,4 +644,290 @@ void main() {
           isFalse);
     });
   });
+
+  // ── Contrôle du 5 déc. : lignes restantes de l'audit 4 ─────────────────
+
+  testWidgets(
+      'récapitulatif : ajouts de dernière minute relus et modifiables, '
+      'pièce retirable, métier en lecture seule (D1)', (tester) async {
+    cadreTelephone(tester);
+    final depot = _DepotPublication(brouillon: {
+      'metier': 'Peinture',
+      'intro': 'Rafraîchir la cuisine et la salle de bain.',
+      'rooms': [
+        {'label': 'Cuisine', 'summary': 'Peinture des murs', 'metiers': ['Peinture']},
+        {'label': 'Salle de bain', 'summary': 'Plafond', 'metiers': ['Peinture']},
+      ],
+      'complements': [
+        {'item': 'Prise électrique', 'precision': '1'},
+        {'item': 'Plinthes', 'precision': ''},
+      ],
+      'adresse': '75011 Paris',
+    });
+    await tester.pumpWidget(_app(depot, draftId: 'brouillon-1'));
+    await tester.pumpAndSettle();
+
+    expect(find.text('Ajouts de dernière minute'), findsOneWidget);
+    expect(_texte(tester, 'Ajout 1'), 'Prise électrique');
+    expect(find.widgetWithText(ClLigne, 'Métier'), findsOneWidget);
+    await tester.enterText(
+        _champ('Précision (surface, quantité…)').first, '2 prises');
+    await _toucher(tester, find.text("Retirer l'ajout 2"));
+    expect(find.text('Ajout 2'), findsNothing);
+
+    await _toucher(tester, find.text('Retirer la pièce 1'));
+    expect(_texte(tester, 'Pièce 1'), 'Salle de bain');
+    expect(find.text('Pièce 2'), findsNothing);
+
+    await _toucher(tester, find.widgetWithText(ClBouton, 'Continuer'));
+    expect(depot.analyse!['complements'], [
+      {'item': 'Prise électrique', 'precision': '2 prises'}
+    ]);
+    expect(depot.analyse!['rooms'], [
+      {'label': 'Salle de bain', 'summary': 'Plafond', 'metiers': ['Peinture']}
+    ]);
+  });
+
+  testWidgets('récapitulatif : toutes les pièces retirées ne reviennent pas',
+      (tester) async {
+    cadreTelephone(tester);
+    final depot = _DepotPublication(brouillon: {
+      'intro': 'Repeindre la chambre.',
+      'rooms': ['Chambre'],
+      'adresse': '75011 Paris',
+    });
+    await tester.pumpWidget(_app(depot, draftId: 'brouillon-1'));
+    await tester.pumpAndSettle();
+    await _toucher(tester, find.text('Retirer la pièce 1'));
+    await _toucher(tester, find.widgetWithText(ClBouton, 'Continuer'));
+    expect(depot.analyse!['rooms'], isEmpty);
+  });
+
+  testWidgets('chat : « Réessayer » renvoie le dernier envoi (B13)',
+      (tester) async {
+    cadreTelephone(tester);
+    final depot = _DepotPublication(tours: [
+      [
+        const SseEvent('error', {
+          'message':
+              "L'assistant est momentanément indisponible. Réessayez dans un instant.",
+        }),
+      ],
+      [
+        const SseEvent('done', {
+          'draftId': 'b',
+          'finished': false,
+          'message': 'Quels travaux souhaitez-vous ?'
+        }),
+      ],
+    ]);
+    await tester.pumpWidget(_app(depot));
+    await tester.pumpAndSettle();
+    await tester.tap(find.widgetWithText(ClBouton, 'Démarrer mon projet'));
+    await tester.pumpAndSettle();
+
+    expect(find.textContaining('momentanément indisponible'), findsOneWidget);
+    expect(find.textContaining('clé'), findsNothing);
+    await tester.tap(find.widgetWithText(ClBouton, 'Réessayer'));
+    await tester.pumpAndSettle();
+    expect(depot.envois, hasLength(2));
+    expect(depot.envois[1]['turns'], depot.envois[0]['turns']);
+    expect(find.text('Quels travaux souhaitez-vous ?'), findsOneWidget);
+    expect(find.widgetWithText(ClBouton, 'Réessayer'), findsNothing);
+  });
+
+  testWidgets(
+      'panneau : « Quand » et propositions de Koji à accepter ou retirer (F1)',
+      (tester) async {
+    cadreTelephone(tester);
+    final depot = _DepotPublication(tours: [
+      [
+        const SseEvent('done', {
+          'draftId': 'brouillon-7',
+          'finished': false,
+          'message': 'À quel étage est le logement ?',
+          'projet': {
+            'piece': 'Cuisine · environ 12 m² (hypothèse Koji)',
+            'quand': '',
+            'propositions': [
+              {'cle': 'cotes', 'libelle': 'Dimensions', 'valeur': 'environ 12 m²'}
+            ],
+          },
+        }),
+      ],
+    ])
+      ..projetApresProposition = {'piece': 'Cuisine · environ 12 m²', 'propositions': []};
+    await tester.pumpWidget(_app(depot));
+    await tester.pumpAndSettle();
+    await tester.tap(find.widgetWithText(ClBouton, 'Démarrer mon projet'));
+    await tester.pumpAndSettle();
+
+    expect(find.text('1 proposition de Koji à valider'), findsOneWidget);
+    await tester.tap(find.text('Votre projet se remplit au fil de vos réponses'));
+    await tester.pumpAndSettle();
+    expect(find.widgetWithText(ClLigne, 'Quand'), findsOneWidget);
+    expect(find.textContaining('proposée par Koji'), findsOneWidget);
+
+    await tester.tap(find.text('Accepter'));
+    await tester.pumpAndSettle();
+    expect(depot.propositions, [('brouillon-7', 'cotes', 'accepter')]);
+    expect(find.textContaining('proposée par Koji'), findsNothing);
+    expect(find.text('Cuisine · environ 12 m²'), findsOneWidget);
+  });
+
+  testWidgets('analyse : photos trop lourdes, message clair (A6)',
+      (tester) async {
+    cadreTelephone(tester);
+    final depot = _DepotPublication(brouillon: {
+      'intro': 'Repeindre le séjour.',
+      'adresse': '75011 Paris',
+    })
+      ..erreurAnalyse = KojiWebApiException(413, messageEnvoiTropLourd);
+    await tester.pumpWidget(_app(depot, draftId: 'brouillon-1'));
+    await tester.pumpAndSettle();
+    await _toucher(tester, find.widgetWithText(ClBouton, 'Continuer'));
+    expect(find.text(messagePhotosTropLourdes), findsOneWidget);
+    expect(find.textContaining('413'), findsNothing);
+  });
+
+  testWidgets('liste de choix à la charte Client : carrée, sans ombre (F5)',
+      (tester) async {
+    String? envoye;
+    await tester.pumpWidget(MaterialApp(
+      theme: KojiTheme.light(),
+      home: Scaffold(
+        body: MarketplaceChoiceList(
+          question: '',
+          options: const ['Peinture', 'Sol'],
+          multiple: true,
+          onSubmit: (t) => envoye = t,
+        ),
+      ),
+    ));
+    final liste = find.byType(MarketplaceChoiceList);
+    final decorations = tester
+        .widgetList<Container>(
+            find.descendant(of: liste, matching: find.byType(Container)))
+        .map((c) => c.decoration)
+        .whereType<BoxDecoration>()
+        .toList();
+    expect(decorations, isNotEmpty);
+    for (final d in decorations) {
+      expect(d.borderRadius, isNull);
+      expect(d.boxShadow, isNull);
+      expect(d.gradient, isNull);
+    }
+    expect(find.descendant(of: liste, matching: find.byType(Card)), findsNothing);
+    await tester.tap(find.text('Peinture'));
+    await tester.tap(find.text('Sol'));
+    await tester.pump();
+    await tester.tap(find.widgetWithText(ClBouton, 'Valider ma sélection (2) →'));
+    expect(envoye, 'Peinture, Sol');
+  });
+
+  group('visiteur sans compte (messagerie n° 3)', () {
+    testWidgets(
+        "l'assistant sans compte, le brouillon gardé par l'app, puis "
+        "« Recevoir les propositions » à l'analyse et la publication sous le "
+        'nouveau compte', (tester) async {
+      cadreTelephone(tester);
+      final api = _ApiVisiteur();
+      final inscriptions = <String>[];
+      final depot = _DepotPublication(tours: [
+        [
+          const SseEvent('done', {
+            'draftId': '',
+            'finished': false,
+            'message': 'Quelle ville ?',
+            'donnees': {'intro': 'Remplacer le chauffe-eau.'},
+          }),
+        ],
+        [
+          const SseEvent('done', {
+            'draftId': '',
+            'finished': true,
+            'message': '',
+            'donnees': {
+              'intro': 'Remplacer le chauffe-eau.',
+              'adresse': '69003 Lyon',
+              'metier': 'Plomberie',
+            },
+          }),
+        ],
+      ]);
+      await tester.pumpWidget(_app(depot, api: api, inscription: (context, action) async {
+        inscriptions.add(action);
+        api.connecte = true;
+        return true;
+      }));
+      await tester.pumpAndSettle();
+      await tester.tap(find.widgetWithText(ClBouton, 'Démarrer mon projet'));
+      await tester.pumpAndSettle();
+      expect(depot.envois.first['donnees'], isNull);
+      await tester.enterText(find.byType(TextField).last, '69003 Lyon');
+      await tester.tap(find.byTooltip('Envoyer'));
+      await tester.pumpAndSettle();
+      // Le brouillon du visiteur repart au tour suivant.
+      expect(depot.envois[1]['donnees'], {'intro': 'Remplacer le chauffe-eau.'});
+      expect(depot.envois[1]['draftId'], isNull);
+      // Récapitulatif rempli depuis le brouillon gardé (aucune lecture en base).
+      expect(_texte(tester, 'Description'), 'Remplacer le chauffe-eau.');
+      expect(inscriptions, isEmpty);
+
+      await _toucher(tester, find.widgetWithText(ClBouton, 'Continuer'));
+      expect(inscriptions, ["lancer l'analyse de votre projet"]);
+      expect(depot.expertises, 1);
+      await _toucher(tester, find.textContaining("J'accepte les conditions"));
+      await _toucher(tester, find.widgetWithText(ClBouton, 'Publier mon projet'));
+      // Session ouverte : pas de seconde inscription ; publié sans brouillon.
+      expect(inscriptions.length, 1);
+      expect(depot.publie?['city'], 'Lyon 3e Arrondissement');
+      expect(depot.publieDraftId, isNull);
+      expect(find.text('Votre demande est publiée'), findsOneWidget);
+    });
+
+    testWidgets("fermer « Recevoir les propositions » : rien n'est analysé",
+        (tester) async {
+      cadreTelephone(tester);
+      final depot = _DepotPublication(tours: [
+        [
+          const SseEvent('done', {
+            'draftId': '',
+            'finished': true,
+            'message': '',
+            'donnees': {'intro': 'Repeindre le séjour.', 'adresse': '75011 Paris'},
+          }),
+        ],
+      ]);
+      await tester.pumpWidget(_app(depot,
+          api: _ApiVisiteur(), inscription: (context, action) async => false));
+      await tester.pumpAndSettle();
+      await tester.tap(find.widgetWithText(ClBouton, 'Démarrer mon projet'));
+      await tester.pumpAndSettle();
+      await _toucher(tester, find.widgetWithText(ClBouton, 'Continuer'));
+      expect(depot.expertises, 0);
+      expect(find.text('Votre projet est prêt'), findsNothing);
+    });
+
+    test('proposition de Koji acceptée ou retirée dans le brouillon du visiteur', () {
+      final d = {'cotes': 'environ 12 m² (hypothèse Koji)', 'intro': 'Cuisine'};
+      expect(appliquerPropositionVisiteur(d, 'cotes', 'accepter')?['cotes'], 'environ 12 m²');
+      expect(appliquerPropositionVisiteur(d, 'cotes', 'retirer')?['cotes'], '');
+      expect(appliquerPropositionVisiteur(d, 'intro', 'accepter'), isNull);
+      expect(appliquerPropositionVisiteur(d, 'cotes', 'autre'), isNull);
+    });
+  });
+}
+
+/// Pas de session au départ ; la session s'ouvre quand le test le dit.
+class _ApiVisiteur extends KojiWebApiClient {
+  _ApiVisiteur()
+      : super(
+          httpClient: MockClient((request) async {
+            fail('Appel réseau inattendu en test : ${request.url}');
+          }),
+        );
+  bool connecte = false;
+  @override
+  bool get isLoggedIn => connecte;
 }

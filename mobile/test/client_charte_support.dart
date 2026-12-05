@@ -167,6 +167,20 @@ class DepotSimule extends MarketplaceRepository {
   Future<Map<String, dynamic>> sendFilMessage(String fil, String message) =>
       _envoi('fil:$fil:$message', {});
 
+  // Pièces jointes (audit messagerie n° 20).
+  @override
+  Future<Map<String, dynamic>> sendPiece(String offerId,
+          {required String entrepriseUserId,
+          required Map<String, String> piece,
+          String message = ''}) =>
+      _envoi('piece:$offerId:$entrepriseUserId:${piece['nom']}', {});
+
+  @override
+  Future<Map<String, dynamic>> sendFilPiece(
+          String fil, Map<String, String> piece,
+          {String message = ''}) =>
+      _envoi('piece-fil:$fil:${piece['nom']}', {});
+
   @override
   Future<Map<String, dynamic>> respondRdvFil(String fil,
       {required String respondsToId,

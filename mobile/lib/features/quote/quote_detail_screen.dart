@@ -358,10 +358,38 @@ class _QuoteDetailScreenState extends ConsumerState<QuoteDetailScreen> {
 
   bool get _enSuivi => _devisFige || (!_editionApresEnvoi && _statut == 'Envoye');
 
+  /// Relance automatique des devis à J+7 (audit signature n° 12) : réglage
+  /// du compte, le même que le suivi du site ; nul tant qu'il n'est pas lu.
+  bool? _relanceAuto;
+
+  Future<void> _chargerRelanceAuto() async {
+    try {
+      final actif = await ref.read(proKojiWebProvider).relanceAutoDevis();
+      if (mounted) setState(() => _relanceAuto = actif);
+    } catch (_) {
+      // Hors ligne : la ligne ne s'affiche pas.
+    }
+  }
+
+  Future<void> _changerRelanceAuto(bool actif) async {
+    final avant = _relanceAuto;
+    setState(() => _relanceAuto = actif);
+    try {
+      final enregistre = await ref.read(proKojiWebProvider).changerRelanceAutoDevis(actif);
+      if (mounted) setState(() => _relanceAuto = enregistre);
+    } catch (e) {
+      if (!mounted) return;
+      setState(() => _relanceAuto = avant);
+      ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(content: Text("Le réglage n'a pas pu être enregistré. Réessayez.")));
+    }
+  }
+
   Future<void> _chargerSuivi() async {
     final id = _idDevis;
     if (id == null || id.isEmpty) return;
     _suiviCharge = true;
+    if (_relanceAuto == null) _chargerRelanceAuto();
     final api = ref.read(proKojiWebProvider);
     try {
       final devis = await api.liste('/api/quotes', 'quotes');
@@ -475,6 +503,8 @@ class _QuoteDetailScreenState extends ConsumerState<QuoteDetailScreen> {
       onMessages: _idDevis == null
           ? null
           : () => context.push('/quote/messages', extra: {'quoteId': _idDevis, 'clientName': _clientName}),
+      relanceAuto: _relanceAuto,
+      onRelanceAuto: _changerRelanceAuto,
     );
   }
 

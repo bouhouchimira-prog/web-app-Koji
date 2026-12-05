@@ -152,3 +152,22 @@
 .kcr-maj small{font-size:12px;color:#6B6A66}
 .kcr .kc3-in .kcr-micro{flex:none}
 .kcr .kc3-in .kcr-micro.on svg{stroke:#B3261E}
+
+/* Lot du 5 déc. : panneau « Votre projet » à côté du chat sur ordinateur
+   (maquette PRO-13.5), propositions de Koji à accepter ou retirer, bouton
+   « Réessayer » sous une erreur de l'assistant. */
+.kcr-chat-grille{display:flex;flex-direction:column;gap:14px;min-width:0}
+@media (min-width:900px){
+  .kcr-chat-grille{display:grid;grid-template-columns:minmax(0,1fr) 320px;align-items:start}
+  .kcr-chat-grille .kcr-projet{position:sticky;top:16px}
+}
+.kcr-projet h3 small{display:block;font-size:12px;font-weight:400;color:#6B6A66;font-family:inherit}
+.kcr-props{display:flex;flex-direction:column;gap:6px;padding:6px 0;border-bottom:1px solid #E6E2DA}
+.kcr-prop{display:flex;flex-direction:column;gap:4px;background:#F8F6F1;border:1px dashed #101529;padding:8px 10px}
+.kcr-prop p{margin:0;font-size:13px;color:#101529;overflow-wrap:anywhere}
+.kcr-prop p span{font-weight:700}
+.kcr-prop p small{color:#6B6A66}
+.kcr-prop div{display:flex;gap:14px}
+.kcr-prop .kc3-lien{font-size:13px}
+.kcr-prop .kc3-lien:disabled{opacity:.5;cursor:not-allowed}
+.kcr-erreur{display:flex;flex-direction:column;gap:8px;align-items:flex-start}

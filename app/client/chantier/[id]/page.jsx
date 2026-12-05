@@ -14,6 +14,7 @@ import "../../../../components/client-fin-chantier.css";
 import "../../cli02.css";
 import "../../cli-complements.css";
 import { RetractationDevis } from "../../../../components/RetractationDevis";
+import { DemandeModificationDevis } from "../../../../components/DemandeModificationDevis";
 import { LienConnexionRetour } from "../../../../components/LienConnexionRetour";
 import { TYPES_SIGNALEMENT } from "../../../../lib/signalement-chantier";
 import { PrevenirSupport } from "../../../../components/PrevenirSupport";
@@ -307,6 +308,7 @@ function LigneDoc({ d }) {
 // Le devis lisible en entier (cw-doc).
 function DocDevis({ devis, entreprise }) {
   const [ecarts, setEcarts] = useState(false);
+  const [avant, setAvant] = useState(false);
   const lots = [...new Set(devis.lignes.map((l) => l.lot).filter(Boolean))];
   const parLot = lots.length > 1;
   return (
@@ -335,11 +337,63 @@ function DocDevis({ devis, entreprise }) {
               {devis.changements.lignes.map((l, i) => <div key={i}><span><em>{l.type}</em>{l.libelle}</span><b>{l.ecart} TTC</b></div>)}
               <div><span>{devis.changements.avant.titre}</span><b>{devis.changements.avant.total} TTC</b></div>
               <p>{devis.changements.note}</p>
+              {/* « Voir la version 1 » en entier, en lecture seule, comme la
+                  page du lien (PRO-03.6 ; audit 5, n° 32). */}
+              {devis.changements.avant.lignes?.length ? (
+                <>
+                  <button type="button" className="kc2-lien" onClick={() => setAvant((v) => !v)} aria-expanded={avant}>
+                    {avant ? `Masquer la ${devis.changements.avant.titre.toLowerCase()}` : `Voir la ${devis.changements.avant.titre.toLowerCase()} en entier`}
+                  </button>
+                  {avant ? (
+                    <table className="kc2-lines" aria-label={`${devis.changements.avant.titre}, lecture seule`}>
+                      <thead><tr><th>{devis.changements.avant.titre} · travaux</th><th>Montant HT</th></tr></thead>
+                      <tbody>
+                        {devis.changements.avant.lignes.map((l, i) => <tr key={i}><td>{l.libelle}</td><td>{l.montantHt}</td></tr>)}
+                      </tbody>
+                    </table>
+                  ) : null}
+                </>
+              ) : null}
             </div>
           ) : null}
         </>
       ) : null}
       {devis.entreprise?.detail ? <div className="kc2-ent"><b>{devis.entreprise.nom}</b><span>{devis.entreprise.detail}</span></div> : null}
+    </div>
+  );
+}
+
+// Avenants du devis (PRO-05 ; audit 5, n° 57) : à signer, signés, refusés
+// ou expirés, avec le PDF. « Signer l'avenant » ouvre la page de signature
+// existante (même écran, mêmes preuves que le lien reçu par e-mail).
+function AvenantsClient({ quoteId }) {
+  const [avenants, setAvenants] = useState([]);
+  useEffect(() => {
+    let vivant = true;
+    fetch(`/api/client/chantier/${encodeURIComponent(quoteId)}/avenants`, { credentials: "same-origin", cache: "no-store" })
+      .then((r) => (r.ok ? r.json() : { avenants: [] }))
+      .then((d) => { if (vivant) setAvenants(Array.isArray(d.avenants) ? d.avenants : []); })
+      .catch(() => null);
+    return () => { vivant = false; };
+  }, [quoteId]);
+  if (!avenants.length) return null;
+  return (
+    <div className="kc2-avenants" style={{ display: "flex", flexDirection: "column", gap: 8, marginTop: 14 }}>
+      <span className="kc-ey">Avenants</span>
+      {avenants.map((a) => (
+        <div key={a.id} className="kc2-row">
+          <span className="ic"><Icone nom="doc" /></span>
+          <div>
+            <strong>{a.titre}{a.etat === "a_signer" ? " · à signer" : a.etat === "signe" ? " · signé" : ""}</strong>
+            <small>{a.detail}{a.motif ? ` · ${a.motif}` : ""}</small>
+            <span style={{ display: "flex", gap: 10, flexWrap: "wrap", marginTop: 8 }}>
+              {a.etat === "a_signer" && a.lienSignature ? <a className="kc-btn sm" href={a.lienSignature}>Signer l'avenant</a> : null}
+              {a.etat === "signe" && a.lienSignature ? <a className="kc-sec" href={a.lienSignature}>Voir l'avenant signé</a> : null}
+              <a className="kc-sec" href={a.pdf} download aria-label={`Télécharger : ${a.titre}`}>Télécharger le PDF</a>
+            </span>
+          </div>
+        </div>
+      ))}
     </div>
   );
 }
@@ -374,6 +428,20 @@ function OngletDevis({ vue, onSigne }) {
     onSigne(data.vue);
   }
 
+  // « Demander une modification » (PRO-03.6 ; audit 5, n° 31) : la demande
+  // part dans le fil du devis, l'entreprise est prévenue.
+  async function demanderModification(texte) {
+    const r = await fetch(`/api/client/chantier/${encodeURIComponent(vue.id)}/modification`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      credentials: "same-origin",
+      body: JSON.stringify({ texte })
+    });
+    const data = await r.json().catch(() => ({}));
+    if (!r.ok) throw new Error(data.error || "La demande n'est pas partie. Réessayez.");
+    return data.confirmation;
+  }
+
   // « Me rétracter » (PRO-03.7) : même règle et même formulaire que le lien.
   async function retracter() {
     const r = await fetch(`/api/client/chantier/${encodeURIComponent(vue.id)}/retractation`, { method: "POST", credentials: "same-origin" });
@@ -406,7 +474,7 @@ function OngletDevis({ vue, onSigne }) {
         <SignatureDevisClient
           regles={devis.signature}
           onSigner={signer}
-          suite={<Contact contact={vue.contact} libelle="Poser une question à l'entreprise" />}
+          suite={<><DemandeModificationDevis onEnvoyer={demanderModification} /><Contact contact={vue.contact} libelle="Poser une question à l'entreprise" /></>}
           note={`Le devis est établi et signé avec ${vue.entreprise}. ${devis.signature.preuve}`}
         />
       </>
@@ -442,6 +510,7 @@ function OngletDevis({ vue, onSigne }) {
           <span className="chev">{detail ? "˄" : "›"}</span>
         </button>
         <div className={`kc2-docwrap${detail ? " ouvert" : ""}`}><DocDevis devis={devis} entreprise={vue.entreprise} /></div>
+        {devis.etat === "signe" ? <AvenantsClient quoteId={vue.id} /> : null}
       </div>
       <div className="kc2-side">{cote}</div>
     </div>

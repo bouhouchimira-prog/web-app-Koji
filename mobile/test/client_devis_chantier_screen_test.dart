@@ -5,6 +5,7 @@ import 'package:go_router/go_router.dart';
 
 import 'package:koji/app/koji_web_api_client.dart';
 import 'package:koji/apps/client/client_chantier_widgets.dart';
+import 'package:koji/apps/client/client_devis_demandes.dart';
 import 'package:koji/apps/client/client_shell.dart';
 import 'package:koji/apps/client/client_signature_pad.dart';
 import 'package:koji/apps/client/screens/client_devis_chantier_screen.dart';
@@ -146,11 +147,29 @@ class _Fichiers {
   final ouverts = <String>[];
 }
 
+/// Demande de modification et avenants simulés (audit 5, n° 31 et 57).
+class _Demandes extends ClientDevisDemandes {
+  _Demandes({this.liste = const []}) : super(ApiConnectee());
+
+  final List<Map<String, dynamic>> liste;
+  final envoyees = <String>[];
+
+  @override
+  Future<String> demanderModification(String quoteId, String texte) async {
+    envoyees.add('$quoteId|$texte');
+    return 'Demande envoyée. ABL Expert Renov la lit dans le fil du devis.';
+  }
+
+  @override
+  Future<List<Map<String, dynamic>>> avenants(String quoteId) async => liste;
+}
+
 Widget _app(
   DepotSimule depot, {
   String chemin = '/client/devis/q_41',
   bool connecte = true,
   _Fichiers? fichiers,
+  _Demandes? demandes,
 }) {
   Widget arrivee(GoRouterState s) => Scaffold(body: Text('→ ${s.uri}'));
   final router = GoRouter(
@@ -174,6 +193,7 @@ Widget _app(
       clientOuvrirFichierProvider.overrideWithValue((chemin, titre) async {
         fichiers?.ouverts.add('$chemin|$titre');
       }),
+      clientDevisDemandesProvider.overrideWithValue(demandes ?? _Demandes()),
     ],
     child: MaterialApp.router(
       debugShowCheckedModeBanner: false,
@@ -185,6 +205,14 @@ Widget _app(
 
 ClBouton _bouton(WidgetTester tester, String texte) =>
     tester.widget<ClBouton>(find.widgetWithText(ClBouton, texte));
+
+/// Amène [f] au milieu de la liste (construite à la demande), puis attend.
+Future<void> _centrer(WidgetTester tester, Finder f) async {
+  await tester.dragUntilVisible(f, find.byType(ListView).first, const Offset(0, -120));
+  await tester.pumpAndSettle();
+  await Scrollable.ensureVisible(tester.element(f), alignment: 0.4);
+  await tester.pumpAndSettle();
+}
 
 Future<void> _signer(WidgetTester tester) async {
   final pave = find.byType(ClPaveSignature);
@@ -529,6 +557,90 @@ void main() {
     await tester.pumpWidget(_app(DepotSimule(chantier: _vue(aSigner: false))));
     await tester.pumpAndSettle();
     await expectLater(find.byType(ClientDevisChantierScreen), matchesGoldenFile('goldens/cli02_chantier.png'));
+    expect(tester.takeException(), isNull);
+  });
+
+  // Audit 5, n° 31 : « Demander une modification » sur un devis à signer.
+  testWidgets('« Demander une modification » : la demande part dans le fil du devis',
+      (tester) async {
+    cadreTelephone(tester);
+    final demandes = _Demandes();
+    await tester.pumpWidget(_app(DepotSimule(chantier: _vue()), demandes: demandes));
+    await tester.pumpAndSettle();
+    final bouton = find.widgetWithText(ClBouton, 'Demander une modification');
+    await _centrer(tester, bouton);
+    expect(_bouton(tester, 'Demander une modification').secondaire, isTrue);
+    await tester.tap(bouton);
+    await tester.pumpAndSettle();
+    expect(_bouton(tester, 'Envoyer la demande').onPressed, isNull);
+    final champ = find.widgetWithText(ClChamp, 'Ce que vous souhaitez changer');
+    await tester.enterText(find.descendant(of: champ, matching: find.byType(TextField)), 'Parquet dans la chambre');
+    await tester.pumpAndSettle();
+    await _centrer(tester, find.widgetWithText(ClBouton, 'Envoyer la demande'));
+    await tester.tap(find.widgetWithText(ClBouton, 'Envoyer la demande'));
+    await tester.pumpAndSettle();
+    expect(demandes.envoyees, ['q_41|Parquet dans la chambre']);
+    expect(find.text('Demande envoyée. ABL Expert Renov la lit dans le fil du devis.'), findsOneWidget);
+    // Le devis reste signable : le bouton marine est toujours là.
+    expect(find.widgetWithText(ClBouton, 'Signer le devis'), findsOneWidget);
+    expect(tester.takeException(), isNull);
+  });
+
+  // Audit 5, n° 32 : « Voir la version 1 en entier », lecture seule.
+  testWidgets('« Voir la version 1 en entier » dans le détail des écarts', (tester) async {
+    cadreTelephone(tester);
+    final vue = _vue();
+    final devis = Map<String, dynamic>.from(vue['devis'] as Map);
+    final changements = Map<String, dynamic>.from(devis['changements'] as Map);
+    changements['avant'] = {
+      'titre': 'Version 1',
+      'total': '6 034,82 €',
+      'lignes': [
+        {'libelle': 'Meuble vasque 120 cm, double', 'montantHt': '1 240,00 €'},
+        {'libelle': "Dépose de l'existant et évacuation", 'montantHt': '620,00 €'},
+      ],
+    };
+    devis['changements'] = changements;
+    vue['devis'] = devis;
+    await tester.pumpWidget(_app(DepotSimule(chantier: vue)));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('ce qui change depuis la version 1'));
+    await tester.pumpAndSettle();
+    final lien = find.text('Voir la version 1 en entier');
+    await _centrer(tester, lien);
+    expect(find.text('Meuble vasque 120 cm, double'), findsNothing);
+    await tester.tap(lien);
+    await tester.pumpAndSettle();
+    expect(find.text('Version 1 · travaux'), findsOneWidget);
+    expect(find.text('Meuble vasque 120 cm, double'), findsOneWidget);
+    expect(find.text('1 240,00 €'), findsOneWidget);
+    expect(find.text('Masquer la version 1'), findsOneWidget);
+    expect(tester.takeException(), isNull);
+  });
+
+  // Audit 5, n° 57 : les avenants du devis signé, avec le PDF.
+  testWidgets('devis signé : avenants à signer et signés, PDF avec la session', (tester) async {
+    cadreTelephone(tester);
+    final fichiers = _Fichiers();
+    final demandes = _Demandes(liste: [
+      {'id': 'a1', 'titre': 'Avenant A002', 'etat': 'a_signer', 'detail': '+ 450,00 € HT · à signer avant le 31 décembre 2026', 'motif': 'Faïence toute hauteur', 'lienSignature': '/signature/avenant/avsig-1', 'pdf': '/api/client/chantier/q_41/avenants/a1/pdf'},
+      {'id': 'a2', 'titre': 'Avenant A003', 'etat': 'signe', 'detail': '− 120,00 € HT · signé le 22 novembre 2026', 'motif': '', 'lienSignature': '/signature/avenant/avsig-2', 'pdf': '/api/client/chantier/q_41/avenants/a2/pdf'},
+    ]);
+    await tester.pumpWidget(_app(DepotSimule(chantier: _vue(aSigner: false)), chemin: '/client/devis/q_41?onglet=devis', fichiers: fichiers, demandes: demandes));
+    await tester.pumpAndSettle();
+    await _centrer(tester, find.text('Avenants'));
+    expect(find.text('Avenant A002 · à signer'), findsOneWidget);
+    expect(find.text('+ 450,00 € HT · à signer avant le 31 décembre 2026 · Faïence toute hauteur'), findsOneWidget);
+    // « Signer l'avenant » seulement pour celui qui attend.
+    expect(find.widgetWithText(ClBouton, "Signer l'avenant"), findsOneWidget);
+    await _centrer(tester, find.text('Avenant A003 · signé'));
+    final pdf = find.widgetWithText(ClBouton, 'Télécharger le PDF').last;
+    await _centrer(tester, pdf);
+    await tester.tap(pdf);
+    await tester.pumpAndSettle();
+    expect(fichiers.ouverts, ['/api/client/chantier/q_41/avenants/a2/pdf|Avenant A003']);
+    // Pas de « Demander une modification » sur un devis signé.
+    expect(find.text('Demander une modification'), findsNothing);
     expect(tester.takeException(), isNull);
   });
 }

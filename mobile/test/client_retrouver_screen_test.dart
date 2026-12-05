@@ -83,7 +83,7 @@ void main() {
 
     expect(find.text('Retrouver mon projet'), findsOneWidget);
     expect(find.text('Adresse e-mail'), findsOneWidget);
-    expect(find.text('Décrire un projet'), findsOneWidget);
+    expect(find.text('Décrire mon projet'), findsOneWidget);
     final bouton = tester.widget<ClBouton>(find.widgetWithText(ClBouton, 'Recevoir un code'));
     expect(bouton.onPressed, isNull);
     // Pas de téléphone ni de SMS : le code arrive par e-mail.
@@ -92,7 +92,7 @@ void main() {
 
     // Lot E : écran des personnes déconnectées ; « Se connecter » (mot de
     // passe, Google, Apple) et « Créer un compte » en liens secondaires ;
-    // « Décrire un projet » reste dans l'app.
+    // « Décrire mon projet » reste dans l'app.
     await tester.tap(find.text('Se connecter'));
     await tester.pumpAndSettle();
     expect(find.text('→ /login'), findsOneWidget);
@@ -182,13 +182,14 @@ void main() {
     expect(tester.takeException(), isNull);
   });
 
-  testWidgets("lot E : « Décrire un projet » et « Créer un compte » restent dans l'app", (tester) async {
+  testWidgets("lot E : « Décrire mon projet » et « Créer un compte » restent dans l'app", (tester) async {
     cadreTelephone(tester);
     await tester.pumpWidget(_app(_ApiCode()));
     await tester.pumpAndSettle();
-    await tester.tap(find.text('Décrire un projet'));
+    await tester.tap(find.text('Décrire mon projet'));
     await tester.pumpAndSettle();
-    expect(find.textContaining('→ /signup?next='), findsOneWidget);
+    // Messagerie n° 3 : l'assistant directement, sans compte.
+    expect(find.text('→ /client/marketplace/new'), findsOneWidget);
   });
 
   testWidgets('lot E : « Créer un compte » ouvre l\'inscription de l\'app', (tester) async {
