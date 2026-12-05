@@ -124,9 +124,14 @@ class _SplashScreenState extends ConsumerState<SplashScreen>
           PushNotificationService.instance.prendreNotificationDeDemarrage();
       final cible = push == null ? '/client-home' : routeClientDuPush(push);
       if (!mounted) return;
-      context.go(ref.read(kojiWebApiClientProvider).isLoggedIn
-          ? cible
-          : ecranDeconnecteVers(cible));
+      final web = ref.read(kojiWebApiClientProvider);
+      // Espace retrouvé par code : compte sans accord enregistré, demandé
+      // avant l'accueil (décision du 5 déc. 2026).
+      if (web.isLoggedIn && !await exigerAccord(context, web)) {
+        await web.logout();
+      }
+      if (!mounted) return;
+      context.go(web.isLoggedIn ? cible : ecranDeconnecteVers(cible));
     } else if (user == null) {
       // Each app has its own connexion page — no account-type chooser.
       if (mounted) context.go('/login');
@@ -159,6 +164,15 @@ class _SplashScreenState extends ConsumerState<SplashScreen>
       if (suspension != null) {
         await ref.read(authProvider.notifier).signOut();
         if (mounted) context.go(ecranCompteSuspendu);
+        return;
+      }
+      // Espace ouvert, mais compte sans accord enregistré (espace créé par
+      // une app d'avant le 2 déc.) : demandé avant l'accueil. Refusé : la
+      // session se ferme.
+      if (!mounted) return;
+      if (!await exigerAccord(context, ref.read(kojiWebApiClientProvider))) {
+        await ref.read(authProvider.notifier).signOut();
+        if (mounted) context.go(ecranDeconnecte);
         return;
       }
       // App lancée en touchant une notification : son écran directement.

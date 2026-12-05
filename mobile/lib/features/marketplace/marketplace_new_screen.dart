@@ -14,6 +14,7 @@ import 'package:koji/design/koji_client_charte.dart';
 import 'package:koji/design/koji_icons.dart';
 import 'package:koji/design/koji_tokens.dart';
 import 'package:koji/features/marketplace/marketplace_address.dart';
+import 'package:koji/features/auth/conditions_site.dart';
 import 'package:koji/features/marketplace/inscription_publication.dart';
 import 'package:koji/features/marketplace/marketplace_choice_list.dart';
 import 'package:koji/features/marketplace/marketplace_recap.dart';
@@ -1625,11 +1626,11 @@ class _MarketplaceNewScreenState extends ConsumerState<MarketplaceNewScreen> {
                           spacing: 14,
                           children: [
                             ClLien('Lire les conditions',
-                                onTap: () => _ouvrirPage(
-                                    '/legal/conditions-particuliers')),
+                                onTap: () => _ouvrirPage(ConditionsSite
+                                    .courantes.lienConditions)),
                             ClLien('Lire la politique de confidentialité',
-                                onTap: () =>
-                                    _ouvrirPage('/legal/confidentialite')),
+                                onTap: () => _ouvrirPage(ConditionsSite
+                                    .courantes.lienConfidentialite)),
                           ],
                         ),
                       ),

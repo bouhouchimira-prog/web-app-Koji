@@ -8,7 +8,7 @@ import { makePortalIdentifier } from "../../../../lib/client-portal-access";
 import { MESSAGE_SUSPENDU, compteSuspendu } from "../../../../lib/moderation";
 import { compteRenvoye, compteSitePourApp } from "../../../../lib/lien-compte-app";
 import { requestLogger } from "../../../../lib/logger";
-import { CODE_CONSENTEMENT_REQUIS, MESSAGE_CONSENTEMENT_REQUIS, appSansChampAccord, consentementDonne, enregistrerConsentement, noterAccordNonTransmis } from "../../../../lib/consentement-inscription";
+import { CODE_CONSENTEMENT_REQUIS, MESSAGE_CONSENTEMENT_REQUIS, appSansChampAccord, consentementDonne, enregistrerConsentement, noterAccordNonTransmis, versionAcceptee } from "../../../../lib/consentement-inscription";
 
 // Un seul compte pour Koji (T-55). L'app envoie sa session Supabase
 // (Authorization: Bearer) ; Supabase la vérifie (getVerifiedAuth, jamais un
@@ -52,7 +52,7 @@ export async function POST(request) {
       if (r.erreur) return badRequest(r.message, r.statut);
       if (r.cree) {
         const moyen = `app-${auth.user.app_metadata?.provider || "email"}`;
-        if (accord) enregistrerConsentement(r.compte, { moyen, maintenant });
+        if (accord) enregistrerConsentement(r.compte, { moyen, maintenant, version: versionAcceptee(body) });
         else noterAccordNonTransmis(r.compte, { moyen, maintenant });
         db.users.push(r.compte);
         addHistory(db, {

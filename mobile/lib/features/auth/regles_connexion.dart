@@ -3,8 +3,12 @@ import 'package:flutter/material.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 import 'package:url_launcher/url_launcher.dart';
 
+import 'package:koji/app/koji_web_api_client.dart';
 import 'package:koji/app/koji_web_api_config.dart';
 import 'package:koji/design/koji_client_charte.dart';
+import 'package:koji/features/auth/conditions_site.dart';
+
+export 'package:koji/features/auth/conditions_site.dart' show informationRgpd;
 
 // Règles de connexion et d'inscription communes aux deux apps (audit du
 // 1er déc. 2026, lot E) : mêmes règles du mot de passe que le site
@@ -127,22 +131,19 @@ bool compteBanni(Object e) =>
 const messageSuspenduApp =
     'Ce compte est suspendu. Écrivez à contact@getkoji.io.';
 
-/// Information RGPD courte, sous la case (même texte que le site,
-/// INFORMATION_RGPD de lib/consentement-inscription.js).
-const informationRgpd =
-    'Koji utilise votre nom et votre adresse e-mail pour créer votre espace, '
-    'transmettre vos demandes aux entreprises que vous choisissez et suivre '
-    'vos projets. Vos données sont gardées tant que votre compte existe et '
-    'effacées sous 30 jours après une demande de suppression ; les devis '
-    "signés et les factures restent chez l'entreprise pendant la durée "
-    'légale. Vous pouvez les consulter, les corriger, les télécharger ou les '
-    'supprimer depuis Paramètres › Mes données, ou en écrivant à '
-    'contact@getkoji.io.';
-
 /// Première connexion avec Google ou Apple : l'espace Koji se crée seulement
 /// avec l'accord aux conditions (case jamais pré-cochée). Vrai si accepté.
-Future<bool> demanderConsentement(BuildContext context) async {
+/// Les liens et l'information sont ceux du site (conditions_site.dart).
+/// [titre] et [bouton] : autres mots quand l'espace existe déjà
+/// ([exigerAccord]).
+Future<bool> demanderConsentement(
+  BuildContext context, {
+  String titre = 'Créer votre espace Koji',
+  String bouton = 'Créer mon espace',
+  String annuler = 'Annuler',
+}) async {
   var coche = false;
+  final conditions = ConditionsSite.courantes;
   Future<void> ouvrir(String chemin) async {
     try {
       await launchUrl(Uri.parse('${KojiWebApiConfig.baseUrl}$chemin'),
@@ -155,7 +156,7 @@ Future<bool> demanderConsentement(BuildContext context) async {
     barrierDismissible: false,
     builder: (ctx) => StatefulBuilder(
       builder: (ctx, setD) => AlertDialog(
-        title: const Text('Créer votre espace Koji'),
+        title: Text(titre),
         content: SingleChildScrollView(
           child: Column(
             mainAxisSize: MainAxisSize.min,
@@ -178,8 +179,8 @@ Future<bool> demanderConsentement(BuildContext context) async {
                           style: const TextStyle(
                               decoration: TextDecoration.underline),
                           recognizer: TapGestureRecognizer()
-                            ..onTap = () =>
-                                ouvrir('/legal/conditions-particuliers'),
+                            ..onTap =
+                                () => ouvrir(conditions.lienConditions),
                         ),
                         const TextSpan(text: ' et la '),
                         TextSpan(
@@ -187,7 +188,8 @@ Future<bool> demanderConsentement(BuildContext context) async {
                           style: const TextStyle(
                               decoration: TextDecoration.underline),
                           recognizer: TapGestureRecognizer()
-                            ..onTap = () => ouvrir('/legal/confidentialite'),
+                            ..onTap =
+                                () => ouvrir(conditions.lienConfidentialite),
                         ),
                         const TextSpan(text: ' de Koji.'),
                       ])),
@@ -196,21 +198,47 @@ Future<bool> demanderConsentement(BuildContext context) async {
                 ],
               ),
               const SizedBox(height: 8),
-              const Text(informationRgpd, style: TextStyle(fontSize: 12)),
+              Text(conditions.information,
+                  style: const TextStyle(fontSize: 12)),
             ],
           ),
         ),
         actions: [
           TextButton(
               onPressed: () => Navigator.pop(ctx, false),
-              child: const Text('Annuler')),
+              child: Text(annuler)),
           TextButton(
             onPressed: coche ? () => Navigator.pop(ctx, true) : null,
-            child: const Text('Créer mon espace'),
+            child: Text(bouton),
           ),
         ],
       ),
     ),
   );
   return r == true;
+}
+
+/// Espace déjà ouvert, mais compte sans accord enregistré (compte d'avant le
+/// 2 déc. 2026, espace créé par une app qui ne transmettait pas l'accord) :
+/// l'app le demande avec les conditions du site et l'enregistre (décision du
+/// 5 déc. 2026). Vrai si l'on peut continuer : rien à demander, accord
+/// donné, ou site injoignable (la demande reviendra). Faux si la personne
+/// refuse : l'appelant ferme alors la session.
+Future<bool> exigerAccord(BuildContext context, KojiWebApiClient web) async {
+  if (!await accordRequis(web)) return true;
+  if (!context.mounted) return true;
+  final accepte = await demanderConsentement(
+    context,
+    titre: 'Conditions de Koji',
+    bouton: 'Accepter et continuer',
+    annuler: 'Me déconnecter',
+  );
+  if (!accepte) return false;
+  try {
+    await enregistrerAccord(web);
+  } catch (e) {
+    // Non enregistré (réseau) : redemandé à la prochaine ouverture.
+    debugPrint('Accord non enregistré : $e');
+  }
+  return true;
 }

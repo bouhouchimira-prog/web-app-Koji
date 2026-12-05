@@ -3,6 +3,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
 import 'package:koji/app/koji_web_api_client.dart';
+import 'package:koji/features/auth/regles_connexion.dart' show exigerAccord;
 import 'package:koji/design/koji_page.dart';
 import 'package:koji/design/koji_widgets.dart';
 
@@ -61,6 +62,13 @@ class _MarketplaceLoginScreenState
       await ref
           .read(kojiWebApiClientProvider)
           .login(identifier: _identifier.text.trim(), password: _password.text);
+      if (!mounted) return;
+      // Compte sans accord enregistré : demandé avant d'ouvrir l'espace.
+      final web = ref.read(kojiWebApiClientProvider);
+      if (!await exigerAccord(context, web)) {
+        await web.logout();
+        return;
+      }
       if (!mounted) return;
       context.go('/client-home');
     } on KojiWebApiException catch (e) {

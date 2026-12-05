@@ -4,6 +4,7 @@ import 'package:flutter/foundation.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
 import 'package:koji/app/koji_web_api_client.dart';
+import 'package:koji/features/auth/conditions_site.dart';
 
 // Un seul compte pour Koji (T-55, 30 nov. 2026). L'app se connecte avec
 // Supabase ; les projets, messages, devis et notifications sont dans
@@ -110,7 +111,10 @@ Future<String?> relierCompteSite(
         .sessionDepuisApp(
             accessToken: session.accessToken,
             appUserId: session.userId,
-            consentement: consentement)
+            consentement: consentement,
+            // Version des conditions que l'app a montrées.
+            versionConditions:
+                consentement ? ConditionsSite.courantes.version : null)
         .timeout(const Duration(seconds: 10));
   } catch (e) {
     debugPrint('Espace Koji non ouvert : $e');

@@ -5,7 +5,7 @@ import 'package:url_launcher/url_launcher.dart';
 import 'package:koji/app/koji_web_api_client.dart';
 import 'package:koji/app/koji_web_api_config.dart';
 import 'package:koji/design/koji_client_charte.dart';
-import 'package:koji/features/auth/regles_connexion.dart' show informationRgpd;
+import 'package:koji/features/auth/conditions_site.dart';
 
 // « Recevoir les propositions » (maquette CLI-01, audit messagerie n° 3,
 // auth n° 12), dans l'app Koji : un visiteur sans compte qui lance l'analyse
@@ -84,7 +84,10 @@ class _InscriptionPublicationScreenState
     });
     try {
       await _api.inscriptionParticulier(
-          email: email, prenom: _prenom.text.trim());
+          email: email,
+          prenom: _prenom.text.trim(),
+          // Version des conditions que l'app a montrées.
+          versionConditions: ConditionsSite.courantes.version);
       await _api.demanderCodeParticulier(email);
       if (!mounted) return;
       setState(() {
@@ -221,12 +224,14 @@ class _InscriptionPublicationScreenState
           child: Wrap(spacing: 14, children: [
             ClLien('Lire les conditions',
                 taille: 12,
-                onTap: () => _ouvrir('/legal/conditions-particuliers')),
+                onTap: () => _ouvrir(ConditionsSite.courantes.lienConditions)),
             ClLien('Lire la politique de confidentialité',
-                taille: 12, onTap: () => _ouvrir('/legal/confidentialite')),
+                taille: 12,
+                onTap: () =>
+                    _ouvrir(ConditionsSite.courantes.lienConfidentialite)),
           ]),
         ),
-        Text(informationRgpd,
+        Text(ConditionsSite.courantes.information,
             style: ClCharte.texte(12, couleur: ClCharte.gris, hauteur: 1.5)),
         if (erreur != null) erreur,
         ClBouton('Recevoir mon code',

@@ -25,6 +25,7 @@ import 'package:koji/features/offline/sync_worker.dart';
 import 'package:koji/features/notifications/push_service.dart';
 import 'package:koji/features/quote/repository/quote_repository.dart';
 import 'package:koji/apps/client/lien_compte_site.dart';
+import 'package:koji/features/auth/conditions_site.dart';
 
 /// Shared start-up for both apps. Each entrypoint only picks [kind].
 Future<void> runKojiApp(KojiAppKind kind) async {
@@ -77,6 +78,9 @@ Future<void> runKojiApp(KojiAppKind kind) async {
     // Session du site expirée en cours d'usage : rouverte avec celle de
     // l'app, puis l'appel est rejoué (audit du 1er déc. 2026, n° 31).
     brancherRenouvellementSite(container.read(kojiWebApiClientProvider));
+    // L'app applique les conditions du site : lues au démarrage, sans
+    // attendre (la copie intégrée sert d'ici là).
+    unawaited(chargerConditionsSite(container.read(kojiWebApiClientProvider)));
   }
 
   // Enregistrement des handlers de replay hors-ligne (SyncWorker).

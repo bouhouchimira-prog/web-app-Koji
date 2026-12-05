@@ -196,6 +196,7 @@ class KojiWebApiClient {
     required String accessToken,
     required String appUserId,
     bool consentement = false,
+    String? versionConditions,
   }) async {
     final res = await _http.post(
       _uri('/api/auth/particulier-depuis-app'),
@@ -203,7 +204,10 @@ class KojiWebApiClient {
       // Champ toujours envoyé : son absence désigne, pour le site, une app
       // d'avant le lot E, à qui il ne demande pas l'accord
       // (lib/consentement-inscription.js, appSansChampAccord).
-      body: jsonEncode({'consentement': consentement}),
+      body: jsonEncode({
+        'consentement': consentement,
+        if (versionConditions != null) 'version': versionConditions,
+      }),
     );
     final body = await _garderSession(res, 'Votre espace Koji ne peut pas être ouvert.');
     _cachedOwner = appUserId;
@@ -252,11 +256,17 @@ class KojiWebApiClient {
   Future<void> inscriptionParticulier({
     required String email,
     required String prenom,
+    String? versionConditions,
   }) async {
     final res = await _http.post(
       _uri('/api/auth/particulier-inscription'),
       headers: {'Content-Type': 'application/json'},
-      body: jsonEncode({'email': email, 'prenom': prenom, 'consentement': true}),
+      body: jsonEncode({
+        'email': email,
+        'prenom': prenom,
+        'consentement': true,
+        if (versionConditions != null) 'version': versionConditions,
+      }),
     );
     if (res.statusCode >= 400) {
       final body = _decodeJson(res.body);

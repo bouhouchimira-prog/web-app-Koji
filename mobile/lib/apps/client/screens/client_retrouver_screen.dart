@@ -10,6 +10,7 @@ import 'package:koji/apps/client/screens/client_profil_screen.dart'
     show masquerEmail;
 import 'package:koji/design/koji_brand_marks.dart';
 import 'package:koji/design/koji_client_charte.dart';
+import 'package:koji/features/auth/regles_connexion.dart' show exigerAccord;
 import 'package:koji/features/marketplace/providers/marketplace_providers.dart';
 
 /// Texte affiché après chaque envoi, que l'adresse existe ou non.
@@ -121,6 +122,19 @@ class _ClientRetrouverScreenState extends ConsumerState<ClientRetrouverScreen> {
       await ref
           .read(kojiWebApiClientProvider)
           .connexionParCode(email: _email.text.trim(), code: _code.text);
+      if (!mounted) return;
+      // Compte sans accord enregistré : demandé avant d'ouvrir l'espace.
+      final web = ref.read(kojiWebApiClientProvider);
+      if (!await exigerAccord(context, web)) {
+        await web.logout();
+        if (!mounted) return;
+        setState(() {
+          _etapeCode = false;
+          _envoi = false;
+          _code.clear();
+        });
+        return;
+      }
       if (!mounted) return;
       ref.invalidate(clientProjetsProvider);
       ref.invalidate(clientNotificationsProvider);

@@ -29,6 +29,7 @@ import 'package:koji/features/equipe/compagnon_app.dart';
 import 'package:koji/apps/client/lien_compte_site.dart';
 import 'package:koji/app/koji_web_api_client.dart';
 import 'package:koji/features/auth/regles_connexion.dart';
+import 'package:koji/features/auth/conditions_site.dart';
 import 'package:flutter/gestures.dart';
 
 enum KojiAuthTab { login, signup }
@@ -360,7 +361,14 @@ class _KojiAuthScreenState extends ConsumerState<KojiAuthScreen> {
       }
       r = await relierCompteSite(web, apresConnexion: true, consentement: true);
     }
-    if (r == null || r == lienConsentementRequis) return false;
+    if (r == lienConsentementRequis) return false;
+    if (r == null) {
+      // Espace déjà là, mais sans accord enregistré : demandé maintenant.
+      if (!mounted) return true;
+      if (await exigerAccord(context, web)) return false;
+      await ref.read(authProvider.notifier).signOut();
+      return true;
+    }
     await ref.read(authProvider.notifier).signOut();
     _snack(r);
     return true;
@@ -1029,20 +1037,21 @@ class _CaseConditions extends StatelessWidget {
                   text: "conditions d'utilisation",
                   style: lien,
                   recognizer: TapGestureRecognizer()
-                    ..onTap = () => ouvrir('${KojiWebApiConfig.baseUrl}/legal/conditions-particuliers'),
+                    ..onTap = () => ouvrir('${KojiWebApiConfig.baseUrl}${ConditionsSite.courantes.lienConditions}'),
                 ),
                 const TextSpan(text: " et j'ai lu la "),
                 TextSpan(
                   text: 'politique de confidentialité',
                   style: lien,
                   recognizer: TapGestureRecognizer()
-                    ..onTap = () => ouvrir('${KojiWebApiConfig.baseUrl}/legal/confidentialite'),
+                    ..onTap = () => ouvrir('${KojiWebApiConfig.baseUrl}${ConditionsSite.courantes.lienConfidentialite}'),
                 ),
                 const TextSpan(
                     text: '. Les contenus abusifs ou illicites sont interdits : '
                         'chacun peut les signaler, et leur auteur peut être suspendu.'),
                 // Information RGPD (audit n° 13) : finalité, durée, droits.
-                const TextSpan(text: '\n\n$informationRgpd'),
+                // Texte du site (conditions_site.dart).
+                TextSpan(text: '\n\n${ConditionsSite.courantes.information}'),
               ]),
               style: ClCharte.texte(13, hauteur: 1.4),
             ),

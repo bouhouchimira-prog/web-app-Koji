@@ -5,7 +5,7 @@ import { compteParticulierPourDemande } from "../../../../lib/compte-particulier
 import { adresseNormalisee } from "../../../../lib/code-particulier";
 import { checkRateLimit, recordFailedAttempt } from "../../../../lib/rate-limit";
 import { requestLogger } from "../../../../lib/logger";
-import { consentementDonne, enregistrerConsentement } from "../../../../lib/consentement-inscription";
+import { consentementDonne, enregistrerConsentement, versionAcceptee } from "../../../../lib/consentement-inscription";
 
 // « Recevoir les propositions » (maquette CLI-01, lot C) : inscription au
 // dernier moment, quand un visiteur sans compte lance l'analyse ou publie
@@ -35,7 +35,7 @@ export async function POST(request) {
     const r = compteParticulierPourDemande(db, { email, prenom, nom: prenom, source: "publication", maintenant, nouvelId: () => makeToken("client"), identifiant: makePortalIdentifier() });
     if (r?.cree) {
       // Date, version des textes et moyen, comme l'inscription principale.
-      enregistrerConsentement(r.user, { moyen: "publication", maintenant });
+      enregistrerConsentement(r.user, { moyen: "publication", maintenant, version: versionAcceptee(body) });
       addHistory(db, { userId: "", type: "particulier.signup", label: `Nouveau compte Koji (particulier, à la publication) : ${email}`, entityId: r.user.id, entityType: "user", meta: { email, sansMotDePasse: true } });
       await writeDb(db);
     }

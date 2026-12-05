@@ -156,7 +156,8 @@ void main() {
       await relierCompteSite(web, apresConnexion: true, consentement: true, sessionApp: connecte);
       expect(corps.map(jsonDecode), [
         {'consentement': false},
-        {'consentement': true},
+        // Avec l'accord, la version des conditions montrées (celles du site).
+        {'consentement': true, 'version': '2026-12-02'},
       ]);
     });
 

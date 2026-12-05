@@ -179,7 +179,8 @@ describe("authentification (audit 1, n° 13, 36, 37)", () => {
     const user = enregistrerConsentement({}, { moyen: "publication", maintenant: NOW });
     assert.deepEqual(user.consentementInscription, { le: NOW, version: VERSION_CONDITIONS, moyen: "publication" });
     const route = source("app/api/auth/particulier-inscription/route.js");
-    assert.match(route, /enregistrerConsentement\(r\.user, \{ moyen: "publication", maintenant \}\)/);
+    // Depuis le 5 déc. : la version des conditions montrées est gardée aussi.
+    assert.match(route, /enregistrerConsentement\(r\.user, \{ moyen: "publication", maintenant, version: versionAcceptee\(body\) \}\)/);
     assert.match(route, /consentementDonne\(body\)/);
     assert.match(source("components/InscriptionPublication.jsx"), /\{INFORMATION_RGPD\}/);
   });

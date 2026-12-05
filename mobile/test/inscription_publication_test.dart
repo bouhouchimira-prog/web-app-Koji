@@ -30,7 +30,9 @@ class _ApiInscription extends KojiWebApiClient {
 
   @override
   Future<void> inscriptionParticulier(
-      {required String email, required String prenom}) async {
+      {required String email,
+      required String prenom,
+      String? versionConditions}) async {
     appels.add('inscription:$email:$prenom');
   }
 
