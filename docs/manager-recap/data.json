@@ -1548,6 +1548,12 @@
       "theme": "Koji Pro (décembre 2026)",
       "title": "Badge « Pionnier Koji » sur la KojiPage",
       "detail": "Les entreprises du programme pionniers affichent un badge « Pionnier Koji » sur leur KojiPage publique, à côté de « Vérifié par Koji », et dans l’aperçu de leur page dans l’espace Koji Pro. Le badge disparaît si l’abonnement est résilié. L’app Koji Pro le rappelle sur l’écran KojiPage (prochain build)."
+    },
+    {
+      "category": "backend",
+      "theme": "Koji Pro (décembre 2026)",
+      "title": "Radar : accès des pionniers avant l’ouverture publique",
+      "detail": "Une date d’ouverture publique du Radar peut être fixée. Avant cette date, seuls les pionniers (et l’administrateur) voient les nouveaux chantiers, s’y positionnent et reçoivent l’alerte « nouveau chantier ». Les autres entreprises gardent leurs positions en cours et voient « Le Radar ouvre le … ». Sans date fixée, rien ne change : le Radar reste ouvert à tous. Site en ligne ; app Koji Pro au prochain build."
     }
   ]
 }
