@@ -777,7 +777,11 @@ class _FicheChargeeState extends ConsumerState<FicheRadarChargee> {
       future: _offre,
       builder: (context, s) {
         if (s.hasError) {
-          return Scaffold(backgroundColor: da.page, appBar: _barre(context, da, 'Chantier', ''), body: Padding(padding: const EdgeInsets.all(16), child: Text('Chantier indisponible pour le moment.', style: da.text(13, color: da.grey))));
+          // Avant l'ouverture publique, le site explique pourquoi (fiche
+          // réservée aux pionniers) ; sinon, message neutre.
+          final e = s.error;
+          final texte = e is ProKojiWebException && e.message.startsWith('Le Radar ouvre') ? e.message : 'Chantier indisponible pour le moment.';
+          return Scaffold(backgroundColor: da.page, appBar: _barre(context, da, 'Chantier', ''), body: Padding(padding: const EdgeInsets.all(16), child: Text(texte, style: da.text(13, color: da.grey))));
         }
         if (!s.hasData) return Scaffold(backgroundColor: da.page, body: const Center(child: CircularProgressIndicator(strokeWidth: 2)));
         final offre = s.data!;

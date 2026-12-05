@@ -10,6 +10,7 @@ import { entreprisesBloqueesPar, refusEcriture } from "../../../../../../lib/blo
 import { demanderAlertePlace, notifierProposition, passerAlertesPlace } from "../../../../../../lib/radar-suivi";
 import { validerMise, vueEnchere } from "../../../../../../lib/radar-enchere";
 import { cloturerEncheres } from "../../../../../../lib/radar-enchere-serveur";
+import { messageAvantOuverture } from "../../../../../../lib/radar-ouverture";
 
 // Positionnement d'une entreprise sur un chantier (cahier des charges 3.3 et
 // 4.3) : premier arrive premier servi, pas de plafond sur le nombre
@@ -155,6 +156,11 @@ export async function POST(request, context) {
   // rendez-vous.
   const maintenant = new Date().toISOString();
   const ctx = await contexteRadar(db, entreprise, maintenant);
+  // Avant l'ouverture publique (lib/radar-ouverture.js) : seuls les
+  // pionniers prennent un nouveau chantier ; une mise déjà posée peut monter.
+  if (!ctx.ouverture.acces && existing?.status !== "Active") {
+    return Response.json({ error: messageAvantOuverture(ctx.ouverture.le), code: "radar_ferme", ouverture: ctx.ouverture }, { status: 403 });
+  }
   const budgets = new Map();
   const prix = await prixRecommandesPour({ db, userId: entreprise.userId, business: ctx.business, offres: [offre], budgets }).catch(() => new Map());
   const radar = decorerOffre(db, offre, ctx, budgets.get(offre.id), maintenant);

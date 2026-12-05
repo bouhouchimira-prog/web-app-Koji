@@ -78,6 +78,18 @@ List<RadarOffre> filtrerRadar(
 int nombreFiltresRadar({int distanceMax = 0, String metier = '', int prixMin = 0, int prixMax = 0}) =>
     [distanceMax > 0, metier.trim().isNotEmpty, prixMin > 0, prixMax > 0].where((x) => x).length;
 
+const _moisOuverture = ['janvier', 'février', 'mars', 'avril', 'mai', 'juin', 'juillet', 'août', 'septembre', 'octobre', 'novembre', 'décembre'];
+
+/// « 15 janvier 2027 » pour la date d'ouverture publique du Radar (minuit à
+/// Paris, envoyé en UTC par le site) : +3 h ramène toujours au jour de Paris,
+/// quel que soit le fuseau du téléphone.
+String jourOuvertureRadar(String iso) {
+  final d = DateTime.tryParse(iso);
+  if (d == null) return '';
+  final j = d.toUtc().add(const Duration(hours: 3));
+  return '${j.day} ${_moisOuverture[j.month - 1]} ${j.year}';
+}
+
 /// « Alerte : 20 km · Plomberie » d'après l'alerte gardée par le site.
 String texteAlerte(Map<String, dynamic> alerte) {
   final d = (alerte['distanceMax'] as num?)?.toInt() ?? 0;
@@ -163,7 +175,13 @@ class _ProRadarListeScreenState extends ConsumerState<ProRadarListeScreen> {
     final jetons = web.jetons;
     final alerte = web.alerte;
     final zone = web.zone;
-    final metiers = {for (final o in offres) if (o.metier.isNotEmpty) o.metier.toLowerCase(): o.metier}.values.toList()..sort();
+    // Avant l'ouverture publique (lib/radar-ouverture.js) : accès pionnier,
+    // ou positions en cours seulement. Aucun lien d'achat dans l'app.
+    final ouverture = web.ouverture;
+    final ferme = ouverture != null && ouverture['acces'] == false;
+    final anticipe = ouverture?['anticipe'] == true;
+    final jourOuverture = jourOuvertureRadar('${ouverture?['le'] ?? ''}');
+    final metiers ={for (final o in offres) if (o.metier.isNotEmpty) o.metier.toLowerCase(): o.metier}.values.toList()..sort();
     final prixMin = _entier(_prixMin);
     final prixMax = _entier(_prixMax);
     final visibles = filtrerRadar(offres, onglet: _onglet, tri: _tri, recherche: _q, distanceMax: _distance, metier: _metier, prixMin: prixMin, prixMax: prixMax);
@@ -193,6 +211,15 @@ class _ProRadarListeScreenState extends ConsumerState<ProRadarListeScreen> {
       },
       actions: [TextButton(onPressed: () => ouvrirMesPositions(context), child: const Text('Mes positions'))],
       main: [
+        if (anticipe)
+          Text('Accès pionnier : vous voyez le Radar avant son ouverture à toutes les entreprises, le $jourOuverture.', style: TextStyle(fontSize: 13, color: p.muted)),
+        if (ferme)
+          KojiEmptyState(
+            compact: true,
+            icon: KojiIcons.radar,
+            title: 'Le Radar ouvre le $jourOuverture',
+            subtitle: 'D\'ici là, les nouveaux chantiers sont réservés aux pionniers Koji. Vos positions en cours restent ici.',
+          ),
         if (points.isNotEmpty)
           SizedBox(
             height: 240,
@@ -276,7 +303,7 @@ class _ProRadarListeScreenState extends ConsumerState<ProRadarListeScreen> {
             ]),
           ),
         if (_alerteInfo.isNotEmpty) Text(_alerteInfo, style: TextStyle(fontSize: 12.5, color: p.muted)),
-        if (visibles.isEmpty)
+        if (visibles.isEmpty && !(ferme && offres.isEmpty))
           KojiEmptyState(
             compact: true,
             icon: KojiIcons.radar,

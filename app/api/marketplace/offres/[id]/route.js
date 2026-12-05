@@ -11,7 +11,8 @@ import { getSupabaseAdmin } from "../../../../../lib/supabase";
 import { buildWebUser } from "../../../../../lib/user-profile";
 import { prixRecommandesPour } from "../../../../../lib/prix-recommande-server";
 import { resolveEntreprise } from "../../../../../lib/entreprise-auth";
-import { contexteRadar, decorerOffre, jetonsPourPage } from "../../../../../lib/radar-server";
+import { accesRadarPour, contexteRadar, decorerOffre, jetonsPourPage } from "../../../../../lib/radar-server";
+import { messageAvantOuverture } from "../../../../../lib/radar-ouverture";
 import { creneauxProposes, messagePositionnement, RAISONS_PAS_INTERESSE } from "../../../../../lib/radar-jetons";
 import { listeAVerifier } from "../../../../../lib/visite-mode";
 import { villeSeule } from "../../../../../lib/radar-display";
@@ -94,6 +95,10 @@ export async function GET(request, context) {
     const prix = await prixRecommandesPour({ db, userId, business: webUser.business || {}, offres: [offre], budgets });
     prixRecommande = prix.get(offre.id) || null;
   } catch { /* le détail s'affiche sans prix */ }
+  // Avant l'ouverture publique (lib/radar-ouverture.js) : fiche réservée aux
+  // pionniers, sauf chantier où l'entreprise s'est déjà positionnée.
+  const acces = accesRadarPour(db, userId, Boolean(webUser?.isAdmin));
+  if (!enCours && !acces.acces) return Response.json({ error: messageAvantOuverture(acces.le), code: "radar_ferme", ouverture: acces }, { status: 403 });
 
   // Fiche du Radar (maquette PRO-04) : jetons, places, position, et pour se
   // positionner un message et des créneaux tirés du calendrier.

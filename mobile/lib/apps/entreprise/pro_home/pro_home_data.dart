@@ -177,11 +177,16 @@ class ProKojiWebClient {
   /// sans alerte (lib/radar-filtres.js, normaliserAlerte).
   Map<String, dynamic>? alerte;
 
+  /// Accès avant l'ouverture publique (lib/radar-ouverture.js) :
+  /// `{ ouvert, acces, anticipe, le }`, null avec un ancien site.
+  Map<String, dynamic>? ouverture;
+
   Future<List<Map<String, dynamic>>> offres() async {
     final data = await _send('GET', '/api/marketplace/offres');
     zone = RadarZone.fromJson(data is Map ? data['zone'] : null);
     jetons = data is Map && data['jetons'] is Map ? Map<String, dynamic>.from(data['jetons'] as Map) : null;
     alerte = data is Map && data['alerte'] is Map ? Map<String, dynamic>.from(data['alerte'] as Map) : null;
+    ouverture = data is Map && data['ouverture'] is Map ? Map<String, dynamic>.from(data['ouverture'] as Map) : null;
     return _list(data, 'offres');
   }
 
