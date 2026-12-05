@@ -72,8 +72,11 @@ export async function GET(request) {
   // Bloquer (lib/blocages.js) : les demandes d'un client bloqué, ou qui a
   // bloqué l'entreprise, quittent son Radar (sauf ses positionnements en cours).
   const enBlocage = particuliersEnBlocage(db, entreprise.userId);
+  // Avant l'ouverture publique (lib/radar-ouverture.js), une entreprise
+  // qui n'est pas pionnière ne garde que ses positions en cours.
+  const acces = ctx.ouverture.acces;
   const offres = (db.chantierOffres || [])
-    .filter((offre) => offre.status === "Publiee" || mesOffres.has(offre.id))
+    .filter((offre) => (acces && offre.status === "Publiee") || mesOffres.has(offre.id))
     .filter((offre) => mesOffres.has(offre.id) || !enBlocage.has(offre.userId))
     .filter((offre) => mesOffres.has(offre.id) || matchesZoneAndMetier(offre, zone, professions))
     .sort((a, b) => String(b.createdAt || "").localeCompare(String(a.createdAt || "")));
@@ -94,7 +97,10 @@ export async function GET(request) {
     jetons: jetonsPourPage(ctx),
     premierUsage: !(db.chantierPositionnements || []).some((p) => p.entrepriseUserId === entreprise.userId),
     // « Me prévenir » : distance et métiers de l'alerte « nouveau chantier ».
-    alerte: normaliserAlerte(db.radarAlertes?.[entreprise.userId])
+    alerte: normaliserAlerte(db.radarAlertes?.[entreprise.userId]),
+    // { ouvert, acces, anticipe, le } : bandeau « accès pionnier » ou
+    // « le Radar ouvre le … ».
+    ouverture: ctx.ouverture
   });
 }
 

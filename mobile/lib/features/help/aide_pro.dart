@@ -36,7 +36,7 @@ const themesAide = [
   ]),
   ('Radar et jetons', 'se positionner, rendez-vous', [
     ('Se positionner sur un chantier', 'Radar : Koji calcule votre prix avec votre bibliothèque. Des jetons sont réservés quand vous vous positionnez, débités si le client confirme le rendez-vous, rendus sinon.'),
-    ('Acheter des jetons', "Paramètres › Abonnement et jetons › Recharger, sur le site. L'app ne vend rien."),
+    ('Voir mon solde de jetons', 'Paramètres › Abonnement et jetons : jetons disponibles, jetons réservés et factures Koji.'),
   ]),
   ('Équipe et sous-traitants', 'invitations, documents', [
     ('Inviter un compagnon', 'Équipe › Ajouter un compagnon : il reçoit un lien par SMS, sans mot de passe, et voit sa journée, jamais vos prix.'),

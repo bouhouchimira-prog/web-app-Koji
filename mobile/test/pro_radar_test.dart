@@ -79,7 +79,9 @@ void main() {
   testWidgets('fiche : solde insuffisant (pas d\'achat dans l\'app) et proposition envoyée', (tester) async {
     await _ecran(tester, ProRadarFicheView(offre: _offre(solde: 1), onPositionner: () {}, onMesPositions: () {}));
     expect(find.text('Il faut 3 jetons, il vous en reste 1'), findsOneWidget);
-    expect(find.textContaining('getkoji.io'), findsOneWidget);
+    // Règle 3.1.3(f) d'Apple (T-69) : aucun renvoi vers le site pour recharger.
+    expect(find.textContaining('getkoji.io'), findsNothing);
+    expect(find.text('Votre solde ne suffit pas pour vous positionner sur ce chantier.'), findsOneWidget);
     await _ecran(
         tester,
         ProRadarFicheView(

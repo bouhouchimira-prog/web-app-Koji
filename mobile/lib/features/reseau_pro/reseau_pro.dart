@@ -160,7 +160,7 @@ class _ReseauProScreenState extends ConsumerState<ReseauProScreen> {
             Text(total > 0 ? '$total pro${total > 1 ? 's' : ''} dans le réseau' : 'Le réseau des pros Koji', style: TextStyle(fontSize: 17, fontWeight: FontWeight.w700, color: p.heading)),
             if (_liste(v['parMetier']).isNotEmpty) Text(_liste(v['parMetier']).map((m) => '${m['metier']} ${num2(m['n']).round()}').join(' · '), style: TextStyle(color: p.muted)),
             const SizedBox(height: 6),
-            Text('Publiez un besoin, trouvez un sous-traitant, proposez vos disponibilités. Sans jetons, sans quota. Le changement d\'offre se fait sur le site.', style: TextStyle(fontSize: 13, color: p.muted)),
+            Text('Publiez un besoin, trouvez un sous-traitant, proposez vos disponibilités. Sans jetons, sans quota.', style: TextStyle(fontSize: 13, color: p.muted)),
           ]),
         ),
         const KojiSectionTitle('Comment ça marche'),

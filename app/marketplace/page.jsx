@@ -10,6 +10,7 @@ import { CategorieChantier as Categorie } from "../../components/CategorieChanti
 import { apiGet, apiSend } from "../../lib/client-api";
 import { DISTANCES, filtrerOffresRadar, metiersDesOffres, nombreFiltres } from "../../lib/radar-filtres";
 import { estNouveau, prixCourt, prixPartiel, publication, titreCourt, villeSeule } from "../../lib/radar-display";
+import { jourOuverture } from "../../lib/radar-ouverture";
 
 // Radar des chantiers (maquette PRO-04 v3) : la carte et la liste des
 // chantiers de la zone et des métiers de l'entreprise, avec pour chacun
@@ -126,6 +127,20 @@ export default function MarketplacePage() {
 
       {paye ? <p className="notice" role="status">Paiement reçu : vos jetons sont ajoutés dès que Stripe le confirme (quelques secondes).</p> : null}
 
+      {/* Accès avant l'ouverture publique (lib/radar-ouverture.js). */}
+      {data?.ouverture?.anticipe ? (
+        <p className="notice" role="status">Accès pionnier : vous voyez le Radar avant son ouverture à toutes les entreprises, le {jourOuverture(data.ouverture.le)}.</p>
+      ) : null}
+      {data?.ouverture && !data.ouverture.acces ? (
+        <section className="card rd-pos" style={{ marginBottom: 16 }}>
+          <div className="card-h"><h2>Le Radar ouvre le {jourOuverture(data.ouverture.le)}</h2></div>
+          <p className="sm2">D'ici là, les nouveaux chantiers sont réservés aux pionniers Koji. Vos positions en cours restent ici et se suivent comme d'habitude.</p>
+          <div className="rx-mf">
+            <Link className="btn btn-main" href="/parametres/abonnement">Voir l'offre pionniers</Link>
+          </div>
+        </section>
+      ) : null}
+
       {data?.premierUsage && !plusTard ? (
         <section className="card rd-pos" style={{ marginBottom: 16 }}>
           <div className="card-h"><h2>Premier usage</h2></div>
@@ -210,7 +225,7 @@ export default function MarketplacePage() {
       {rows.length === 0 ? (
         <div className="tbl">
           <div className="empty">
-            {loading ? "Chargement…" : query.trim() || nbFiltres ? "Aucun chantier ne correspond à cette recherche ou à ces filtres." : tab === "tous"
+            {loading ? "Chargement…" : data?.ouverture && !data.ouverture.acces ? "Aucune position en cours." : query.trim() || nbFiltres ?"Aucun chantier ne correspond à cette recherche ou à ces filtres." : tab === "tous"
               ? <><strong>Aucun chantier pour vos métiers dans votre zone</strong><br />Koji vous prévient dès qu'un chantier correspond. <Link className="link" href="/profil">Élargir la zone ou changer mes métiers</Link></>
               : "Aucun chantier dans cet onglet."}
           </div>

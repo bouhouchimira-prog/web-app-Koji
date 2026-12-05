@@ -456,8 +456,8 @@ class AbonnementScreen extends ConsumerWidget {
         const KojiSectionTitle('Factures Koji'),
         if (f == null) const Text('Chargement…') else if (_liste(f['factures']).isEmpty) const Text('Pas encore de facture Koji.'),
         for (final x in _liste(f?['factures']).take(6)) FactureKv('${x['numero']} · ${jourCourt(x['le'])}', '${num2(x['ttc']).toStringAsFixed(2).replaceAll('.', ',')} €'),
-        const KojiAlertBox(title: 'Changer d\'offre', message: 'L\'abonnement se prend et se gère sur getkoji.io (Start, Pro, Business). Rien n\'est vendu dans l\'application.', tone: KojiTone.info),
-        KojiButton(label: 'Gérer sur le site', variant: KojiButtonVariant.secondary, expand: true, onPressed: () => ouvrirSite('/parametres/abonnement')),
+        // Ni lien ni renvoi vers le site pour l'offre ou les jetons : règle
+        // 3.1.3(f) d'Apple (demande 2.1(b) du 5 déc. 2026, T-69).
       ],
     );
   }
