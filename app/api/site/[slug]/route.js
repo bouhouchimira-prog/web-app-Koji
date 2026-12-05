@@ -57,9 +57,6 @@ export async function GET(request, context) {
   // Programme pionniers (propositions d'Imed) : badge tant que le statut
   // est actif, perdu à la résiliation.
   const pionnier = estPionnier(db.pionniers || [], site.userId);
-  // Le haut fait « Pionnier » de Mon parcours (inscrit la première année)
-  // porte le même nom : pas deux fois « Pionnier » sur la même page.
-  if (pionnier && plaque?.distinctions) plaque.distinctions = plaque.distinctions.filter((t) => t !== "Pionnier");
   return ok({
     site: {
       ...vue,
