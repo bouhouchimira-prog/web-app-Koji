@@ -1554,6 +1554,12 @@
       "theme": "Koji Pro (décembre 2026)",
       "title": "Radar : accès des pionniers avant l’ouverture publique",
       "detail": "Une date d’ouverture publique du Radar peut être fixée. Avant cette date, seuls les pionniers (et l’administrateur) voient les nouveaux chantiers, s’y positionnent et reçoivent l’alerte « nouveau chantier ». Les autres entreprises gardent leurs positions en cours et voient « Le Radar ouvre le … ». Sans date fixée, rien ne change : le Radar reste ouvert à tous. Site en ligne ; app Koji Pro au prochain build."
+    },
+    {
+      "category": "backend",
+      "theme": "Koji Pro (décembre 2026)",
+      "title": "Lancement : remise à zéro du Radar prête",
+      "detail": "Tous les chantiers du Radar d’avant le lancement sont des tests. Un script efface, le jour où Apple et Google acceptent les applications, les chantiers du Radar, leurs messages, positions et enchères, les jetons et leur historique, les places pionniers et les notifications du Radar. Comptes, KojiPages, devis et factures sont gardés. Il montre d’abord la liste sans rien effacer, fait une sauvegarde complète avant d’écrire, et ne s’exécute qu’avec une confirmation explicite. D’ici là, le Radar reste ouvert à toutes les entreprises."
     }
   ]
 }
